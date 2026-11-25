@@ -1,0 +1,39 @@
+# AI reports and test evidence
+
+Keep reviewed summaries and small machine-readable evidence here, grouped by topic
+and date. Keep executable tests in `elyrii_ai/test/`, benchmark fixtures in
+`elyrii_ai/training/benchmark/`, and full generated outputs in the ignored
+`elyrii_ai/artifacts/` tree. A historical report is evidence from its recorded
+code/data snapshot; moving it does not make it a result of today's code.
+
+| Topic | Evidence | Scope |
+|---|---|---|
+| Evaluation, 16 November 2026 | [Summary](evaluation/2026-11-16/summary.md) | Six paired llama.cpp cases; qualitative review |
+| Evaluation, 23 November 2026 | [Summary](evaluation/2026-11-23/summary.md) | Six adapter cases; legacy proxy scores |
+| Evaluation, 25 November 2026 | [Summary](evaluation/2026-11-25/summary.md), [JSON evidence](evaluation/2026-11-25/paired-smoke.json) | Paired GPU generation and repeated token comparison |
+| Suite overlap, version 1 | [JSON evidence](corpus-overlap/suite-v1/overlap.json) | Suite-only lexical scan; no training corpus supplied |
+| Corpus overlap, 25 November 2026 | [Summary](corpus-overlap/2026-11-25/summary.md), [JSON evidence](corpus-overlap/2026-11-25/report.json) | Historical local corpus audit, before the EU preprocessing fix |
+| Preprocessing, 25 November 2026 | [Summary](preprocessing/2026-11-25/summary.md), [Verification](preprocessing/2026-11-25/verification.json) | 20,551 examples; supervision and split checks, no training |
+| Automated tests, 25 November 2026 | [Test summary](tests/2026-11-25.md) | Focused generation and prompt-suite contracts |
+
+## Local artifact layout
+
+```text
+elyrii_ai/artifacts/
+  evaluation/<run-name>/   # manifests, full responses, scores
+  audits/                 # newly generated corpus/overlap reports
+  tests/<date>/           # raw test logs
+```
+
+Existing `evaluation_results/<run-name>/` directories were relocated intact to
+`elyrii_ai/artifacts/evaluation/<run-name>/`. Historical manifests still contain
+the original paths and dirty-worktree snapshots; their contents and output hashes
+were preserved. Use the new directory with `--judge_saved`. The dated smoke
+summary's run-location fields point to the new directories.
+
+Dataset inputs (`datasets/`), local checkpoints (`final_lora/`, `elyrii_lora/`),
+processed training data (`output/`) and full run artifacts remain local and ignored.
+Do not move raw corpus text or model weights into this documentation tree. To retain
+new evidence in version control, explicitly select a small report, date it, describe
+its scope and limitations, and add it to this index. Never overwrite historical
+evidence by using its path as a new command's output.
