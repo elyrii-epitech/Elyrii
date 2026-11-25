@@ -1,0 +1,72 @@
+# Training preprocessing v2
+
+EmoBench EA and EU have different schemas. Preprocessing now selects tasks explicitly and rejects missing choices or empty assistant targets before tokenization. Raw datasets and trained adapters are never modified by this command.
+
+## Task mapping
+
+| Source | Fields | Output per accepted source row |
+|---|---|---:|
+| EA | `scenario`, `choices`, `label`, `qid` | One `ea_action` question; the existing EA prompt and answer text are preserved |
+| EU | `scenario`, `subject`, `emotion_choices`, `emotion_label`, `cause_choices`, `cause_label`, `qid` | One `eu_emotion` and one `eu_cause` question |
+
+Each prompt contains its scenario and the choices for that task. EU questions identify the subject and ask for the emotion or its explanation, respectively. Assistant targets are the exact source label strings, which must occur among the corresponding choices. Choice lists must contain at least two distinct nonblank strings. Scenario, subject (EU), IDs, and labels must be nonblank text. If either EU task is malformed, the whole source row is rejected atomically, with both tasks counted as rejected.
+
+Language behavior is unchanged: `language == "en"` is included, other explicit values are excluded, and a missing language key remains included. No translations are synthesized. Chinese EmoBench rows remain excluded.
+
+`example_id` contains source, zero-based source-row index, and task. EA/EU `group_id` contains source and `qid`; other sources use source plus row index. Unique group IDs are sorted, shuffled with seed 42, and 10% (rounded up) assigned to validation. Both EU tasks always share a split. This is a group split, so example counts and per-source proportions need not be exactly 90/10. It is not a semantic duplicate detector.
+
+## Validation and rejection
+
+`preprocessing.py` contains the CPU-only task contracts, language filter, bounded diagnostic aggregation, and group splitting. All sources must have alternating nonblank user/assistant messages starting with a user, and at least one assistant answer. A final user turn is allowed when prior assistant supervision exists. The template boundary checks this invariant again. Existing post-tokenization supervised-token filtering in `train.py` remains unchanged and is still necessary when truncation removes a target.
+
+Malformed rows do not become generic greeting conversations. ESConv empty dialogs, unknown speakers, invalid turn text, and role-order violations are rejected; artificial initial user greetings are no longer inserted. EmpatheticDialogues invalid turns are not coerced to strings. No merging, reattribution, or repair of ESConv turns is attempted in this fix. Counts and the first 50 source/row/reason diagnostics per source are saved without copying raw conversations into diagnostics.
+
+All four expected source files must exist. Missing files, unreadable files, and invalid JSON fail the command rather than silently skipping a dataset. Structurally invalid individual examples are counted and excluded. An existing output directory is always refused, even if empty. A successful `preprocessing_manifest.json` is written only after both splits and provenance have been saved; an interrupted run without that manifest is incomplete.
+
+## Regenerate
+
+Use an environment with `elyrii_ai/training/requirements.txt` installed and a compatible local tokenizer. On this workspace, the evaluation environment contains CUDA PyTorch, but preprocessing itself runs on CPU. Its SentencePiece version is 0.2.1 (compatible with the installed Protobuf runtime).
+
+```bash
+TMPDIR=/mnt/workspace/tmp \
+HF_HOME=/mnt/workspace/tmp/elyrii-evaluation/huggingface \
+HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 \
+/mnt/workspace/tmp/elyrii-evaluation/venv/bin/python -m elyrii_ai.training.prepare_data \
+  --model_path /mnt/workspace/dev/Elyrii/final_lora \
+  --local_files_only \
+  --data_base_dir /mnt/workspace/dev/Elyrii/datasets \
+  --output_dir /mnt/workspace/dev/Elyrii/output/preprocessed_287_2026-11-25
+```
+
+That output already exists from the verified regeneration; use a new destination for subsequent runs. `final_lora` supplies tokenizer files only: adapter weights are not loaded or changed.
+
+Outputs:
+
+- `train/`, `val/`: Hugging Face datasets with `input_ids` and `attention_mask`, compatible with the existing training collator.
+- `example_provenance.jsonl`: source/task/group/row and split mapping in saved-row order within each split.
+- `preprocessing_manifest.json`: source SHA-256 hashes, preprocessing version, Git revision plus dirty flag, exact preprocessing code hashes, package versions, tokenizer vocabulary hash, chat template/system prompt hashes, maximum length, split settings, counts, and bounded rejection diagnostics.
+
+The regenerated artifacts are under ignored `output/`; they are local data artifacts, not repository fixtures. Any older processed training/validation data that included EU via the EA formatter must be regenerated. Keep old artifacts for comparison, and explicitly point a future training run at the new directory. This change does not start training, replace existing outputs, or change a deployed model.
+
+## Verified local corpus result (25 November 2026)
+
+| Source | Raw rows | Accepted rows | Rejected rows | Language exclusions | Accepted examples |
+|---|---:|---:|---:|---:|---:|
+| EmpatheticDialogues | 19,532 | 19,530 | 2 | 0 | 19,530 |
+| EmoBench EA | 400 | 200 | 0 | 200 | 200 |
+| EmoBench EU | 400 | 200 | 0 | 200 | 400 |
+| ESConv | 908 | 421 | 487 | 0 | 421 |
+
+Total: **20,551 examples**, split into **18,500 training / 2,051 validation**. All 200 eligible EU rows now produce both nonempty targets; the old formatter produced 200 empty targets. EA stays at 200 accepted examples. Two EmpatheticDialogues rows lack assistant supervision. The 487 rejected ESConv rows violate role ordering; their loss is material and must be considered when comparing training runs. A future corpus-quality task can define a reviewed normalization policy to recover appropriate rows without inventing user turns.
+
+Every saved example was checked with the production `AssistantOnlyDataCollator`: all 20,551 retain supervised tokens after truncation. Source groups are disjoint across train/validation. Code and raw-source hashes match the saved manifest. Evidence is in `output/preprocessed_287_2026-11-25/verification.json`. No model training was performed.
+
+Run regression tests:
+
+```bash
+python -m unittest elyrii_ai.test.test_preprocessing -v
+# With optional training dependencies installed; no GPU/model downloads:
+python -m unittest elyrii_ai.test.test_preprocessing_integration -v
+```
+
+The normal AI test discovery runs these tests; dependency-free contracts run in CPU CI. Integration tests skip only when the optional training stack is absent. The corpus-overlap scanner has also been updated to use the explicit source dispatcher and expanded EU tasks; retain the original pre-fix audit as historical evidence and write new audits to a separate path.
