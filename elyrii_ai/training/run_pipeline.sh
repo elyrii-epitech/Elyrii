@@ -13,10 +13,17 @@ export PYTHONPATH="$(pwd):$PYTHONPATH"
 #   MODEL_PATH=/mnt/models/mistral_7B_instruct_v0.3 bash elyrii_ai/training/run_pipeline.sh
 # If MODEL_PATH is a Hugging Face ID, export HF_TOKEN first for gated models.
 MODEL_PATH="${MODEL_PATH:-mistralai/Mistral-7B-Instruct-v0.3}"
+EVAL_MODEL_REVISION="${EVAL_MODEL_REVISION:-}"
+# Evaluation now requires an immutable remote snapshot. Fail before training if
+# that provenance is missing; local model directories are content-hashed instead.
+if [[ ! -d "$MODEL_PATH" && ! "$EVAL_MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Set EVAL_MODEL_REVISION to the full base-model commit SHA used for training."
+    exit 1
+fi
 DATA_BASE_DIR="${DATA_BASE_DIR:-./datasets}"
 PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:-./data}"
 OUTPUT_DIR="${OUTPUT_DIR:-./output}"
-EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./evaluation_results.csv}"
+EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./elyrii_ai/artifacts/evaluation/pipeline/scores.csv}"
 EPOCHS="${EPOCHS:-1}"
 LR="${LR:-5e-5}"
 LORA_ALPHA="${LORA_ALPHA:-4}"
@@ -87,6 +94,7 @@ echo "Note: If GEMINI_API_KEY is exported, LLM-as-a-Judge will run."
 python elyrii_ai/training/evaluate.py \
     --adapter_path "$ADAPTER_PATH" \
     --model_path "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
     --output_file "$EVAL_RESULTS_FILE"
 
 if [ ! -f "$EVAL_RESULTS_FILE" ]; then

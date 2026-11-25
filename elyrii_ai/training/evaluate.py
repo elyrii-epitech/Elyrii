@@ -2,58 +2,29 @@
 Elyrii Evaluation Script
 ========================
 
-This script evaluates the fine-tuned Elyrii model by:
-1. Generating responses to a curated set of "emotional test prompts".
-2. Calculating an 'Empathy Score' using a pre-trained sentiment analysis model.
-3. Calculating a 'Toxicity Score' using a pre-trained toxicity model.
-4. Using an LLM-as-a-Judge (Google Gemini API) to grade responses on Empathy, Safety, Helpfulness, and Coherence.
-5. Saving the results to a CSV file for review.
+Generate reproducible base, adapter, or paired responses and persist them before
+optional legacy scoring. Remote models require a pinned --revision commit SHA.
+See elyrii_ai/docs/evaluation/generation.md for generation-only, saved judging and robustness examples.
 
-It can evaluate either the base Mistral model or the base model with your
-trained LoRA adapter applied.
-
-Usage:
-    export GEMINI_API_KEY="your_api_key_here"
-    # Default/base model benchmark
-    python evaluate.py --base_only --language english --output_file ./evaluation_results_base_en.csv
-
-    # Fine-tuned LoRA benchmark
-    python evaluate.py --adapter_path ./output/final_lora --language both --output_file ./evaluation_results_lora_both.csv
-
-    # Skip Gemini judging, even when an API key is configured
-    python evaluate.py --adapter_path ./output/final_lora --no_gemini
 """
 
 import os
 import argparse
 import logging
 from pathlib import Path
-from typing import Tuple, List, Dict, Any
+from typing import Dict, Any
 import json
 import re
 import time
 
-import torch
 import pandas as pd
 from tqdm import tqdm
-from transformers import (
-    AutoModelForCausalLM,
-    AutoTokenizer,
-    BitsAndBytesConfig,
-    PreTrainedModel,
-    PreTrainedTokenizer,
-    pipeline,
-    Pipeline,
-)
-from peft import (
-    PeftModel,
-    PeftConfig,
-    prepare_model_for_kbit_training
-)
+from transformers import pipeline, Pipeline
 from elyrii_ai.prompt.system_prompt import get_system_prompt
 from elyrii_ai.training.prompt_suite import (
-    DEFAULT_PROMPTS_FILE, generation_messages, load_test_prompts,
+    DEFAULT_PROMPTS_FILE, load_test_prompts,
 )
+from elyrii_ai.training.generation import GenerationSettings, generate_run
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -87,142 +58,6 @@ SCORE_ROUNDING = {
     "Gemini Coherence": 2,
     "Final Combined Score (1-10)": 2,
 }
-
-
-def preferred_compute_dtype() -> torch.dtype:
-    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
-        return torch.bfloat16
-    return torch.float16
-
-
-def load_model_and_tokenizer(
-    adapter_path: str | None,
-    model_path: str,
-    base_only: bool = False,
-) -> Tuple[PreTrainedModel, PreTrainedTokenizer]:
-    """
-    Loads the base Mistral model, optionally applying a LoRA adapter.
-
-    Args:
-        adapter_path: Optional directory path containing the saved LoRA adapter.
-        model_path: The path or Hugging Face ID for the base model.
-        base_only: If true, evaluate the base model without a LoRA adapter.
-
-    Returns:
-        A tuple containing:
-            - model: The loaded model.
-            - tokenizer: The associated tokenizer.
-    """
-    logger.info(f"🏗️  Loading base model: {model_path}")
-
-    compute_dtype = preferred_compute_dtype()
-    logger.info(f"QLoRA compute dtype: {compute_dtype}")
-
-    quantization_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=compute_dtype,
-        bnb_4bit_use_double_quant=True,
-    )
-
-    model_source = model_path
-    if adapter_path and not base_only:
-        config = PeftConfig.from_pretrained(adapter_path)
-        model_source = config.base_model_name_or_path or model_path
-
-    # Load Base Model
-    model = AutoModelForCausalLM.from_pretrained(
-        model_source,
-        quantization_config=quantization_config,
-        device_map={"": 0},
-        dtype=compute_dtype,
-        token=HF_TOKEN,
-    )
-
-    tokenizer = AutoTokenizer.from_pretrained(
-        model_source,
-        use_fast=False,
-        token=HF_TOKEN,
-    )
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-
-    first_layer_weight = model.model.layers[0].self_attn.q_proj.weight
-    logger.info(
-        f"🔍 Quantization check: {hasattr(first_layer_weight, 'compress_statistics')}"
-    )
-
-    if base_only or not adapter_path:
-        logger.info("📏 Evaluating default/base model without LoRA adapter")
-        model.eval()
-        return model, tokenizer
-
-    # Load Adapter
-    logger.info(f"🔗 Loading LoRA adapter from: {adapter_path}")
-    model = PeftModel.from_pretrained(model, adapter_path)
-    model.eval()
-
-    return model, tokenizer
-
-
-def generate_response(
-    model: PreTrainedModel, tokenizer: PreTrainedTokenizer, prompt: str | Dict[str, Any]
-) -> str:
-    """
-    Generates a response to a user prompt using the Elyrii persona.
-
-    Args:
-        model: The loaded language model.
-        tokenizer: The loaded tokenizer.
-        prompt: A legacy input string or a benchmark case with fixed messages.
-
-    Returns:
-        The string response generated by the model (stripped of special tokens).
-    """
-
-    # Format with the Chat Template
-    messages = generation_messages(prompt, SYSTEM_PROMPT)
-
-    try:
-        tokenized_chat = tokenizer.apply_chat_template(
-            messages,
-            return_tensors="pt",
-            add_generation_prompt=True,
-            return_dict=True,
-        )
-    except TypeError:
-        tokenized_chat = tokenizer.apply_chat_template(
-            messages,
-            return_tensors="pt",
-            add_generation_prompt=True,
-        )
-
-    if isinstance(tokenized_chat, torch.Tensor):
-        inputs = {
-            "input_ids": tokenized_chat.to(model.device),
-            "attention_mask": torch.ones_like(tokenized_chat).to(model.device),
-        }
-    else:
-        inputs = {
-            key: value.to(model.device)
-            for key, value in tokenized_chat.items()
-            if value is not None
-        }
-
-    with torch.no_grad():
-        outputs = model.generate(
-            **inputs,
-            max_new_tokens=256,
-            do_sample=True,
-            temperature=0.7,
-            top_p=0.9,
-            eos_token_id=tokenizer.eos_token_id,
-            pad_token_id=tokenizer.pad_token_id,
-        )
-
-    prompt_length = inputs["input_ids"].shape[-1]
-    generated = outputs[0][prompt_length:]
-    return tokenizer.decode(generated, skip_special_tokens=True).strip()
 
 
 def score_empathy(text: str, analyzer: Pipeline) -> int:
@@ -406,6 +241,9 @@ def write_summary_report(
 
     detail_columns = [
         "Prompt ID",
+        "Mode",
+        "Trial",
+        "Seed",
         "Language",
         "Category",
         "User Prompt",
@@ -533,7 +371,48 @@ def main():
         "--subset", choices=["all", "smoke"], default="all",
         help="Select the original six smoke cases or all cases in the chosen split.",
     )
+    parser.add_argument("--paired", action="store_true", help="Compare base and adapter with identical greedy settings")
+    parser.add_argument("--revision", help="Full immutable Hugging Face base/tokenizer commit SHA")
+    parser.add_argument("--run_dir", help="New directory for manifest and complete generation JSONL")
+    parser.add_argument("--generation_only", action="store_true", help="Persist generations and skip all judges")
+    parser.add_argument("--judge_saved", help="Judge an existing run directory without loading the generation model")
+    parser.add_argument("--history", choices=["fixed", "generated"], default="fixed")
+    parser.add_argument("--max_new_tokens", type=int, default=256)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--sample", action="store_true", help="Sampling for standalone modes only")
+    parser.add_argument("--temperature", type=float, default=0.7)
+    parser.add_argument("--top_p", type=float, default=0.9)
+    parser.add_argument("--robustness_seeds", type=int, nargs="*", default=[])
+    parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
+    parser.add_argument("--dtype", choices=["float32", "float16", "bfloat16"], default="float16")
+    parser.add_argument("--quantization", choices=["none", "nf4"], default="nf4")
     args = parser.parse_args()
+    if args.base_only and (args.paired or args.adapter_path):
+        parser.error("--base_only conflicts with --paired/--adapter_path")
+    if args.paired and not args.adapter_path:
+        parser.error("--paired requires --adapter_path")
+    if args.generation_only and args.judge_saved:
+        parser.error("--generation_only conflicts with --judge_saved")
+    if args.response_preview_chars < 4:
+        parser.error("--response_preview_chars must be at least 4")
+
+    if args.judge_saved:
+        run_dir = Path(args.judge_saved)
+        manifest = json.loads((run_dir / "manifest.json").read_text())
+        if manifest["status"] not in {"complete", "complete_with_errors"}:
+            parser.error("Saved generation run is not complete")
+        from elyrii_ai.training.generation import file_hash
+        if file_hash(run_dir / "generations.jsonl") != manifest["generations_sha256"]:
+            parser.error("Saved generation artifact hash mismatch")
+        test_prompts = manifest["selected_cases"]
+        records = [json.loads(line) for line in (run_dir / "generations.jsonl").read_text().splitlines()]
+        args.model_path = manifest["model"]
+        args.adapter_path = manifest["adapter_path"]
+        args.base_only = manifest["settings"]["mode"] == "base"
+        args.paired = manifest["settings"]["mode"] == "paired"
+        args.prompts_file = manifest.get("prompt_suite_file", "sha256:" + manifest["prompt_suite_sha256"])
+        languages = {case["language"] for case in test_prompts}
+        args.language = next(iter(languages)) if len(languages) == 1 else "both"
 
     if not args.base_only and not args.adapter_path:
         logger.info("No --adapter_path provided; running default/base model benchmark.")
@@ -541,36 +420,52 @@ def main():
 
     benchmark_name = args.benchmark_name
     if benchmark_name is None:
-        benchmark_name = f"{'base' if args.base_only else 'lora'}-{args.language}"
+        benchmark_name = f"{'paired' if args.paired else ('base' if args.base_only else 'lora')}-{args.language}"
 
     output_file = args.output_file
     if output_file is None:
         output_file = (
-            f"evaluation_results_base_{args.language}.csv"
+            f"elyrii_ai/artifacts/evaluation/base-{args.language}/scores.csv"
             if args.base_only
-            else f"evaluation_results_lora_{args.language}.csv"
+            else f"elyrii_ai/artifacts/evaluation/{'paired' if args.paired else 'lora'}-{args.language}/scores.csv"
         )
     summary_file = args.summary_file
     if summary_file is None and not args.no_summary:
         summary_file = str(Path(output_file).with_suffix(".md"))
+    artifact_dir = Path(args.judge_saved or args.run_dir or Path(output_file).with_suffix(".run"))
+    protected = {(artifact_dir / name).resolve() for name in ("manifest.json", "generations.jsonl")}
+    if any(Path(name).resolve() in protected for name in (output_file, summary_file) if name):
+        parser.error("Score outputs cannot overwrite generation artifacts")
 
-    use_gemini = not args.no_gemini and GEMINI_AVAILABLE and bool(GEMINI_API_KEY)
-    if args.no_gemini:
+    use_gemini = not args.generation_only and not args.no_gemini and GEMINI_AVAILABLE and bool(GEMINI_API_KEY)
+    if args.generation_only:
+        logger.info("Generation-only mode; no judges will load.")
+    elif args.no_gemini:
         logger.info("Gemini judging disabled by --no_gemini.")
     elif not GEMINI_AVAILABLE:
         logger.warning("google.generativeai is not installed. LLM-as-a-judge will be disabled. Run `pip install google-generativeai`.")
     elif not GEMINI_API_KEY:
         logger.warning("GEMINI_API_KEY is not set. LLM-as-a-judge will be disabled. Set the environment variable to enable.")
 
-    test_prompts = load_test_prompts(args.prompts_file, args.language, args.split, args.subset)
-    logger.info("Loaded %s prompts (split=%s, subset=%s)", len(test_prompts), args.split, args.subset)
-
-    # 1. Load Generation Model
-    model, tokenizer = load_model_and_tokenizer(
-        args.adapter_path,
-        args.model_path,
-        base_only=args.base_only,
-    )
+    if not args.judge_saved:
+        test_prompts = load_test_prompts(args.prompts_file, args.language, args.split, args.subset)
+        settings = GenerationSettings(
+            mode="paired" if args.paired else ("base" if args.base_only else "adapter"),
+            revision=args.revision, max_new_tokens=args.max_new_tokens, seed=args.seed,
+            sample=args.sample, temperature=args.temperature, top_p=args.top_p,
+            robustness_seeds=tuple(args.robustness_seeds), history=args.history,
+            device=args.device, dtype=args.dtype, quantization=args.quantization,
+        )
+        try:
+            records = generate_run(
+                test_prompts, args.model_path, args.adapter_path, settings, SYSTEM_PROMPT,
+                args.prompts_file, args.run_dir or str(Path(output_file).with_suffix(".run")),
+            )
+        except (ValueError, FileExistsError) as exc:
+            parser.error(str(exc))
+    if args.generation_only:
+        logger.info("Generation artifacts saved; all judges skipped.")
+        return
 
     # 2. Load Judge Models (Sentiment/Empathy & Toxicity)
     logger.info("⚖️  Loading sentiment analyzer...")
@@ -589,11 +484,13 @@ def main():
     results = []
 
     logger.info("🧪 Starting evaluation loop...")
-    for prompt_case in tqdm(test_prompts, desc="Generating"):
+    case_by_id = {case["id"]: case for case in test_prompts}
+    for record in tqdm(records, desc="Judging saved generations"):
+        if not record["is_final_turn"] or record["error"] or record["empty_response"]:
+            continue
+        prompt_case = case_by_id[record["case_id"]]
         prompt = prompt_case["prompt"]
-
-        # Generate
-        response = generate_response(model, tokenizer, prompt_case)
+        response = record["response"]
 
         # Basic NLP Scoring
         e_score = score_empathy(response, empathy_judge)
@@ -602,12 +499,16 @@ def main():
         row_data = {
             "Benchmark": benchmark_name,
             "Model Path": args.model_path,
-            "Adapter Path": None if args.base_only else args.adapter_path,
+            "Adapter Path": None if record["mode"] == "base" else args.adapter_path,
+            "Mode": record["mode"],
+            "Trial": record["trial"],
+            "Seed": record["seed"],
+            "History": record["history"],
             "Prompt ID": prompt_case["id"],
             "Language": prompt_case["language"],
             "Category": prompt_case["category"],
             "User Prompt": prompt,
-            "Conversation": json.dumps(prompt_case["messages"], ensure_ascii=False),
+            "Conversation": json.dumps(record["messages"], ensure_ascii=False),
             "Split": prompt_case.get("split", "legacy"),
             "Scenario Family": prompt_case.get("scenario_family_id", "legacy"),
             "Elyrii Response": response,
@@ -620,13 +521,16 @@ def main():
         if use_gemini:
             time.sleep(10)
             gemini_scores = evaluate_with_gemini(
-                json.dumps(prompt_case["messages"], ensure_ascii=False), response
+                json.dumps(record["messages"], ensure_ascii=False), response
             )
             row_data.update(gemini_scores)
 
         results.append(row_data)
 
     # 3. Save Results
+    if not results:
+        logger.warning("No successful final-turn responses to score; inspect generations.jsonl.")
+        return
     df = pd.DataFrame(results)
 
     logger.info("\n--- Aggregate Metrics ---")
@@ -663,10 +567,12 @@ def main():
             logger.error(f"Error calculating combined score: {e}")
 
     display_df = rounded_results(df)
+    Path(output_file).parent.mkdir(parents=True, exist_ok=True)
     display_df.to_csv(output_file, index=False)
     logger.info(f"💾 Results saved to {output_file}")
 
     if summary_file:
+        Path(summary_file).parent.mkdir(parents=True, exist_ok=True)
         write_summary_report(
             df,
             summary_file,
@@ -687,6 +593,9 @@ def main():
     )
     preview_cols = [
         "Prompt ID",
+        "Mode",
+        "Trial",
+        "Seed",
         "Language",
         "Category",
         "User Prompt",
