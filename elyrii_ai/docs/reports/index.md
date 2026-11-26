@@ -11,10 +11,12 @@ code/data snapshot; moving it does not make it a result of today's code.
 | Evaluation, 16 November 2026 | [Summary](evaluation/2026-11-16/summary.md) | Six paired llama.cpp cases; qualitative review |
 | Evaluation, 23 November 2026 | [Summary](evaluation/2026-11-23/summary.md) | Six adapter cases; legacy proxy scores |
 | Evaluation, 25 November 2026 | [Summary](evaluation/2026-11-25/summary.md), [JSON evidence](evaluation/2026-11-25/paired-smoke.json) | Paired GPU generation and repeated token comparison |
+| Recovery, 25 November 2026 | [Summary](evaluation/2026-11-25/resume.md), [JSON evidence](evaluation/2026-11-25/resume.json), [Tests](tests/2026-11-25-resume.md) | #283 preflight, clean environment, interrupted GPU resume and independent scoring |
 | Suite overlap, version 1 | [JSON evidence](corpus-overlap/suite-v1/overlap.json) | Suite-only lexical scan; no training corpus supplied |
 | Corpus overlap, 25 November 2026 | [Summary](corpus-overlap/2026-11-25/summary.md), [JSON evidence](corpus-overlap/2026-11-25/report.json) | Historical local corpus audit, before the EU preprocessing fix |
 | Preprocessing, 25 November 2026 | [Summary](preprocessing/2026-11-25/summary.md), [Verification](preprocessing/2026-11-25/verification.json) | 20,551 examples; supervision and split checks, no training |
 | Automated tests, 25 November 2026 | [Test summary](tests/2026-11-25.md) | Focused generation and prompt-suite contracts |
+| GPU compatibility, 26 November 2026 | [Tests and limits](tests/2026-11-26-hardware.md), [Evidence](tests/2026-11-26-hardware.json) | Native precision, training/evaluation regressions, FP16 runtime preflight; remote VM not yet validated |
 
 ## Local artifact layout
 

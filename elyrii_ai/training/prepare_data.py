@@ -37,6 +37,7 @@ from elyrii_ai.training.preprocessing import (
 from transformers import AutoTokenizer, LlamaTokenizer
 from elyrii_ai.prompt.system_prompt import get_system_prompt
 from dotenv import load_dotenv
+from elyrii_ai.training.hardware import tokenizer_source
 
 # Load environment variables from .env file
 load_dotenv()
@@ -222,6 +223,7 @@ def main():
         default="./datasets",
         help="Base directory containing the raw local datasets",
     )
+    parser.add_argument("--revision", help="Pinned tokenizer revision shared with training/evaluation")
     parser.add_argument("--local_files_only", action="store_true", help="Use cached/local tokenizer files only")
     args = parser.parse_args()
     output = Path(args.output_dir)
@@ -252,8 +254,8 @@ def main():
     if not examples:
         raise ValueError("No usable training examples")
     tokenizer = LlamaTokenizer.from_pretrained(
-        args.model_path, use_fast=False, legacy=False,
-        local_files_only=args.local_files_only, token=HF_TOKEN,
+        tokenizer_source(args.model_path, args.revision, args.local_files_only),
+        use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
     )
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -282,7 +284,7 @@ def main():
         'preprocessing_version': 2, 'status': 'complete',
         'git_revision': git('rev-parse','HEAD'), 'git_dirty': bool(git('status','--porcelain')),
         'code_sha256': {str(p.relative_to(project)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
-        'sources': reports, 'tokenizer_source': args.model_path,
+        'sources': reports, 'tokenizer_source': args.model_path, 'tokenizer_revision': args.revision,
         'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
         'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
         'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),

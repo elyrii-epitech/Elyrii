@@ -47,9 +47,11 @@ nav:
       - Scalability: ai/scalability.md
       - Training: ai/training.md
       - Preprocessing: ai/training/preprocessing.md
+      - GPU Hardware Profiles: ai/training/hardware.md
       - LoRA Loading: ai/lora-loading.md
       - Prompt Suite: ai/evaluation/prompt-suite.md
       - Reproducible Generation: ai/evaluation/generation.md
+      - Evaluation Setup and Recovery: ai/evaluation/runs.md
       - Reports and Tests: ai/reports/index.md
       - Generated Docs: ai/api/index.md
   - Epitech:

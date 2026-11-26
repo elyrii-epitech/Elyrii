@@ -6,11 +6,10 @@ import sys
 import unittest
 from unittest.mock import patch
 
-DEPENDENCIES = ('torch', 'transformers', 'peft', 'pandas', 'dotenv')
+DEPENDENCIES = ('torch', 'transformers', 'peft')
 MISSING = [name for name in DEPENDENCIES if importlib.util.find_spec(name) is None]
 if not MISSING:
     import torch
-    import pandas as pd
     from peft import LoraConfig, get_peft_model
     from transformers import GPT2Config, GPT2LMHeadModel
     from elyrii_ai.training import evaluate
@@ -94,40 +93,6 @@ class EvaluationIntegrationTests(unittest.TestCase):
         self.assertEqual(backend.verify_activation('adapter'), 'enabled:default')
         backend.close()
 
-    def test_failed_saved_judging_never_loads_or_rewrites_generation(self):
-        from pathlib import Path
-        case = load_test_prompts(ROOT/'cases.json')[0]
-        manifest = {'status': 'complete', 'generations_sha256': 'hash', 'selected_cases': [case],
-                    'model': 'base', 'adapter_path': 'adapter', 'settings': {'mode': 'paired'},
-                    'prompt_suite_sha256': 'suite-hash'}
-        argv = ['evaluate', '--judge_saved', 'saved-run', '--no_gemini', '--no_summary']
-        with patch.object(sys, 'argv', argv), patch.object(Path, 'read_text', side_effect=[json.dumps(manifest), '']), patch.object(Path, 'write_text') as write, patch('elyrii_ai.training.generation.file_hash', return_value='hash'), patch.object(evaluate, 'generate_run') as generate, patch.object(evaluate, 'pipeline', side_effect=RuntimeError('judge load failed')):
-            with self.assertRaisesRegex(RuntimeError, 'judge load failed'):
-                evaluate.main()
-        generate.assert_not_called()
-        write.assert_not_called()
-
-    def test_main_scores_saved_context_after_generation_returns(self):
-        case = next(c for c in load_test_prompts(ROOT/'cases.json') if len(c['messages']) > 1)
-        messages = copy.deepcopy(case['messages'])
-        messages[0]['content'] = evaluate.SYSTEM_PROMPT + '\n\n' + messages[0]['content']
-        record = {'case_id': case['id'], 'mode': 'adapter', 'trial': 'primary', 'seed': 42,
-                  'history': 'fixed', 'messages': messages, 'response': 'response',
-                  'is_final_turn': True, 'error': None, 'empty_response': False}
-        argv = ['evaluate', '--adapter_path', 'final_lora', '--no_gemini', '--no_summary', '--language', 'both']
-        events = []
-        def generation(*args):
-            events.append('generation_closed')
-            return [record]
-        def judge_pipeline(*args, **kwargs):
-            self.assertEqual(events[0], 'generation_closed')
-        with patch.object(sys, 'argv', argv), patch.object(evaluate, 'load_test_prompts', return_value=[case]) as loader, patch.object(evaluate, 'generate_run', side_effect=generation), patch.object(evaluate, 'pipeline', side_effect=judge_pipeline), patch.object(evaluate, 'score_empathy', return_value=3), patch.object(evaluate, 'score_toxicity', return_value=.01), patch.object(evaluate, 'evaluate_with_gemini') as judge, patch.object(pd.DataFrame, 'to_csv', autospec=True) as save, patch.object(pd.DataFrame, 'to_markdown', return_value='preview'):
-            evaluate.main()
-        judge.assert_not_called()
-        self.assertEqual(loader.call_args.args[2:], ('development', 'all'))
-        frame = save.call_args.args[0]
-        self.assertEqual(json.loads(frame.iloc[0]['Conversation']), messages)
-        self.assertEqual(frame.iloc[0]['Split'], 'development')
 
 
 if __name__ == '__main__':

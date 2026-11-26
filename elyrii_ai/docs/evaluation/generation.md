@@ -6,7 +6,7 @@ legacy sentiment/toxicity scorers. Generation does not require Gemini or another
 judge. Behavioral checks and rubric-based local judging are separate follow-ups
 (#284 and #285); sentiment/toxicity scores are not evidence of response quality.
 
-From the repository root, with the training requirements installed:
+First follow [environment setup and offline cache preparation](runs.md). From the repository root:
 
 ```bash
 python -m elyrii_ai.training.evaluate \
@@ -14,7 +14,7 @@ python -m elyrii_ai.training.evaluate \
   --model_path mistralai/Mistral-7B-Instruct-v0.3 \
   --revision c170c708c41dac9275d15a8fff4eca08d52bab71 \
   --subset smoke --language both --generation_only \
-  --dtype bfloat16 --run_dir elyrii_ai/artifacts/evaluation/paired-smoke
+  --dtype auto --run_dir elyrii_ai/artifacts/evaluation/paired-smoke
 ```
 
 The revision above identifies the snapshot used for the November 2026 smoke
@@ -29,7 +29,8 @@ base state is accepted. Adapter bias, saved modules, layer replication, aLoRA an
 trainable token configurations are rejected rather than risking a contaminated
 base comparison. Loading also checks actual adapter tensor compatibility.
 
-CUDA and NF4 are the defaults. `--device cpu --dtype float32 --quantization none`
+CUDA and NF4 are the defaults. Precision defaults to `auto`: native BF16 when
+available, otherwise FP16 on CUDA. See [hardware profiles](../training/hardware.md). `--device cpu --dtype float32 --quantization none`
 is available for small models and tests. Inference must have access to the host
 GPU; sandbox visibility failures do not imply a missing host driver.
 
@@ -43,8 +44,8 @@ python -m elyrii_ai.training.evaluate --adapter_path final_lora --revision COMMI
 
 Omitting both mode flags and an adapter selects base mode. Conflicting flags fail
 before model loading. Existing run directories are never overwritten. A failed
-run retains its manifest; choose a new directory when retrying. Resume/preflight
-policy is tracked separately in #283.
+run retains its manifest. Use `--resume` with the same configuration, and
+`--retry_failed` for failed records; see [preflight and recovery](runs.md).
 
 ## Comparison and history semantics
 
@@ -98,21 +99,21 @@ uses synchronization around generation. Empty/error records remain in the artifa
 and are never scored as successful responses.
 
 The manifest records completion and a SHA-256 of the closed JSONL file. A completed
-run with generation errors is marked `complete_with_errors`. No generation model
+schema-v2 run with missing or failed generation is marked `partial`. No generation model
 reference escapes the generation stage; garbage collection and CUDA cache release
 happen before any judge pipeline loads. If a scorer fails, the generation artifacts
 remain available. Retry scoring without generation:
 
 ```bash
 python -m elyrii_ai.training.evaluate \
-  --judge_saved elyrii_ai/artifacts/evaluation/paired-smoke --no_gemini \
+  --judge_saved elyrii_ai/artifacts/evaluation/paired-smoke --score proxies --retry_failed \
   --output_file elyrii_ai/artifacts/evaluation/paired-smoke/scores.csv
 ```
 
-Saved judging verifies the JSONL hash and reads its actual conversations, including
+Saved judging verifies journal record checksums (the whole-file hash for historical v1 runs) and reads its actual conversations, including
 generated history. It does not load a generation model or change the manifest or
-its parameters. `--no_gemini` only disables the legacy API judge;
-`--generation_only` skips **all** scoring. Future local rubric judges should consume
+its parameters. Gemini has been removed; `--no_gemini` is an accepted no-op.
+`--generation_only` skips **all** scoring, and normal runs default to generation only. Future local rubric judges should consume
 these same artifacts, in a subsequent process/stage. Reports and release gates
 remain #286; sampled and greedy results must not be combined into a quality claim.
 
@@ -132,7 +133,7 @@ CPU CI exercises orchestration, validation, metadata isolation and fixed/generat
 history without inference dependencies:
 
 ```bash
-python -m unittest elyrii_ai.test.test_evaluation_suite elyrii_ai.test.test_paired_generation -v
+python -m unittest elyrii_ai.test.test_evaluation_suite elyrii_ai.test.test_paired_generation elyrii_ai.test.test_run_recovery -v
 ```
 
 With the training stack installed, `test_evaluation_integration` additionally runs

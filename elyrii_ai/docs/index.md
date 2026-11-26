@@ -58,9 +58,11 @@ Feel free to raise issues or pull requests in the repository if you discover gap
 ## Training, evaluation and evidence
 
 - [Preprocessing](training/preprocessing.md)
+- [GPU profiles: Quadro RTX 5000 and RTX 5080](training/hardware.md)
 - [Loading LoRA adapters](lora-loading.md)
 - [Bilingual prompt suite](evaluation/prompt-suite.md)
 - [Reproducible generation](evaluation/generation.md)
+- [Evaluation setup and recovery](evaluation/runs.md)
 - [Dated reports and test summaries](reports/index.md)
 
 This directory is the canonical home for AI documentation. `docs/ai` is a relative

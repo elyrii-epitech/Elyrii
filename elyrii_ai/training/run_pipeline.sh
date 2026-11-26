@@ -31,6 +31,10 @@ LORA_DROPOUT="${LORA_DROPOUT:-0.10}"
 TARGET_PRESET="${TARGET_PRESET:-all-linear}"
 BATCH="${BATCH:-1}"
 GRAD_ACC="${GRAD_ACC:-16}"
+COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
+# Conservative starting length for both 15 GiB Turing and 16 GiB Blackwell hosts.
+export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1024}"
+MAX_STEPS="${MAX_STEPS:--1}"
 
 echo "========================================"
 echo "🚀 Starting Elyrii Training Pipeline"
@@ -51,6 +55,7 @@ fi
 
 python elyrii_ai/training/prepare_data.py \
     --model_path "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
     --data_base_dir "$DATA_BASE_DIR" \
     --output_dir "$PROCESSED_DATA_DIR"
 
@@ -71,6 +76,10 @@ python elyrii_ai/training/train.py \
     --data_dir "$PROCESSED_DATA_DIR" \
     --output_dir "$OUTPUT_DIR" \
     --model_id "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
+    --dtype "$COMPUTE_DTYPE" \
+    --max_seq_length "$MAX_MODEL_LEN" \
+    --max_steps "$MAX_STEPS" \
     --epochs "$EPOCHS" \
     --lr "$LR" \
     --lora_alpha "$LORA_ALPHA" \
@@ -90,11 +99,13 @@ echo "✅ Model training successful!"
 # Step 3: Evaluation
 echo ""
 echo "==== [3/3] Model Evaluation ===="
-echo "Note: If GEMINI_API_KEY is exported, LLM-as-a-Judge will run."
-python elyrii_ai/training/evaluate.py \
+echo "Evaluation uses local CPU proxies after durable generation; no API judge."
+python -m elyrii_ai.training.evaluate \
     --adapter_path "$ADAPTER_PATH" \
     --model_path "$MODEL_PATH" \
     --revision "$EVAL_MODEL_REVISION" \
+    --dtype "$COMPUTE_DTYPE" \
+    --score proxies \
     --output_file "$EVAL_RESULTS_FILE"
 
 if [ ! -f "$EVAL_RESULTS_FILE" ]; then

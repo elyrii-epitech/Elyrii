@@ -18,6 +18,8 @@ import subprocess
 import time
 
 from elyrii_ai.training.prompt_suite import generation_messages, validate_messages
+from .preflight import adapter_preflight, Environment, model_preflight, writable_directory
+from .run_store import CONFIGURATION_FIELDS, EvaluationError, RunStore, fingerprint, generation_plan, locked, safe_error
 
 
 def digest(data):
@@ -36,7 +38,7 @@ def tree_hash(path):
     files = {str(p.relative_to(path)): file_hash(p)
              for p in sorted(Path(path).rglob('*')) if p.is_file()}
     if not files:
-        raise ValueError(f'No files in {path}')
+        raise EvaluationError(f'No files in {path}')
     return {'sha256': digest(json.dumps(files, sort_keys=True).encode()), 'files': files}
 
 
@@ -57,43 +59,45 @@ class GenerationSettings:
 
     def validate(self, model_path, adapter_path):
         if self.mode not in {'base', 'adapter', 'paired'}:
-            raise ValueError('Unknown generation mode')
+            raise EvaluationError('Unknown generation mode')
         if self.history not in {'fixed', 'generated'}:
-            raise ValueError('History must be fixed or generated')
+            raise EvaluationError('History must be fixed or generated')
         if self.device not in {'cpu', 'cuda'} or self.dtype not in {'float32', 'float16', 'bfloat16'}:
-            raise ValueError('Unsupported device/dtype')
+            raise EvaluationError('Unsupported device/dtype')
         if self.quantization not in {'none', 'nf4'}:
-            raise ValueError('Unsupported quantization')
+            raise EvaluationError('Unsupported quantization')
         if self.device == 'cpu' and (self.quantization != 'none' or self.dtype == 'float16'):
-            raise ValueError('CPU requires --quantization none and float32 or bfloat16')
+            raise EvaluationError('CPU requires --quantization none and float32 or bfloat16')
         if self.max_new_tokens <= 0 or not math.isfinite(self.temperature) or self.temperature <= 0 or not 0 < self.top_p <= 1:
-            raise ValueError('Invalid generation limits/temperature/top_p')
+            raise EvaluationError('Invalid generation limits/temperature/top_p')
         seeds = (self.seed, *self.robustness_seeds)
         if any(not isinstance(s, int) or not 0 <= s < 2**32 for s in seeds):
-            raise ValueError('Seeds must be integers in [0, 2**32)')
+            raise EvaluationError('Seeds must be integers in [0, 2**32)')
         if len(set(self.robustness_seeds)) != len(self.robustness_seeds) or len(self.robustness_seeds) > 10:
-            raise ValueError('Use at most ten distinct robustness seeds')
+            raise EvaluationError('Use at most ten distinct robustness seeds')
         if self.mode == 'paired' and self.sample:
-            raise ValueError('Paired primary comparison is greedy; use --robustness_seeds for sampling')
+            raise EvaluationError('Paired primary comparison is greedy; use --robustness_seeds for sampling')
+        if not Path(model_path).is_dir() and not re.fullmatch(r'[\w.-]+/[\w.-]+', model_path):
+            raise EvaluationError('Remote model must be owner/name, not a URL or credentials')
         if not Path(model_path).is_dir() and not re.fullmatch(r'[0-9a-f]{40}', self.revision or ''):
-            raise ValueError('Remote models require --revision with a full immutable commit SHA')
+            raise EvaluationError('Remote models require --revision with a full immutable commit SHA')
         if self.mode == 'base' and adapter_path:
-            raise ValueError('Base-only mode cannot take an adapter')
+            raise EvaluationError('Base-only mode cannot take an adapter')
         if self.mode != 'base':
             if not adapter_path:
-                raise ValueError('Adapter/paired mode requires --adapter_path')
+                raise EvaluationError('Adapter/paired mode requires --adapter_path')
             path = Path(adapter_path)
             config = json.loads((path / 'adapter_config.json').read_text())
             if config.get('base_model_name_or_path') != model_path:
-                raise ValueError('Adapter base_model_name_or_path does not match --model_path')
+                raise EvaluationError('Adapter base_model_name_or_path does not match --model_path')
             if config.get('revision') and config['revision'] != self.revision:
-                raise ValueError('Adapter revision does not match --revision')
+                raise EvaluationError('Adapter revision does not match --revision')
             if config.get('peft_type') != 'LORA' or config.get('task_type') != 'CAUSAL_LM':
-                raise ValueError('Only causal-LM LoRA adapters are supported')
+                raise EvaluationError('Only causal-LM LoRA adapters are supported')
             if config.get('bias', 'none') != 'none' or config.get('lora_bias') or config.get('modules_to_save') or config.get('layer_replication') or config.get('alora_invocation_tokens') or config.get('trainable_token_indices'):
-                raise ValueError('Adapter modifies shared base state or requires unsupported activation')
+                raise EvaluationError('Adapter modifies shared base state or requires unsupported activation')
             if not (path / 'adapter_model.safetensors').is_file():
-                raise ValueError('Missing adapter_model.safetensors')
+                raise EvaluationError('Missing adapter_model.safetensors')
 
     def parameters(self, sample=None):
         sample = self.sample if sample is None else sample
@@ -105,38 +109,42 @@ class GenerationSettings:
 
 
 class TransformersBackend:
-    def __init__(self, model_path, adapter_path, settings):
+    def __init__(self, model_path, adapter_path, settings, environment=None):
         import torch
         from huggingface_hub import snapshot_download
         from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-        from peft import PeftModel
+        if settings.mode != 'base':
+            from peft import PeftModel
 
         self.torch = torch
         self.model = None
         self.tokenizer = None
         self.settings = settings
         if settings.device == 'cuda' and not torch.cuda.is_available():
-            raise ValueError('CUDA requested but unavailable')
-        kwargs = {'revision': settings.revision}
+            raise EvaluationError('CUDA requested but unavailable')
+        environment = environment or Environment()
+        kwargs = {'revision': settings.revision, 'cache_dir': environment.hub_cache,
+                  'local_files_only': not environment.download_models}
         config = AutoConfig.from_pretrained(model_path, **kwargs)
         self.limit = getattr(config, 'max_position_embeddings', None)
         if not isinstance(self.limit, int) or self.limit <= 0:
-            raise ValueError('Model must declare a finite max_position_embeddings')
+            raise EvaluationError('Model must declare a finite max_position_embeddings')
         tokenizer_source = model_path
         if not Path(model_path).is_dir():
             # Resolve an immutable local snapshot; also avoids Transformers'
             # offline tokenizer path handling mistaking an HF ID for a directory.
             tokenizer_source = snapshot_download(
-                model_path, revision=settings.revision,
+                model_path, revision=settings.revision, cache_dir=environment.hub_cache,
+                local_files_only=not environment.download_models,
                 allow_patterns=['config.json', 'tokenizer*', 'special_tokens_map.json',
                                 'chat_template*', 'additional_chat_templates/*'])
         self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, use_fast=False)
         if not self.tokenizer.chat_template:
-            raise ValueError('Tokenizer has no chat template')
+            raise EvaluationError('Tokenizer has no chat template')
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         if self.tokenizer.eos_token_id is None:
-            raise ValueError('Tokenizer requires an EOS token')
+            raise EvaluationError('Tokenizer requires an EOS token')
         dtype = getattr(torch, settings.dtype)
         quant = None
         if settings.quantization == 'nf4':
@@ -145,7 +153,7 @@ class TransformersBackend:
         try:
             self.model = AutoModelForCausalLM.from_pretrained(
                 model_path, **kwargs, dtype=dtype, quantization_config=quant,
-                device_map={'': settings.device})
+                device_map={'': settings.device}, low_cpu_mem_usage=True, attn_implementation='sdpa')
             if settings.mode != 'base':
                 self.model = PeftModel.from_pretrained(self.model, adapter_path, is_trainable=False)
                 self.model.set_adapter('default')
@@ -158,6 +166,7 @@ class TransformersBackend:
                 'tokenizer_files_sha256': {p.name: file_hash(p) for p in Path(tokenizer_source).iterdir()
                                            if p.is_file() and (p.name.startswith('tokenizer') or p.name == 'special_tokens_map.json')},
                 'device': str(self.model.device), 'dtype': str(dtype),
+                'attention_implementation': self.model.config._attn_implementation,
                 'parameter_dtypes': sorted({str(p.dtype) for p in self.model.parameters()}),
                 'quantization': quant.to_dict() if quant else None, 'context_limit': self.limit,
                 'cuda_version': torch.version.cuda,
@@ -247,96 +256,135 @@ def code_state():
 
 
 def generate_run(cases, model_path, adapter_path, settings, system_prompt,
-                 prompts_file, output_dir, backend_factory=TransformersBackend):
-    """Write durable records, close GPU ownership, then return records for judging.
+                 prompts_file, output_dir, backend_factory=TransformersBackend, *,
+                 resume=False, retry_failed=False, max_attempts=3, environment=None,
+                 preflight_fn=model_preflight):
+    """Persist every attempt; resume only compatible runs and replay saved history.
 
-    Each generated-history trajectory starts afresh for each mode and seed;
-    fixture assistant messages are replaced only in that explicit opt-in mode.
+    Scorers must consume the durable journal after this function closes its model.
+    Failed records get at most one attempt per explicit retry invocation.
     """
     settings.validate(model_path, adapter_path)
+    if not isinstance(max_attempts, int) or not 1 <= max_attempts <= 10:
+        raise EvaluationError('max_attempts must be between 1 and 10')
+    if retry_failed and not resume:
+        raise EvaluationError('retry_failed requires resume')
     if not cases:
-        raise ValueError('No cases selected')
+        raise EvaluationError('No cases selected')
     for case in cases:
         validate_messages(case['messages'])
     if len({c['id'] for c in cases}) != len(cases):
-        raise ValueError('Duplicate selected case IDs')
+        raise EvaluationError('Duplicate selected case IDs')
+    environment = environment or Environment()
+    environment.configure()
     output_dir = Path(output_dir)
-    # Refuse overwriting an earlier generation run, including failed runs.
-    output_dir.mkdir(parents=True, exist_ok=False)
+    if resume:
+        if not (output_dir / 'manifest.json').is_file():
+            raise EvaluationError('Resume requires an existing manifest')
+    else:
+        output_dir.mkdir(parents=True, exist_ok=False)
+    writable_directory(output_dir)
     packages = {}
-    for name in ('torch', 'transformers', 'peft', 'accelerate', 'bitsandbytes', 'tokenizers', 'safetensors', 'numpy', 'huggingface-hub', 'sentencepiece'):
+    for name in ('torch', 'transformers', 'peft', 'accelerate', 'bitsandbytes', 'tokenizers', 'safetensors', 'numpy', 'huggingface-hub', 'sentencepiece', 'protobuf'):
         try:
             packages[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
             packages[name] = None
     manifest = {
-        'schema_version': 1, 'status': 'initializing', 'settings': asdict(settings),
+        'schema_version': 2, 'status': 'partial', 'settings': asdict(settings),
         'model': model_path, 'adapter_path': adapter_path, 'adapter': tree_hash(adapter_path) if adapter_path else None,
         'local_base': tree_hash(model_path) if Path(model_path).is_dir() else None,
         'code': code_state(), 'packages': packages, 'python': platform.python_version(),
-        'implementation_sha256': {p.name: file_hash(p) for p in (Path(__file__), Path(__file__).with_name('evaluate.py'), Path(__file__).with_name('prompt_suite.py'))},
+        'implementation_sha256': {name: file_hash(Path(__file__).with_name(name)) for name in
+                                  ('generation.py', 'prompt_suite.py', 'run_store.py', 'preflight.py', 'hardware.py')},
         'system_prompt': system_prompt, 'system_prompt_sha256': digest(system_prompt.encode()),
         'prompt_suite_file': str(Path(prompts_file).resolve()),
         'prompt_suite_sha256': file_hash(prompts_file), 'selected_cases': copy.deepcopy(cases),
         'selected_splits': sorted({c.get('split', 'legacy') for c in cases}),
         'primary_generation_parameters': settings.parameters(),
         'robustness_generation_parameters': settings.parameters(True) if settings.robustness_seeds else None,
+        'max_attempts': max_attempts, 'plan': generation_plan(cases, settings),
         'reproducibility': 'Seeds and greedy decoding do not guarantee identical outputs across devices, kernels or package versions. Compare saved token IDs on repeated runs.',
     }
-    manifest_path = output_dir / 'manifest.json'
-    def save_manifest():
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
-    save_manifest()
+    manifest['configuration_sha256'] = fingerprint({k: manifest[k] for k in CONFIGURATION_FIELDS})
     backend = None
-    records = []
-    try:
-        backend = backend_factory(model_path, adapter_path, settings)
-        manifest['runtime'] = backend.metadata
-        manifest['status'] = 'generating'
-        save_manifest()
-        modes = ('base', 'adapter') if settings.mode == 'paired' else (settings.mode,)
-        trials = [('primary', settings.seed, settings.parameters())]
-        trials += [('robustness', seed, settings.parameters(True)) for seed in settings.robustness_seeds]
-        with (output_dir / 'generations.jsonl').open('x', encoding='utf-8') as stream:
-            for case in cases:
-                for trial, seed, parameters in trials:
-                    for mode in modes:
-                        history = []
-                        turns = [len(case['messages']) - 1] if settings.history == 'fixed' else range(0, len(case['messages']), 2)
-                        for turn in turns:
-                            if settings.history == 'fixed':
-                                history = copy.deepcopy(case['messages'])
+    with locked(output_dir):
+        store = RunStore(output_dir, manifest, resume)
+        try:
+            store.manifest.pop('stage_error', None)
+            # A completed resume is a read-only inference no-op; no GPU is needed.
+            needs_work = any(store.eligible(k, retry_failed) for k in store.plan)
+            if needs_work:
+                if preflight_fn is model_preflight:
+                    store.manifest['adapter_preflight'] = adapter_preflight(adapter_path)
+                store.manifest['preflight'] = preflight_fn(model_path, settings.revision, settings,
+                                                         environment, cases, system_prompt)
+                store.checkpoint()
+            case_by_id = {c['id']: c for c in cases}
+            histories = {}
+            blocked = set()
+            for item in store.plan.values():
+                key = item['record_id']
+                trajectory = (item['case_id'], item['mode'], item['trial'], item['seed'])
+                case = case_by_id[item['case_id']]
+                turn = item['turn_index']
+                previous = store.latest.get(key)
+                if trajectory in blocked:
+                    if previous is None:
+                        store.put({**item, 'schema_version': 2, 'attempt': 0, 'status': 'skipped',
+                                   'response': '', 'error': 'Prior generated-history turn failed',
+                                   'empty_response': True, 'finish_reason': 'dependency_failed'})
+                    continue
+                if settings.history == 'fixed':
+                    history = copy.deepcopy(case['messages'])
+                else:
+                    history = histories.setdefault(trajectory, [])
+                    history.append(copy.deepcopy(case['messages'][turn]))
+                messages = generation_messages({'messages': history}, system_prompt)
+                row = previous
+                if store.eligible(key, retry_failed):
+                    attempt = store.attempt(key)
+                    if attempt is None:
+                        if previous is None or previous['status'] == 'skipped':
+                            row = {**item, 'schema_version': 2, 'attempt': max_attempts, 'status': 'failed',
+                                   'response': '', 'error': 'Attempt budget exhausted by interruptions',
+                                   'empty_response': True, 'finish_reason': 'retry_exhausted', 'messages': messages}
+                            store.put(row)
+                    else:
+                        if backend is None:
+                            if backend_factory is TransformersBackend:
+                                backend = backend_factory(model_path, adapter_path, settings, environment)
                             else:
-                                history.append(copy.deepcopy(case['messages'][turn]))
-                            messages = generation_messages({'messages': history}, system_prompt)
-                            start = time.perf_counter()
-                            try:
-                                result = backend.generate(messages, mode, seed, parameters)
-                            except Exception as exc:
-                                result = {'response': '', 'input_tokens': None, 'output_tokens': None,
-                                          'finish_reason': 'error', 'input_truncated': False,
-                                          'output_truncated': False, 'empty_response': True,
-                                          'error': f'{type(exc).__name__}: {exc}',
-                                          'latency_seconds': time.perf_counter() - start}
-                            row = {'schema_version': 1, 'case_id': case['id'], 'mode': mode,
-                                   'trial': trial, 'seed': seed, 'history': settings.history,
-                                   'turn_index': turn, 'is_final_turn': turn == len(case['messages']) - 1,
-                                   'messages': messages, 'generation_parameters': parameters, **result}
-                            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
-                            stream.flush()
-                            records.append(row)
-                            if result['error'] or result['empty_response']:
-                                break
-                            history.append({'role': 'assistant', 'content': result['response']})
-        manifest['status'] = 'complete_with_errors' if any(r['error'] for r in records) else 'complete'
-        manifest['record_count'] = len(records)
-        manifest['generations_sha256'] = file_hash(output_dir / 'generations.jsonl')
-    except BaseException as exc:
-        manifest['status'] = 'failed'
-        manifest['error'] = f'{type(exc).__name__}: {exc}'
-        raise
-    finally:
-        if backend is not None:
-            backend.close()
-        save_manifest()
-    return records
+                                backend = backend_factory(model_path, adapter_path, settings)
+                            old_runtime = store.manifest.get('runtime')
+                            if old_runtime is not None and old_runtime != backend.metadata:
+                                raise EvaluationError('Resume runtime mismatch; use the original device/runtime or start a new run')
+                            store.manifest['runtime'] = backend.metadata
+                            store.checkpoint()
+                        start = time.perf_counter()
+                        try:
+                            result = backend.generate(messages, item['mode'], item['seed'], item['generation_parameters'])
+                        except Exception as exc:
+                            result = {'response': '', 'input_tokens': None, 'output_tokens': None,
+                                      'finish_reason': 'error', 'input_truncated': False,
+                                      'output_truncated': False, 'empty_response': True,
+                                      'error': safe_error(exc), 'latency_seconds': time.perf_counter() - start}
+                        row = {**item, 'schema_version': 2, 'attempt': attempt, 'messages': messages, **result,
+                               'status': 'failed' if result['error'] or result['empty_response'] else 'completed'}
+                        store.put(row)
+                if row is None or row['status'] != 'completed':
+                    blocked.add(trajectory)
+                elif settings.history == 'generated':
+                    history.append({'role': 'assistant', 'content': row['response']})
+        except BaseException as exc:
+            store.manifest['last_error'] = safe_error(exc)
+            if isinstance(exc, Exception):
+                store.manifest['stage_error'] = safe_error(exc)
+            raise
+        finally:
+            if backend is not None:
+                backend.close()
+            store.checkpoint()
+        # Returned results are re-read from the committed journal, not an in-memory loop accumulator.
+        from .run_store import load_generations
+        return load_generations(output_dir)[1]

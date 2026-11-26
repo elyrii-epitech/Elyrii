@@ -57,14 +57,14 @@ python -m elyrii_ai.training.benchmark.validate
 
 # Uses the separately installed training/GPU stack. Six original prompts.
 # Set MODEL_REVISION to the full immutable base-model commit SHA first.
-python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --subset smoke --no_gemini --output_file ./elyrii_ai/artifacts/evaluation/smoke.csv
+python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --subset smoke --score proxies --output_file ./elyrii_ai/artifacts/evaluation/smoke.csv
 
 # Development: 300 cases. Held out is explicit and reserved for release review.
-python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --split development --no_gemini --output_file ./elyrii_ai/artifacts/evaluation/development.csv
-python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --split held_out --no_gemini --output_file ./elyrii_ai/artifacts/evaluation/held_out.csv
+python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --split development --score proxies --output_file ./elyrii_ai/artifacts/evaluation/development.csv
+python -m elyrii_ai.training.evaluate --adapter_path ./final_lora --revision "$MODEL_REVISION" --language both --split held_out --score proxies --output_file ./elyrii_ai/artifacts/evaluation/held_out.csv
 ```
 
-The evaluator saves generation artifacts in a fresh `.run` directory alongside the CSV before loading scorers. See [reproducible generation](generation.md) for paired mode, generation-only runs and saved-run judging. #283 owns broader preflight/resume handling. These commands deliberately disable the current Gemini path; replacing that implementation with the optional local judge is #285, not part of #281. Check annotations describe intended evaluators; this issue does not implement semantic scoring or declare cases passed.
+The evaluator saves durable generation artifacts before loading explicitly selected scorers. With only `--output_file`, the run uses a sibling `.run` directory. See [reproducible generation](generation.md) for paired mode, generation-only runs and saved-run judging. See [setup and recovery](runs.md) for preflight and resume. Gemini has been removed; the optional rubric judge is #285. Check annotations describe intended evaluators; this issue does not implement semantic scoring or declare cases passed.
 
 ## Checks and review workflow
 
