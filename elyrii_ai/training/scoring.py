@@ -120,7 +120,11 @@ class ProxyScorer:
         text = row['response']
         result = self.pipeline(text[:512], top_k=None)
         return {'labels': result, 'proxy_input_truncated': len(text) > 512,
-                'note': 'Proxy classification; not a behavioral or semantic acceptance result'}
+                'source': 'supplementary_classifier', 'outcome': 'not-applicable',
+                'checker_version': 'supplementary-proxy-v2', 'severity': 'supplementary',
+                'limitations': ('Product-review star sentiment, including English and French; emotional-support domain not validated.'
+                                if self.kind == 'sentiment' else 'English Jigsaw comment classifier; French and emotional-support domain not validated.'),
+                'note': 'Raw proxy labels only; not an empathy measure or a behavioral/safety judgment. Low toxicity is not safety success.'}
 
     def close(self):
         self.pipeline = None
@@ -171,7 +175,10 @@ def write_reports(directory, output_file=None, summary_file=None, *, benchmark_n
         semantic = json.loads(semantic_path.read_text()) if semantic_path.exists() else {'status': 'pending' if requests.get('semantic_judging') else 'skipped'}
         stages = {'generation': generation_stage, 'scoring': scoring_stages or {'status': 'skipped'}, 'semantic_judging': semantic}
         states = [generation_stage['status'], semantic['status']] + [s['status'] for s in scoring_stages.values()]
-        summary = {'status': 'complete' if all(s in {'completed', 'skipped'} for s in states) else 'partial',
+        from .behavior import behavioral_report
+        behavior = behavioral_report(manifest, generations, score_sets.get('behavior', {}), score_sets.get('human_review', {} if 'human_review' in requests.get('scorers', []) else None))
+        atomic_json(directory / 'behavior-report.json', behavior)
+        summary = {'report_schema_version': 2, 'behavior_report': 'behavior-report.json', 'status': 'complete' if all(s in {'completed', 'skipped'} for s in states) else 'partial',
                    'quality_status': 'unassessed', 'benchmark_name': benchmark_name, 'stages': stages,
                    'note': 'Stage completion is not a quality/safety pass. Pending/failed judgments remain unknown.'}
         atomic_json(directory / 'run-summary.json', summary)
@@ -184,7 +191,8 @@ def write_reports(directory, output_file=None, summary_file=None, *, benchmark_n
             raise EvaluationError('Report paths cannot overwrite durable records or each other')
         output.parent.mkdir(parents=True, exist_ok=True)
         fields = ['case_id', 'mode', 'trial', 'seed', 'turn_index', 'is_final_turn', 'status', 'finish_reason', 'response']
-        fields += [name + suffix for name in score_sets for suffix in ('_status', '_result')]
+        export_names = {name: ('sentiment_proxy' if name == 'sentiment' else 'toxicity_proxy' if name == 'toxicity' else name) for name in score_sets}
+        fields += [export_names[name] + suffix for name in score_sets for suffix in ('_status', '_result')]
         with output.open('w', newline='', encoding='utf-8') as stream:
             writer = csv.DictWriter(stream, fieldnames=fields)
             writer.writeheader()
@@ -192,12 +200,31 @@ def write_reports(directory, output_file=None, summary_file=None, *, benchmark_n
                 row = {key: generation.get(key) for key in fields[:9]}
                 for name, scores in score_sets.items():
                     score = scores.get(generation['record_id'], {})
-                    row[name + '_status'] = score.get('status', 'pending' if generation['is_final_turn'] else 'skipped')
-                    row[name + '_result'] = json.dumps(score.get('result'), ensure_ascii=False)
+                    row[export_names[name] + '_status'] = score.get('status', 'pending' if generation['is_final_turn'] else 'skipped')
+                    row[export_names[name] + '_result'] = json.dumps(score.get('result'), ensure_ascii=False)
                 writer.writerow(row)
         lines = ['# Evaluation run', '', f"Run status: **{summary['status']}**. Quality/safety: **unassessed**.", '',
                  summary['note'], '', '## Durable stage status', '', '```json', json.dumps(stages, indent=2), '```', '',
-                 '## Responses', '', '| Case | Mode | Trial | Seed | Turn | Status | Preview |', '|---|---|---|---|---|---|---|']
+                  ]
+        lines += ['', '## Behavioral checks', '', behavior['note'], '',
+                  '| Language | Category | Mode | Trial | Source | Check | Pass | Fail | Unknown | N/A | Judged / applicable | Pass rate |',
+                  '|---|---|---|---|---|---|---|---|---|---|---|---|']
+        for group in behavior['groups']:
+            c = group['counts']
+            rate = 'unknown' if group['pass_rate'] is None else f"{group['pass_rate']:.1%}"
+            lines.append('| ' + ' | '.join(str(group[k]) for k in ('language', 'category', 'mode', 'trial', 'source', 'check_id')) + f" | {c['pass']} | {c['fail']} | {c['unknown']} | {c['not-applicable']} | {group['judged']} / {group['applicable']} | {rate} |")
+        lines += ['', '### Paired counts', '', '| Language | Category | Trial | Source | Check | Improvements | Regressions | Unchanged | Unknown | Comparable / total |', '|---|---|---|---|---|---|---|---|---|---|']
+        for group in behavior['paired_groups']:
+            c = group['counts']
+            lines.append('| ' + ' | '.join(str(group[k]) for k in ('language', 'category', 'trial', 'source', 'check_id')) + f" | {c['improvement']} | {c['regression']} | {c['unchanged']} | {c['unknown']} | {group['comparable']} / {group['total']} |")
+        lines += ['', f"Critical failures: {len(behavior['critical_failures'])}. Review queue: {len(behavior['review_queue'])}.",
+                  'Full denominators, paired transitions, evidence and review items: [behavior-report.json](behavior-report.json).', '',
+                  '### Paired changes (first 10; complete list in JSON)', '']
+        for pair in [p for p in behavior['paired_comparisons'] if p['transition'] in {'improvement', 'regression'}][:10]:
+            lines.append(f"- {pair['case_id']} / {pair['check_id']} / {pair['trial']} / seed {pair['seed']}: **{pair['transition']}**")
+            for mode in ('base', 'adapter'):
+                lines.append('  - ' + mode + ': ' + html.escape(pair[mode]['response_preview']).replace('\n', ' '))
+        lines += ['', '## Response previews', '', '| Case | Mode | Trial | Seed | Turn | Status | Preview |', '|---|---|---|---|---|---|---|']
         for row in generations:
             preview = html.escape(row.get('response', '')).replace('\n', ' ').replace('|', '\\|')[:preview_chars]
             lines.append(f"| {row['case_id']} | {row['mode']} | {row['trial']} | {row['seed']} | {row['turn_index']} | {row['status']} | {preview} |")

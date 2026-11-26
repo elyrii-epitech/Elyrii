@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 
+from .behavior import score_behavior, score_human_reviews
 from .generation import GenerationSettings, generate_run
 from .hardware import resolve_dtype
 from .preflight import adapter_preflight, Environment, model_preflight, optional_judge_preflight, writable_directory
@@ -46,7 +47,8 @@ def parser():
     p.add_argument('--max_attempts', type=int, default=3, help='Lifetime per-record cap, including interrupted attempts (1-10)')
     p.add_argument('--judge_saved', '--score_only', dest='judge_saved', help='Score saved responses without a generation model')
     p.add_argument('--report_only', help='Rebuild reports from durable records, without loading any model')
-    p.add_argument('--score', choices=['none', 'proxies'], default=None, help='Optional CPU classifiers; never quality/safety acceptance')
+    p.add_argument('--score', choices=['none', 'behavior', 'proxies', 'all'], default=None, help='CPU behavioral checks and/or supplementary classifiers')
+    p.add_argument('--human_judgments', help='JSON file of attributed judgments bound to saved response hashes')
     p.add_argument('--generation_only', action='store_true')
     p.add_argument('--preflight_only', action='store_true')
     p.add_argument('--preflight_report', default='elyrii_ai/artifacts/preflight/latest.json')
@@ -71,7 +73,7 @@ def parser():
 
 def validate_export_paths(directory, output_file, summary_file):
     reserved = {'manifest.json', 'generations.jsonl', 'scores.jsonl', '.lock',
-                'semantic-preflight.json', 'requested-stages.json', 'run-summary.json'}
+                'semantic-preflight.json', 'requested-stages.json', 'run-summary.json', 'behavior-report.json'}
     paths = [Path(output_file) if output_file else directory/'results.csv',
              Path(summary_file) if summary_file else directory/'summary.md']
     if len(paths) == 2 and paths[0].resolve() == paths[1].resolve():
@@ -100,7 +102,7 @@ def main(argv=None):
         p.error('--resume requires --run_dir')
     if args.retry_failed and not (args.resume or args.judge_saved):
         p.error('--retry_failed requires --resume or --judge_saved')
-    if args.generation_only and (args.judge_saved or args.score == 'proxies'):
+    if args.generation_only and (args.judge_saved or args.human_judgments or args.score in {'behavior', 'proxies', 'all'}):
         p.error('--generation_only conflicts with scoring')
     if args.judge_saved and (args.resume or args.run_dir):
         p.error('--judge_saved takes its own run directory; do not combine with --run_dir/--resume')
@@ -118,7 +120,7 @@ def main(argv=None):
             summary = write_reports(args.report_only, args.output_file, args.summary_file, **report_options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['status'] == 'complete' else 1
-        score = args.score or ('proxies' if args.judge_saved else 'none')
+        score = args.score or ('none' if args.generation_only else 'behavior')
         # Scoring-only/reporting must not require a GPU just to resolve unused generation settings.
         generation_dtype = args.dtype
         if args.judge_saved:
@@ -157,7 +159,7 @@ def main(argv=None):
                     reports['adapter'] = adapter_preflight(args.adapter_path)
                     reports['generation'] = model_preflight(args.model_path, args.revision, settings,
                                                            environment, cases, get_system_prompt())
-                if score == 'proxies':
+                if score in {'proxies', 'all'}:
                     reports['proxies'] = {name: str(cache_proxy(name, environment)) for name in PROXY_MODELS}
                 reports['semantic_judging'] = optional_judge_preflight(args.judge_model, args.judge_revision,
                                                                       judge_settings, judge_environment, args.judge_context_tokens)
@@ -184,7 +186,7 @@ def main(argv=None):
         with locked(directory):
             requested_path = directory / 'requested-stages.json'
             requested = json.loads(requested_path.read_text()) if requested_path.exists() else {}
-            requested['scorers'] = sorted(set(requested.get('scorers', [])) | (set(PROXY_MODELS) if score == 'proxies' else set()))
+            requested['scorers'] = sorted(set(requested.get('scorers', [])) | (set(PROXY_MODELS) if score in {'proxies', 'all'} else set()) | ({'behavior'} if score in {'behavior', 'all'} else set()) | ({'human_review'} if args.human_judgments else set()))
             requested['semantic_judging'] = bool(args.judge_model) or requested.get('semantic_judging', False)
             atomic_json(requested_path, requested)
         stage_started = True
@@ -194,7 +196,11 @@ def main(argv=None):
                 report = optional_judge_preflight(args.judge_model, args.judge_revision, judge_settings,
                                                  judge_environment, args.judge_context_tokens)
                 atomic_json(directory / 'semantic-preflight.json', report)
-        if score == 'proxies':
+        if args.human_judgments:
+            score_human_reviews(directory, args.human_judgments, retry_failed=args.retry_failed, max_attempts=args.max_attempts)
+        if score in {'behavior', 'all'}:
+            score_behavior(directory, retry_failed=args.retry_failed, max_attempts=args.max_attempts)
+        if score in {'proxies', 'all'}:
             for name, (model, revision) in PROXY_MODELS.items():
                 try:
                     transformers_version = importlib.metadata.version('transformers')
@@ -202,7 +208,7 @@ def main(argv=None):
                     transformers_version = None
                 config = {'model': model, 'revision': revision, 'device': 'cpu',
                           'transformers': transformers_version,
-                          'implementation': 'legacy-proxy-v1'}
+                          'implementation': 'supplementary-proxy-v2'}
                 score_saved_run(directory, name, config, lambda name=name: proxy_loader(name, environment),
                                 retry_failed=args.retry_failed, max_attempts=args.max_attempts)
         summary = write_reports(directory, args.output_file, args.summary_file, **report_options)

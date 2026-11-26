@@ -71,3 +71,5 @@ Sphinx API sources remain in `source/`; published API output is generated under
 `api/` and ignored by Git. The main documentation workflow assembles that output
 from the Sphinx artifact. Handwritten guides and curated reports belong here;
 full local runs belong in `elyrii_ai/artifacts/`.
+
+See [behavioral evaluation and review](evaluation/behavior.md) for deterministic checks, semantic rubrics and paired reports.

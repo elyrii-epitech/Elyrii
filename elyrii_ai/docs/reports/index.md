@@ -39,3 +39,5 @@ Do not move raw corpus text or model weights into this documentation tree. To re
 new evidence in version control, explicitly select a small report, date it, describe
 its scope and limitations, and add it to this index. Never overwrite historical
 evidence by using its path as a new command's output.
+
+- [26 November 2026: behavioral scoring validation](tests/2026-11-26-behavior.md) — CPU tests, saved-response paired regression and evidence.

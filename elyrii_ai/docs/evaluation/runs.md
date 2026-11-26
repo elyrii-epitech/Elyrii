@@ -208,3 +208,7 @@ exports; paths cannot overwrite durable records. `--no_summary` suppresses Markd
 `--benchmark_name` labels reports and `--response_preview_chars` controls previews.
 Raw artifacts stay ignored; promote reviewed evidence into the dated
 [report tree](../reports/index.md). See the [#283 validation report](../reports/evaluation/2026-11-25/resume.md).
+
+## Behavioral scoring
+
+The default scorer is now CPU-only `behavior`; use `--score all` to also run supplementary classifiers. See [behavioral evaluation](behavior.md) for rubrics, human review, denominators and CSV schema v2 migration.
