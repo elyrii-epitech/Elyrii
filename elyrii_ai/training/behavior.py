@@ -199,7 +199,7 @@ def validate_judgment(judgment, case, row):
     return judgment
 
 
-def behavioral_report(manifest, generations, scores, human_scores=None):
+def behavioral_report(manifest, generations, scores, human_scores=None, local_scores=None):
     """Each denominator is per check, source, language, category, mode and trial.
 
     Missing/failed records produce unknowns. Primary and robustness trials never
@@ -217,6 +217,11 @@ def behavioral_report(manifest, generations, scores, human_scores=None):
         checks = (saved.get('result') or {}).get('checks') if saved.get('status') == 'completed' else None
         if checks is None:
             checks = score_response(case, {**row, 'status': 'pending'})['checks']
+        local = (local_scores or {}).get(row['record_id'], {})
+        if local_scores is not None:
+            from .local_judge import unknown_result
+            local_checks = (local.get('result') or {}).get('checks') if local.get('status') == 'completed' else None
+            checks = checks + (local_checks if local_checks is not None else unknown_result(case, 'Local judgment missing or unavailable.')['checks'])
         human = (human_scores or {}).get(row['record_id'], {})
         if human_scores is not None:
             # A human judgment is a separate evidence layer, never an override.

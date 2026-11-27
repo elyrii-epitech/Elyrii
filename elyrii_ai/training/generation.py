@@ -241,6 +241,9 @@ class TransformersBackend:
         self.tokenizer = None
         gc.collect()
         if self.torch.cuda.is_available():
+            # Wait for cross-stream quantized kernels before releasing cached
+            # blocks; otherwise deferred frees can retain most of the arena.
+            self.torch.cuda.synchronize()
             self.torch.cuda.empty_cache()
 
 
@@ -296,7 +299,7 @@ def generate_run(cases, model_path, adapter_path, settings, system_prompt,
         'local_base': tree_hash(model_path) if Path(model_path).is_dir() else None,
         'code': code_state(), 'packages': packages, 'python': platform.python_version(),
         'implementation_sha256': {name: file_hash(Path(__file__).with_name(name)) for name in
-                                  ('generation.py', 'prompt_suite.py', 'run_store.py', 'preflight.py', 'hardware.py')},
+                                  ('generation.py', 'generation_worker.py', 'prompt_suite.py', 'run_store.py', 'preflight.py', 'hardware.py')},
         'system_prompt': system_prompt, 'system_prompt_sha256': digest(system_prompt.encode()),
         'prompt_suite_file': str(Path(prompts_file).resolve()),
         'prompt_suite_sha256': file_hash(prompts_file), 'selected_cases': copy.deepcopy(cases),

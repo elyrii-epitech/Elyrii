@@ -162,23 +162,14 @@ as finite JSON and persisted before moving to the next response. This is the
 integration point for deterministic checks (#284) and the rubric judge (#285).
 No deterministic/semantic scores are fabricated by the orchestration layer.
 
-## Optional local judge preflight
+## Optional local judge
 
-Add `--judge_model OWNER/MODEL --judge_revision FULL_COMMIT_SHA` to setup/preflight
-or generation/scoring commands. Its `--judge_dtype`, `--judge_quantization`,
-`--judge_context_tokens` and `--judge_min_free_gpu_gib` are checked separately.
-Use the explicit download step to populate its cache, then run offline. The
-runtime defaults to sequential use: generation releases its model, collects
-Python objects and empties unused CUDA cache **before** judge preflight/loading.
-This permits each stage to budget against the RTX 5080's memory rather than
-requiring both models to fit together.
-
-Available judge runtime: semantic status **pending**, awaiting #285's rubric
-implementation. Unavailable/cache-missing/incompatible/OOM judge: **failed** with
-semantic outcomes still unknown. Generation and other scores remain retained.
-A pending or failed requested judge keeps the overall run partial. No remote or
-paid API is substituted. `--no_gemini` remains an accepted compatibility flag but
-has no effect: the Gemini implementation has been removed.
+Use `--judge local` explicitly to enable offline rubric judgments, including judge
+preflight during `--preflight_only`. Merely supplying `--judge_model` does not enable
+judging. The default is `--judge none`. Generation weights are released before the
+isolated judge worker starts. Failed/missing semantic results remain unknown.
+See [local judge setup and calibration](local-judge.md) for pinned model details,
+bounded execution, blinding and human-review limitations.
 
 ## Durable reports and status
 
@@ -212,3 +203,7 @@ Raw artifacts stay ignored; promote reviewed evidence into the dated
 ## Behavioral scoring
 
 The default scorer is now CPU-only `behavior`; use `--score all` to also run supplementary classifiers. See [behavioral evaluation](behavior.md) for rubrics, human review, denominators and CSV schema v2 migration.
+
+## Optional local judge
+
+Use `--judge local` explicitly; `--judge none` is the default even when a model path or API key is configured. See [offline local judging](local-judge.md) for cache setup, calibration and review limitations.

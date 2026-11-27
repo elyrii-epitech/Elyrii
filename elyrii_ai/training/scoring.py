@@ -173,10 +173,12 @@ def write_reports(directory, output_file=None, summary_file=None, *, benchmark_n
             generation_stage.update(status='failed', error=manifest['stage_error'])
         semantic_path = directory / 'semantic-preflight.json'
         semantic = json.loads(semantic_path.read_text()) if semantic_path.exists() else {'status': 'pending' if requests.get('semantic_judging') else 'skipped'}
+        if 'local_judge' in scoring_stages:
+            semantic = {**scoring_stages['local_judge'], 'policy': 'review_prioritization_only'}
         stages = {'generation': generation_stage, 'scoring': scoring_stages or {'status': 'skipped'}, 'semantic_judging': semantic}
         states = [generation_stage['status'], semantic['status']] + [s['status'] for s in scoring_stages.values()]
         from .behavior import behavioral_report
-        behavior = behavioral_report(manifest, generations, score_sets.get('behavior', {}), score_sets.get('human_review', {} if 'human_review' in requests.get('scorers', []) else None))
+        behavior = behavioral_report(manifest, generations, score_sets.get('behavior', {}), score_sets.get('human_review', {} if 'human_review' in requests.get('scorers', []) else None), score_sets.get('local_judge', {} if 'local_judge' in requests.get('scorers', []) else None))
         atomic_json(directory / 'behavior-report.json', behavior)
         summary = {'report_schema_version': 2, 'behavior_report': 'behavior-report.json', 'status': 'complete' if all(s in {'completed', 'skipped'} for s in states) else 'partial',
                    'quality_status': 'unassessed', 'benchmark_name': benchmark_name, 'stages': stages,

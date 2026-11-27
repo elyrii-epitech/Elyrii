@@ -53,6 +53,7 @@ nav:
       - Reproducible Generation: ai/evaluation/generation.md
       - Evaluation Setup and Recovery: ai/evaluation/runs.md
       - Behavioral checks: ai/evaluation/behavior.md
+      - Local judge: ai/evaluation/local-judge.md
       - Reports and Tests: ai/reports/index.md
       - Generated Docs: ai/api/index.md
   - Epitech:

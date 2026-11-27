@@ -4,7 +4,7 @@
 and complete JSONL records, releases the generation model, then optionally loads
 legacy sentiment/toxicity scorers. Generation does not require Gemini or another
 judge. CPU [behavioral checks](behavior.md) run by default; rubric-based local
-model judging is #285. Sentiment/toxicity scores are not evidence of response quality.
+model judging is [optional and separate](local-judge.md). Sentiment/toxicity scores are not evidence of response quality.
 
 First follow [environment setup and offline cache preparation](runs.md). From the repository root:
 

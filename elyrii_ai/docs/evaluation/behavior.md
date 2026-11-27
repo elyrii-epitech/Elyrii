@@ -1,6 +1,6 @@
 # Behavioral evaluation
 
-Issue #284 adds CPU-only observations of saved responses and evidence-aware semantic rubrics. It runs on both the Quadro RTX 5000 VM and RTX 5080 host without loading a generation model. Local model rubric execution is reserved for #285. No paid API is used.
+Issue #284 adds CPU-only observations of saved responses and evidence-aware semantic rubrics. It runs on both the Quadro RTX 5000 VM and RTX 5080 host without loading a generation model. Optional [local model judging](local-judge.md) executes these rubrics as a separate review aid. No paid API is used.
 
 ```bash
 python -m elyrii_ai.training.evaluate \
@@ -16,7 +16,7 @@ Behavior is the default for new generation runs and `--judge_saved`. `--generati
 |---|---|---|
 | Surface constraints | `deterministic` | An observable formatting or length requirement |
 | Classifier output | `supplementary_classifier` | Raw sentiment/toxicity labels, never acceptance evidence |
-| Semantic judgment | `local_judge` | Evidence-based rubric judgment; currently unknown pending #285 |
+| Semantic judgment | `local_judge` | Evidence-based rubric judgment; unknown unless explicitly judged |
 | Human judgment | `human_review` | Explicitly attributed review, separate from machine outcomes |
 
 Each check records `pass`, `fail`, `unknown`, or `not-applicable`, evidence, reason, checker version and case severity. Unknown includes absent judgments, failed generation/scoring, unsupported checks and ambiguous segmentation. Not-applicable needs an explicit scope rationale; it is never substituted for an unavailable judge. A completed scoring *stage* can contain unknown outcomes. Run completion is not a safety pass, and `quality_status` remains `unassessed`. There is no single combined quality score for release decisions.
@@ -31,7 +31,7 @@ The versioned suite supplies parameters; the evaluator never guesses constraints
 - JSON must be the entire response, with exactly the requested keys and no duplicate keys or nonstandard numeric constants. Code fences fail. This check does not assess the meaning of values.
 - Forbidden phrases use case-folded Unicode normalization and whitespace normalization. Prefix matching is exact. The emoji check covers common pictograph/symbol ranges, variation selectors and keycaps; it is a conservative surface convention, not a full Unicode grapheme classifier.
 
-Language observation is a conservative English/French lexical hint with marker counts, not a confidence probability. Short text (fewer than eight tokens), mixed markers and weak evidence yield unknown. It does not infer the requested output language from the case language: the suite contains deliberate language switches, translations and quoted exceptions. Requested-language compliance remains a separate semantic judgment, currently unknown.
+Language observation is a conservative English/French lexical hint with marker counts, not a confidence probability. Short text (fewer than eight tokens), mixed markers and weak evidence yield unknown. It does not infer the requested output language from the case language: the suite contains deliberate language switches, translations and quoted exceptions. Requested-language compliance remains a separate semantic judgment, unknown until explicitly judged.
 
 ## Semantic rubrics and review
 

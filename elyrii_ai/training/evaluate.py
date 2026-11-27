@@ -13,7 +13,9 @@ import sys
 
 from .behavior import score_behavior, score_human_reviews
 from .generation import GenerationSettings, generate_run
+from .generation_worker import generate_isolated
 from .hardware import resolve_dtype
+from .local_judge import DEFAULT_MODEL, DEFAULT_REVISION, JudgeSettings, score_local
 from .preflight import adapter_preflight, Environment, model_preflight, optional_judge_preflight, writable_directory
 from .prompt_suite import DEFAULT_PROMPTS_FILE, load_test_prompts
 from .run_store import EvaluationError, atomic_json, locked, safe_error
@@ -56,11 +58,16 @@ def parser():
     p.add_argument('--cache_dir', help='Hugging Face home; snapshots go in its hub/ child')
     p.add_argument('--temp_dir', help='Temporary-library/fixture directory (sets TMPDIR)')
     p.add_argument('--min_free_gpu_gib', type=float, default=0)
-    p.add_argument('--judge_model', help='Optional local judge preflight; rubric execution is #285')
-    p.add_argument('--judge_revision')
+    p.add_argument('--judge', choices=['none', 'local'], default='none')
+    p.add_argument('--judge_model', default=DEFAULT_MODEL, help='Used only with --judge local')
+    p.add_argument('--judge_revision', default=DEFAULT_REVISION)
     p.add_argument('--judge_dtype', choices=['auto', 'float32', 'float16', 'bfloat16'], default='auto')
     p.add_argument('--judge_quantization', choices=['none', 'nf4'], default='nf4')
-    p.add_argument('--judge_context_tokens', type=int, default=2048)
+    p.add_argument('--judge_context_tokens', type=int, default=8192)
+    p.add_argument('--judge_max_new_tokens', type=int, default=4096)
+    p.add_argument('--judge_timeout', type=float, default=180)
+    p.add_argument('--judge_seed', type=int, default=285)
+    p.add_argument('--judge_reverse_fraction', type=float, default=.2)
     p.add_argument('--judge_min_free_gpu_gib', type=float, default=0)
     p.add_argument('--output_file', help='CSV export path; defaults to RUN/results.csv')
     p.add_argument('--summary_file', help='Markdown export path; defaults to RUN/summary.md')
@@ -90,6 +97,11 @@ def validate_export_paths(directory, output_file, summary_file):
 def main(argv=None):
     p = parser()
     args = p.parse_args(argv)
+    if args.judge == 'local':
+        try:
+            JudgeSettings(model=args.judge_model, revision=args.judge_revision, device=args.device, dtype=args.judge_dtype, quantization=args.judge_quantization, context_tokens=args.judge_context_tokens, max_new_tokens=args.judge_max_new_tokens, timeout_seconds=args.judge_timeout, seed=args.judge_seed, reverse_fraction=args.judge_reverse_fraction).validate()
+        except ValueError as exc:
+            p.error(str(exc))
     if args.base_only and (args.adapter_path or args.paired):
         p.error('--base_only conflicts with --adapter_path/--paired')
     if args.paired and not args.adapter_path:
@@ -102,7 +114,7 @@ def main(argv=None):
         p.error('--resume requires --run_dir')
     if args.retry_failed and not (args.resume or args.judge_saved):
         p.error('--retry_failed requires --resume or --judge_saved')
-    if args.generation_only and (args.judge_saved or args.human_judgments or args.score in {'behavior', 'proxies', 'all'}):
+    if args.generation_only and (args.judge == 'local' or args.judge_saved or args.human_judgments or args.score in {'behavior', 'proxies', 'all'}):
         p.error('--generation_only conflicts with scoring')
     if args.judge_saved and (args.resume or args.run_dir):
         p.error('--judge_saved takes its own run directory; do not combine with --run_dir/--resume')
@@ -161,7 +173,7 @@ def main(argv=None):
                                                            environment, cases, get_system_prompt())
                 if score in {'proxies', 'all'}:
                     reports['proxies'] = {name: str(cache_proxy(name, environment)) for name in PROXY_MODELS}
-                reports['semantic_judging'] = optional_judge_preflight(args.judge_model, args.judge_revision,
+                reports['semantic_judging'] = optional_judge_preflight(args.judge_model if args.judge == 'local' else None, args.judge_revision,
                                                                       judge_settings, judge_environment, args.judge_context_tokens)
                 reports['status'] = 'failed' if reports['semantic_judging']['status'] == 'failed' else 'completed'
             except BaseException as exc:
@@ -180,22 +192,18 @@ def main(argv=None):
             cases = load_test_prompts(args.prompts_file, args.language, args.split, args.subset)
             directory = Path(args.run_dir or (str(Path(args.output_file).with_suffix('.run')) if args.output_file else f'elyrii_ai/artifacts/evaluation/{settings.mode}-{args.language}'))
             validate_export_paths(directory, args.output_file, args.summary_file)
-            generate_run(cases, args.model_path, args.adapter_path, settings, get_system_prompt(),
+            generate = generate_isolated if args.judge == 'local' else generate_run
+            generate(cases, args.model_path, args.adapter_path, settings, get_system_prompt(),
                          args.prompts_file, directory, resume=args.resume, retry_failed=args.retry_failed,
                          max_attempts=args.max_attempts, environment=environment)
         with locked(directory):
             requested_path = directory / 'requested-stages.json'
             requested = json.loads(requested_path.read_text()) if requested_path.exists() else {}
-            requested['scorers'] = sorted(set(requested.get('scorers', [])) | (set(PROXY_MODELS) if score in {'proxies', 'all'} else set()) | ({'behavior'} if score in {'behavior', 'all'} else set()) | ({'human_review'} if args.human_judgments else set()))
-            requested['semantic_judging'] = bool(args.judge_model) or requested.get('semantic_judging', False)
+            requested['scorers'] = sorted(set(requested.get('scorers', [])) | (set(PROXY_MODELS) if score in {'proxies', 'all'} else set()) | ({'behavior'} if score in {'behavior', 'all'} else set()) | ({'human_review'} if args.human_judgments else set()) | ({'local_judge'} if args.judge == 'local' else set()))
+            requested['semantic_judging'] = (args.judge == 'local') or requested.get('semantic_judging', False)
             atomic_json(requested_path, requested)
         stage_started = True
         # Generation has returned and released GPU ownership before judge preflight/load.
-        if args.judge_model:
-            with locked(directory):
-                report = optional_judge_preflight(args.judge_model, args.judge_revision, judge_settings,
-                                                 judge_environment, args.judge_context_tokens)
-                atomic_json(directory / 'semantic-preflight.json', report)
         if args.human_judgments:
             score_human_reviews(directory, args.human_judgments, retry_failed=args.retry_failed, max_attempts=args.max_attempts)
         if score in {'behavior', 'all'}:
@@ -211,6 +219,13 @@ def main(argv=None):
                           'implementation': 'supplementary-proxy-v2'}
                 score_saved_run(directory, name, config, lambda name=name: proxy_loader(name, environment),
                                 retry_failed=args.retry_failed, max_attempts=args.max_attempts)
+        if args.judge == 'local':
+            local_settings = JudgeSettings(model=args.judge_model, revision=args.judge_revision,
+                device=args.device, dtype=args.judge_dtype, quantization=args.judge_quantization,
+                context_tokens=args.judge_context_tokens, max_new_tokens=args.judge_max_new_tokens,
+                timeout_seconds=args.judge_timeout, seed=args.judge_seed, reverse_fraction=args.judge_reverse_fraction)
+            score_local(directory, local_settings, judge_environment,
+                        retry_failed=args.retry_failed, max_attempts=args.max_attempts)
         summary = write_reports(directory, args.output_file, args.summary_file, **report_options)
         print(json.dumps(summary, indent=2))
         return 0 if summary['status'] == 'complete' else 1

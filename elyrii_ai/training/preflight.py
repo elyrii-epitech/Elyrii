@@ -79,7 +79,7 @@ def cached_model(model, revision, environment):
             model, revision=revision, cache_dir=environment.hub_cache,
             local_files_only=not environment.download_models,
             allow_patterns=['config.json', 'generation_config.json', 'tokenizer*',
-                            'special_tokens_map.json', 'added_tokens.json', 'chat_template*',
+                            'special_tokens_map.json', 'added_tokens.json', 'vocab.json', 'merges.txt', 'chat_template*',
                             'additional_chat_templates/*', 'model*.safetensors',
                             'model.safetensors.index.json']))
     except Exception:
@@ -216,7 +216,7 @@ def optional_judge_preflight(model, revision, settings, environment, context_tok
     try:
         report = model_preflight(model, revision, settings, environment, context_tokens=context_tokens)
         return {**report, 'status': 'pending', 'preflight_status': 'completed',
-                'reason': 'Runtime ready; rubric judge implementation is supplied by #285'}
+                'reason': 'Runtime ready; execute with --judge local after generation teardown'}
     except Exception as exc:
         return {'status': 'failed', 'preflight_status': 'failed', 'model': model,
                 'revision': revision, 'error': safe_error(exc),

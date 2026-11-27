@@ -41,3 +41,6 @@ its scope and limitations, and add it to this index. Never overwrite historical
 evidence by using its path as a new command's output.
 
 - [26 November 2026: behavioral scoring validation](tests/2026-11-26-behavior.md) — CPU tests, saved-response paired regression and evidence.
+
+- [26 November 2026: local judge calibration and GPU workflow](evaluation/2026-11-26/local-judge.md) — false negatives, unknowns, lifecycle and energy measurements.
+- [26 November 2026: local judge tests](tests/2026-11-26-local-judge.md) — 70 CPU tests and documentation validation.
