@@ -54,6 +54,7 @@ nav:
       - Evaluation Setup and Recovery: ai/evaluation/runs.md
       - Behavioral checks: ai/evaluation/behavior.md
       - Local judge: ai/evaluation/local-judge.md
+      - Release review: ai/evaluation/release.md
       - Reports and Tests: ai/reports/index.md
       - Generated Docs: ai/api/index.md
   - Epitech:

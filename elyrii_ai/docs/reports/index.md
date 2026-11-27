@@ -8,6 +8,7 @@ code/data snapshot; moving it does not make it a result of today's code.
 
 | Topic | Evidence | Scope |
 |---|---|---|
+| Release baseline, 27 November 2026 | [Full paired benchmark](evaluation/2026-11-27/baseline.md), [Tests](tests/2026-11-27-release.md) | Deterministic regressions, uncertainty and outstanding human review |
 | Evaluation, 16 November 2026 | [Summary](evaluation/2026-11-16/summary.md) | Six paired llama.cpp cases; qualitative review |
 | Evaluation, 23 November 2026 | [Summary](evaluation/2026-11-23/summary.md) | Six adapter cases; legacy proxy scores |
 | Evaluation, 25 November 2026 | [Summary](evaluation/2026-11-25/summary.md), [JSON evidence](evaluation/2026-11-25/paired-smoke.json) | Paired GPU generation and repeated token comparison |
