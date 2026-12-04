@@ -126,6 +126,8 @@ class AppDimensions {
   static const double navigationSaturation = 1.7;
 
   static const double sectionSkyHeight = 290;
+  static const double chatMascotSize = 184;
+  static const double chatWelcomeContentHeight = 250;
   static const double sectionBodyOverlap = 30;
   static const double sectionTitleBottom = 48;
   static const double sectionScrollThreshold = 190;

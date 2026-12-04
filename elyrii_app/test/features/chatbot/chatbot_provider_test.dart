@@ -31,7 +31,7 @@ void main() {
     expect(provider.messages.first.content, 'Bonjour Elyrii');
     expect(provider.messages.first.isUser, isTrue);
     expect(provider.messages.first.delivery, MessageDelivery.failed);
-    expect(provider.error, isNotNull);
+    expect(provider.messages.single.deliveryError, isNotNull);
     expect(provider.conversations, hasLength(1));
     expect(provider.conversations.first.messageCount, 1);
     await provider.flushed;
