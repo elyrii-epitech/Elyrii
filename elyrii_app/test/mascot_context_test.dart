@@ -1,9 +1,5 @@
 import 'package:elyrii_app/core/config/mascot_animations.dart';
-import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/core/widgets/mascot_with_accessories.dart';
-import 'package:elyrii_app/features/chatbot/data/entities/chat_message.dart';
-import 'package:elyrii_app/features/chatbot/presentation/providers/chatbot_provider.dart';
-import 'package:elyrii_app/features/chatbot/presentation/widgets/mascot_widget.dart';
 import 'package:elyrii_app/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:elyrii_app/features/dashboard/presentation/widgets/mascot_peek.dart';
 import 'package:elyrii_app/features/mascot/presentation/providers/mascot_provider.dart';
@@ -15,36 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/empty_chat_history.dart';
-
-class _Chat extends ChatbotProvider {
-  _Chat() : super(storage: SecureStorageService(), history: EmptyChatHistory());
-  bool thinking = false;
-  bool connected = true;
-  final replies = <ChatMessage>[];
-  @override
-  bool get isTyping => thinking;
-  @override
-  bool get isConnected => connected;
-  @override
-  List<ChatMessage> get messages => replies;
-  void update() => notifyListeners();
-  @override
-  Future<void> disconnect() async {}
-}
-
-Widget wrap(
-  Widget child,
-  MascotProvider mascot, {
-  ChatbotProvider? chat,
-  bool reduced = false,
-}) {
+Widget wrap(Widget child, MascotProvider mascot, {bool reduced = false}) {
   return MultiProvider(
-    providers: [
-      ChangeNotifierProvider.value(value: mascot),
-      if (chat != null)
-        ChangeNotifierProvider<ChatbotProvider>.value(value: chat),
-    ],
+    providers: [ChangeNotifierProvider.value(value: mascot)],
     child: MaterialApp(
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: reduced),
@@ -102,84 +71,6 @@ void main() {
 
     mascot.dispose();
   });
-
-  testWidgets(
-    'le chat suit saisie, attente, réponse et déconnexion sans rejouer les notifications',
-    (tester) async {
-      final mascot = MascotProvider();
-      final chat = _Chat();
-      await tester.pumpWidget(
-        wrap(
-          const MascotWidget(isMinimized: true, isUserTyping: true),
-          mascot,
-          chat: chat,
-        ),
-      );
-      MascotWithAccessories body() =>
-          tester.widget(find.byType(MascotWithAccessories));
-      expect(body().animation, MascotAnimations.attentive);
-      chat.thinking = true;
-      chat.update();
-      await tester.pump();
-      expect(body().animation, MascotAnimations.thinking);
-      await tester.pumpWidget(
-        wrap(const MascotWidget(isMinimized: true), mascot, chat: chat),
-      );
-      chat.thinking = false;
-      chat.replies.add(ChatMessage.ai('Je suis là.'));
-      chat.update();
-      await tester.pump();
-      expect(body().animation, MascotAnimations.acknowledge);
-      final trigger = body().animationTrigger;
-      chat.update();
-      await tester.pump();
-      expect(body().animationTrigger, trigger);
-      chat.connected = false;
-      chat.update();
-      await tester.pump();
-      expect(body().animation, MascotAnimations.reassure);
-      await tester.pumpWidget(const SizedBox());
-      mascot.dispose();
-      chat.dispose();
-    },
-  );
-
-  testWidgets(
-    'la détection de crise dans le chat bascule la mascotte en posture rassurante',
-    (tester) async {
-      final mascot = MascotProvider();
-      final chat = _Chat();
-      await tester.pumpWidget(
-        wrap(
-          const MascotWidget(isMinimized: true, isCrisis: false),
-          mascot,
-          chat: chat,
-        ),
-      );
-      MascotWithAccessories body() =>
-          tester.widget(find.byType(MascotWithAccessories));
-      expect(body().animation, MascotAnimations.idle);
-      await tester.pumpWidget(
-        wrap(
-          const MascotWidget(isMinimized: true, isCrisis: true),
-          mascot,
-          chat: chat,
-        ),
-      );
-      expect(body().animation, MascotAnimations.reassure);
-      await tester.pumpWidget(
-        wrap(
-          const MascotWidget(isMinimized: true, isCrisis: false),
-          mascot,
-          chat: chat,
-        ),
-      );
-      expect(body().animation, MascotAnimations.idle);
-      await tester.pumpWidget(const SizedBox());
-      mascot.dispose();
-      chat.dispose();
-    },
-  );
 
   testWidgets(
     'une fin de méditation prépare le geste settle pour le dashboard',

@@ -134,7 +134,13 @@ void main() {
     history = ConnectedChatHistory(client: api);
     chat = makeChat();
     await chat.ready;
-    expect(chat.activeSessionId, conversation);
+    expect(chat.activeSessionId, isNot(conversation));
+    expect(chat.messages, isEmpty);
+    expect(
+      chat.conversations.map((session) => session.id),
+      contains(conversation),
+    );
+    expect(await chat.loadSession(conversation), isTrue);
     expect(chat.messages.length, 4);
     expect(chat.messages[1].id, firstReplyId);
     expect(

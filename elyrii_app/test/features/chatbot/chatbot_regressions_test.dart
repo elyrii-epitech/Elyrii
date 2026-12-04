@@ -107,8 +107,9 @@ void main() {
     respond(b, 'Answer B');
     await _until(provider, () => provider.messages.length == 2);
     respond(a, 'Timeout A', type: 'error');
-    await _until(provider, () => provider.error != null);
+
     expect(provider.messages.last.content, 'Answer B');
+    expect(provider.error, isNull);
 
     await provider.sendMessage('Next question B');
     await iterator.moveNext();
@@ -151,8 +152,9 @@ void main() {
           await history.close();
         });
         await provider.ready;
+        expect(await provider.loadSession(first.id), isTrue);
         final previous = provider.activeSessionId;
-        final target = previous == first.id ? second.id : first.id;
+        final target = second.id;
         history.gate = Completer<void>();
         history.started = Completer<void>();
         history.fail = fail;

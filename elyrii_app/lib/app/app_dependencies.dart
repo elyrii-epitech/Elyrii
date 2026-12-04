@@ -53,6 +53,7 @@ class AppDependencies {
   String? _scope;
   int _revision = -1;
   bool _disposed = false;
+  bool _restoringSession = true;
   bool _deleting = false;
   bool get isDeletingAccount => _deleting;
 
@@ -123,7 +124,11 @@ class AppDependencies {
       ], eagerError: false);
       await _removeDeletionMarker(owner);
     }
-    await auth.restoreLocalSession();
+    try {
+      await auth.restoreLocalSession();
+    } finally {
+      _restoringSession = false;
+    }
     final owner = auth.accountId;
     if (owner != null) {
       _track(AvatarFiles.recover(owner), 'avatar_recovery_failed');
@@ -168,7 +173,10 @@ class AppDependencies {
       ),
       'mascot_binding',
     );
-    _track(chat.onUserChanged(owner), 'chat_binding');
+    _track(
+      chat.onUserChanged(owner, openLatest: !_restoringSession),
+      'chat_binding',
+    );
     _preferencesChanged();
     if (owner == null) return;
     _track(() async {

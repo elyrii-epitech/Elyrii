@@ -152,20 +152,22 @@ class SectionSkyBody extends StatelessWidget {
   final Widget child;
   final double bottomPadding;
   final double topPadding;
+  final double horizontalPadding;
 
   const SectionSkyBody({
     super.key,
     required this.child,
     this.bottomPadding = AppDimensions.spacing32,
     this.topPadding = AppDimensions.accueilSectionGap,
+    this.horizontalPadding = AppDimensions.pageHorizontalPadding,
   });
 
   @override
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.fromLTRB(
-      AppDimensions.pageHorizontalPadding,
+      horizontalPadding,
       topPadding,
-      AppDimensions.pageHorizontalPadding,
+      horizontalPadding,
       bottomPadding,
     ),
     decoration: BoxDecoration(
