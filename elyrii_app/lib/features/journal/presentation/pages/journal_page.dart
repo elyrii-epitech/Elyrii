@@ -121,6 +121,13 @@ class _JournalPageState extends State<JournalPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final today = CivilDay.fromLocal(DateTime.now());
     final entries = provider.entries;
+    final memory = journalMemory(entries, today);
+    final showEmptyStatus =
+        entries.isEmpty &&
+        provider.latestDraft == null &&
+        !_isWriting &&
+        (provider.isLoading || provider.error != null);
+
     return Scaffold(
       backgroundColor: AppColors.sectionBody(dark),
       body: Center(
@@ -149,18 +156,62 @@ class _JournalPageState extends State<JournalPage> {
                                 AppDimensions.sectionBodyOverlap,
                           ),
                           child: SectionSkyBody(
-                            bottomPadding: AppShell.bottomClearanceOf(context),
-                            child:
-                                entries.isEmpty &&
-                                    provider.latestDraft == null &&
-                                    !_isWriting &&
-                                    (provider.isLoading ||
-                                        provider.error != null)
+                            bottomPadding: AppDimensions.accueilSectionGap,
+                            child: showEmptyStatus
                                 ? _withoutEntries(provider)
-                                : _feed(provider, activities, today, dark),
+                                : _compose(provider, activities, today, dark),
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimensions.pageHorizontalPadding,
+                    ),
+                    sliver: SliverList.builder(
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) => _TimelineEntry(
+                        entries: entries,
+                        index: index,
+                        memory: memory,
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppDimensions.pageHorizontalPadding,
+                        AppDimensions.accueilSectionGap,
+                        AppDimensions.pageHorizontalPadding,
+                        AppShell.bottomClearanceOf(context),
+                      ),
+                      child: Column(
+                        children: [
+                          if (!showEmptyStatus) ...[
+                            if (provider.loadingMore)
+                              const Center(child: CircularProgressIndicator())
+                            else if (provider.error case final error?)
+                              Column(
+                                children: [
+                                  Text(
+                                    error,
+                                    textAlign: TextAlign.center,
+                                    style: AppTextStyles.bodySmall(
+                                      color: context.textSecondary,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: provider.hasMore
+                                        ? provider.loadMore
+                                        : provider.loadEntries,
+                                    child: const Text('Réessayer'),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -203,7 +254,7 @@ class _JournalPageState extends State<JournalPage> {
     return const SizedBox.shrink();
   }
 
-  Widget _feed(
+  Widget _compose(
     JournalProvider provider,
     AccueilActivities? activities,
     CivilDay today,
@@ -215,8 +266,6 @@ class _JournalPageState extends State<JournalPage> {
               journalQuestions.length,
             ) ??
             CivilDay(1970, 1, 1).daysUntil(today) % journalQuestions.length];
-    final memory = journalMemory(provider.entries, today);
-    final months = groupJournalMonths(provider.entries);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDimensions.accueilSectionGap,
@@ -271,41 +320,6 @@ class _JournalPageState extends State<JournalPage> {
           _WritingIdeas(
             question: question,
             onWrite: (prompt) => _write(prompt: prompt),
-          ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppDimensions.journalMonthGap,
-          children: [
-            for (final month in months)
-              _MonthSection(
-                month: month,
-                memory:
-                    memory != null &&
-                        CivilDay.fromLocal(memory.createdAt).civilMonth ==
-                            month.month
-                    ? memory
-                    : null,
-                onOpen: (entry) => openJournalEntry(context, entry),
-              ),
-          ],
-        ),
-        if (provider.loadingMore)
-          const Center(child: CircularProgressIndicator())
-        else if (provider.error case final error?)
-          Column(
-            children: [
-              Text(
-                error,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodySmall(color: context.textSecondary),
-              ),
-              TextButton(
-                onPressed: provider.hasMore
-                    ? provider.loadMore
-                    : provider.loadEntries,
-                child: const Text('Réessayer'),
-              ),
-            ],
           ),
       ],
     );
@@ -473,91 +487,110 @@ class _Composer extends StatelessWidget {
   }
 }
 
-class _MonthSection extends StatelessWidget {
-  final JournalMonth month;
+/// Each row reads only its two neighbours. Month labels and the vertical
+/// thread stay continuous even when Flutter recycles off-screen cards.
+class _TimelineEntry extends StatelessWidget {
+  final List<JournalEntry> entries;
+  final int index;
   final JournalEntry? memory;
-  final ValueChanged<JournalEntry> onOpen;
-  const _MonthSection({
-    required this.month,
+  const _TimelineEntry({
+    required this.entries,
+    required this.index,
     required this.memory,
-    required this.onOpen,
   });
 
   @override
   Widget build(BuildContext context) {
+    final entry = entries[index];
+    final date = entry.createdAt.toLocal();
+    final day = CivilDay.fromLocal(date);
+    final previous = index == 0
+        ? null
+        : CivilDay.fromLocal(entries[index - 1].createdAt);
+    final first = previous?.civilMonth != day.civilMonth;
+    final last =
+        index + 1 == entries.length ||
+        CivilDay.fromLocal(entries[index + 1].createdAt).civilMonth !=
+            day.civilMonth;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final name = AppDates.format(
-      DateTime(month.month.year, month.month.month),
-      'MMMM',
-    );
-    final days = [
-      for (final entry in month.entries) CivilDay.fromLocal(entry.createdAt),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppDimensions.spacing16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  '${name[0].toUpperCase()}${name.substring(1)}',
-                  style: AppTextStyles.titleMedium(color: context.textPrimary),
-                ),
-              ),
-              Text(
-                '${month.month.year}',
-                style: AppTextStyles.bodySmall(color: context.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        if (memory case final memory?) ...[
-          _Memory(entry: memory, onOpen: () => onOpen(memory)),
-          const SizedBox(height: AppDimensions.spacing20),
+        if (first) ...[
+          if (index > 0) const SizedBox(height: AppDimensions.journalMonthGap),
+          _MonthHeading(month: day.civilMonth),
+          if (memory case final note?
+              when CivilDay.fromLocal(note.createdAt).civilMonth ==
+                  day.civilMonth) ...[
+            _Memory(entry: note, onOpen: () => openJournalEntry(context, note)),
+            const SizedBox(height: AppDimensions.spacing20),
+          ],
         ],
         Stack(
           children: [
             Positioned(
               left: AppDimensions.journalThreadInset,
-              top: AppDimensions.journalThreadTop,
-              bottom: AppDimensions.journalThreadBottom,
+              top: first ? AppDimensions.journalThreadTop : 0,
+              bottom: last ? AppDimensions.journalThreadBottom : 0,
               child: SizedBox(
                 width: AppDimensions.dividerThickness,
                 child: ColoredBox(color: AppColors.journalThread(dark)),
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppDimensions.spacing20,
-              children: [
-                for (final (index, entry) in month.entries.indexed)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: AppDimensions.spacing12,
-                    children: [
-                      SizedBox(
-                        width: AppDimensions.journalDayColumn,
-                        child: index == 0 || days[index] != days[index - 1]
-                            ? _DayStamp(entry.createdAt.toLocal())
-                            : null,
-                      ),
-                      Expanded(
-                        child: JournalEntryCard(
-                          entry: entry,
-                          onTap: () => onOpen(entry),
-                        ),
-                      ),
-                    ],
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: last ? 0 : AppDimensions.spacing20,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppDimensions.spacing12,
+                children: [
+                  SizedBox(
+                    width: AppDimensions.journalDayColumn,
+                    child: day != previous ? _DayStamp(date) : null,
                   ),
-              ],
+                  Expanded(
+                    child: JournalEntryCard(
+                      entry: entry,
+                      onTap: () => openJournalEntry(context, entry),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _MonthHeading extends StatelessWidget {
+  final CivilMonth month;
+  const _MonthHeading({required this.month});
+  @override
+  Widget build(BuildContext context) {
+    final name = AppDates.format(DateTime(month.year, month.month), 'MMMM');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimensions.spacing16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                '${name[0].toUpperCase()}${name.substring(1)}',
+                style: AppTextStyles.titleMedium(color: context.textPrimary),
+              ),
+            ),
+          ),
+          Text(
+            '${month.year}',
+            style: AppTextStyles.bodySmall(color: context.textSecondary),
+          ),
+        ],
+      ),
     );
   }
 }

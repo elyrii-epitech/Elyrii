@@ -92,6 +92,21 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('a late save can finish after the editor has been removed', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final repository = _Repository()..gate = gate;
+    await _mount(tester, repository);
+    await tester.enterText(find.byType(TextField).last, 'En attente');
+    await tester.pump(const Duration(seconds: 2));
+    expect(repository.saved, ['En attente']);
+    await tester.pumpWidget(const SizedBox());
+    gate.complete();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a retried create patches the latest mood before claiming a save',
     (tester) async {

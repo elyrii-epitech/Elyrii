@@ -175,7 +175,7 @@ class JournalProvider extends ChangeNotifier {
         return;
       }
       final known = _entries.map((entry) => entry.id).toSet();
-      _entries.addAll(page.where((entry) => !known.contains(entry.id)));
+      _entries.addAll(page.where((entry) => known.add(entry.id)));
       _updateSortedEntries();
     } catch (e) {
       if (session == _sessionVersion) {
@@ -221,8 +221,6 @@ class JournalProvider extends ChangeNotifier {
       // this list in place.
       _entries = List.of(entries);
       _updateSortedEntries();
-      _isLoading = false;
-      notifyListeners();
     } catch (e) {
       if (version != _loadVersion || mutation != _mutationVersion) return;
       _error = e is ApiException
@@ -237,9 +235,8 @@ class JournalProvider extends ChangeNotifier {
   }
 
   void _updateSortedEntries() {
-    final sorted = List<JournalEntryModel>.from(_entries);
-    sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    _sortedEntries = List.unmodifiable(sorted);
+    _entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _sortedEntries = List.unmodifiable(_entries);
   }
 
   Future<JournalEntryModel?> createEntry({

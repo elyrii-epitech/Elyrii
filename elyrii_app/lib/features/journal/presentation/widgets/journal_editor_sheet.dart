@@ -72,6 +72,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   String _clientRequestId = const Uuid().v4();
   bool _hasChanges = false;
   bool _isSaving = false;
+  bool _closing = false;
   String? _createdEntryId;
   Future<void>? _saveInFlight;
   bool _saveFailed = false;
@@ -87,7 +88,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       !_hasChanges && (widget.entry != null || _createdEntryId != null);
   String get _doneLabel => _saved ? 'Terminé' : 'Enregistrer';
   late final String? _draftOwner;
-  bool get _sameAccount => widget.provider.owner == _draftOwner;
+  bool get _sameAccount => mounted && widget.provider.owner == _draftOwner;
   bool get _isNew => widget.entry == null;
   bool get _inline => widget.onClose != null;
   Color _mutedInk() => _inline ? context.textSecondary : context.textTertiary;
@@ -199,7 +200,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     _draftTimer = Timer(const Duration(milliseconds: 200), _persistDraft);
     if (!_hasChanges) setState(() => _hasChanges = true);
     _autoSaveTimer?.cancel();
-    _autoSaveTimer = Timer(const Duration(seconds: 2), _autoSave);
+    if (!_closing) {
+      _autoSaveTimer = Timer(const Duration(seconds: 2), _autoSave);
+    }
   }
 
   Future<void> _autoSave() =>
@@ -287,7 +290,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       }
     }
 
-    if (!_sameAccount || !mounted) return;
+    if (!_sameAccount) return;
     _draftTimer?.cancel();
     try {
       if (success && revision == _revision) {
@@ -304,16 +307,29 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       _saveFailed = !success;
       _isSaving = false;
     });
-    if (success && _hasChanges) {
+    if (success && _hasChanges && !_closing) {
       _autoSaveTimer?.cancel();
       _autoSaveTimer = Timer(const Duration(milliseconds: 500), _autoSave);
     }
   }
 
   Future<bool> _confirmClose() async {
-    if (!_sameAccount ||
-        !_hasChanges ||
-        _contentController.text.trim().isEmpty) {
+    if (_closing) return false;
+    _closing = true;
+    _autoSaveTimer?.cancel();
+    try {
+      // A save already sent cannot be discarded. Wait for its result before
+      // asking about edits that are still local.
+      if (_saveInFlight case final pending?) await pending;
+      if (!_sameAccount) return false;
+      return await _resolveChanges();
+    } finally {
+      _closing = false;
+    }
+  }
+
+  Future<bool> _resolveChanges() async {
+    if (!_hasChanges || _contentController.text.trim().isEmpty) {
       return true;
     }
     final result = await showAppDialog<String>(
@@ -337,23 +353,34 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         ),
       ],
     );
-    if (result == 'save') await _autoSave();
-    if (result == 'discard') {
-      _hasChanges = false;
-      _draftTimer?.cancel();
-      _autoSaveTimer?.cancel();
-      await widget.provider.deleteDraft(_draftKey);
+    if (!_sameAccount) return false;
+    if (result == 'save') {
+      await _autoSave();
+      return !_hasChanges;
     }
-    return (result == 'save' && !_hasChanges) || result == 'discard';
+    if (result == 'discard') {
+      _draftTimer?.cancel();
+      try {
+        await widget.provider.deleteDraft(_draftKey);
+      } catch (_) {
+        if (mounted) setState(() => _saveFailed = true);
+        return false;
+      }
+      _hasChanges = false;
+      return true;
+    }
+    _autoSaveTimer = Timer(const Duration(seconds: 2), _autoSave);
+    return false;
   }
 
   Future<void> _close() async {
     ElyriiHaptics.light();
-    if (await _confirmClose() && mounted) _leave();
+    if (await _confirmClose() && _sameAccount) _leave();
   }
 
   Future<void> _done() async {
     ElyriiHaptics.light();
+    if (_closing || !_sameAccount) return;
     if (_contentController.text.trim().isEmpty) {
       if (_titleController.text.trim().isNotEmpty || !_isNew) {
         setState(() => _needsContent = true);
@@ -363,10 +390,20 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       _leave();
       return;
     }
-    await _autoSave();
-    // A save already in flight leaves the newest words for one more pass.
-    if (mounted && _hasChanges && !_saveFailed) await _autoSave();
-    if (!mounted || _hasChanges) return;
+    _closing = true;
+    _autoSaveTimer?.cancel();
+    try {
+      await _autoSave();
+      // A save already in flight leaves the newest words for one more pass.
+      if (_sameAccount && _hasChanges && !_saveFailed) await _autoSave();
+    } finally {
+      _closing = false;
+    }
+    if (!mounted || !_sameAccount || _saveFailed) return;
+    if (_hasChanges) {
+      _autoSaveTimer = Timer(const Duration(milliseconds: 500), _autoSave);
+      return;
+    }
     if (_createdEntryId != null || widget.entry != null) {
       showJournalToast(
         context,
@@ -449,11 +486,8 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     }
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        if (await _confirmClose() && context.mounted) {
-          Navigator.of(context).pop();
-        }
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_close());
       },
       child: Padding(
         padding: EdgeInsets.only(

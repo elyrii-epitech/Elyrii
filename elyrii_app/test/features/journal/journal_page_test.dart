@@ -9,6 +9,7 @@ import 'package:elyrii_app/features/dashboard/domain/civil_day.dart';
 import 'package:elyrii_app/features/dashboard/domain/accueil_content.dart'
     show gratitudePrompt;
 import 'package:elyrii_app/features/journal/presentation/widgets/journal_sheets.dart';
+import 'package:elyrii_app/features/journal/presentation/widgets/journal_entry_card.dart';
 import 'package:elyrii_app/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:elyrii_app/features/journal/data/models/journal_entry_model.dart';
 import 'package:elyrii_app/features/journal/data/repositories/journal_repository.dart';
@@ -154,6 +155,35 @@ void main() {
     5,
   );
 
+  testWidgets('the feed and search render only a viewport of a dense month', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      List.generate(
+        500,
+        (i) => _entry(
+          'note-$i',
+          'Note $i',
+          'Texte',
+          now.subtract(Duration(seconds: i)),
+        ),
+      ),
+    );
+    final cards = find.byType(JournalEntryCard);
+    expect(cards.evaluate().length, inInclusiveRange(1, 16));
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -1500),
+    );
+    await tester.pumpAndSettle();
+    expect(cards.evaluate().length, inInclusiveRange(1, 20));
+    await tester.tap(find.byTooltip('Rechercher dans le journal'));
+    await tester.pumpAndSettle();
+    expect(find.text('500 notes'), findsOneWidget);
+    expect(cards.evaluate().length, inInclusiveRange(1, 16));
+  });
+
   testWidgets('a past entry comes back as a memory and opens for reading', (
     tester,
   ) async {
@@ -181,6 +211,37 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final discard in [true, false]) {
+    testWidgets(
+      'close prompt pauses autosave until user decides (discard=$discard)',
+      (tester) async {
+        final repository = _Repository([]);
+        await _mount(tester, [], repository: repository);
+        await tester.tap(find.text('Écrire'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Note en cours');
+        await tester.tap(find.byTooltip('Réduire la note'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 3));
+        expect(repository.createdContents, isEmpty);
+        await tester.tap(
+          find.text(discard ? 'Abandonner les modifications' : 'Annuler'),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(
+          repository.createdContents,
+          discard ? isEmpty : ['Note en cours'],
+        );
+        expect(
+          find.byType(JournalEditorSheet),
+          discard ? findsNothing : findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('a title alone stays open and requests the body', (tester) async {
     final repo = _Repository([]);

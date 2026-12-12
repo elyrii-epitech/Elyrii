@@ -56,26 +56,6 @@ int journalWordCount(String text) {
   return trimmed.isEmpty ? 0 : trimmed.split(RegExp(r'\s+')).length;
 }
 
-/// One month of the feed, newest entry first.
-class JournalMonth {
-  final CivilMonth month;
-  final List<JournalEntryModel> entries;
-  const JournalMonth(this.month, this.entries);
-}
-
-/// Groups newest-first entries by local calendar month.
-List<JournalMonth> groupJournalMonths(List<JournalEntryModel> entries) {
-  final months = <JournalMonth>[];
-  for (final entry in entries) {
-    final month = CivilDay.fromLocal(entry.createdAt).civilMonth;
-    if (months.isEmpty || months.last.month != month) {
-      months.add(JournalMonth(month, []));
-    }
-    months.last.entries.add(entry);
-  }
-  return months;
-}
-
 /// Entry written closest to one month before [today], within a week of that
 /// date. Older or newer entries are not presented as being a month old.
 JournalEntryModel? journalMemory(
@@ -111,14 +91,19 @@ List<JournalEntryModel> searchJournal(
   CivilMonth? month,
 }) {
   final needle = query.trim().toLowerCase();
+  if (needle.isEmpty && mood == null && month == null) return entries;
   return [
     for (final entry in entries)
       if ((mood == null || parseJournalMood(entry.mood) == mood) &&
           (month == null ||
               CivilDay.fromLocal(entry.createdAt).civilMonth == month) &&
-          '${entry.title} ${entry.content ?? ''}'.toLowerCase().contains(
-            needle,
-          ))
+          (needle.isEmpty ||
+              entry.title.toLowerCase().contains(needle) ||
+              (entry.content ?? '').toLowerCase().contains(needle) ||
+              (needle.contains(' ') &&
+                  '${entry.title} ${entry.content ?? ''}'
+                      .toLowerCase()
+                      .contains(needle))))
         entry,
   ];
 }
