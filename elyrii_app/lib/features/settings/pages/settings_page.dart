@@ -67,13 +67,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: AppDimensions.spacing16),
             ProfileButton(
-              label: 'Annuler',
-              filled: false,
-              onPressed: () => Navigator.pop(sheet, false),
-            ),
-            TextButton(
+              label: 'Se déconnecter',
+              danger: true,
               onPressed: () => Navigator.pop(sheet, true),
-              child: const Text('Se déconnecter'),
+            ),
+            const SizedBox(height: AppDimensions.spacing8),
+            TextButton(
+              onPressed: () => Navigator.pop(sheet, false),
+              child: const Text('Annuler'),
             ),
           ],
         ),
@@ -185,44 +186,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         ProfileSection(
-          title: 'Confidentialité',
-          footer: 'Stockage, export et suppression.',
-          child: ProfileGroup(
-            children: [
-              ProfileRow(
-                title: 'Mes données',
-                icon: Icons.storage_rounded,
-                color: AppColors.teal(dark),
-                onTap: () => showAccountData(context),
-              ),
-            ],
-          ),
-        ),
-        ProfileSection(
-          title: 'Compte',
-          child: ProfileGroup(
-            children: [
-              ProfileRow(
-                title: 'Exporter mes données',
-                icon: Icons.download_rounded,
-                color: AppColors.green(dark),
-                onTap: _exporting ? null : _export,
-                trailing: _exporting
-                    ? const CupertinoActivityIndicator()
-                    : null,
-              ),
-              ProfileRow(
-                title: 'Supprimer mon compte',
-                icon: Icons.delete_rounded,
-                color: AppColors.pink(dark),
-                destructive: true,
-                onTap: _deleting ? null : _delete,
-                trailing: _deleting ? const CupertinoActivityIndicator() : null,
-              ),
-            ],
-          ),
-        ),
-        ProfileSection(
           title: 'À propos',
           child: ProfileGroup(
             children: [
@@ -298,22 +261,40 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        ProfileCard(
-          padding: EdgeInsets.zero,
-          child: TextButton(
-            onPressed: _logout,
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(
-                AppDimensions.profileRowHeight,
+        ProfileSection(
+          title: 'Compte',
+          child: ProfileGroup(
+            children: [
+              ProfileRow(
+                title: 'Exporter mes données',
+                icon: Icons.download_rounded,
+                color: AppColors.green(dark),
+                onTap: _exporting ? null : _export,
+                trailing: _exporting
+                    ? const CupertinoActivityIndicator()
+                    : null,
               ),
-            ),
-            child: Text(
-              'Se déconnecter',
-              style: AppTextStyles.titleSmall(
+              ProfileRow(
+                title: 'Se déconnecter',
+                icon: Icons.logout_rounded,
                 color: AppColors.profileDanger(dark),
+                destructive: true,
+                onTap: _logout,
               ),
-            ),
+            ],
           ),
+        ),
+        ProfileGroup(
+          children: [
+            ProfileRow(
+              title: 'Supprimer mon compte',
+              icon: Icons.delete_rounded,
+              color: AppColors.pink(dark),
+              destructive: true,
+              onTap: _deleting ? null : _delete,
+              trailing: _deleting ? const CupertinoActivityIndicator() : null,
+            ),
+          ],
         ),
         const SizedBox(height: AppDimensions.spacing32),
         Text(

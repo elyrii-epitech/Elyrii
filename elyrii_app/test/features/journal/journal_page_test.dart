@@ -10,10 +10,12 @@ import 'package:elyrii_app/features/dashboard/presentation/providers/dashboard_p
 import 'package:elyrii_app/features/journal/data/models/journal_entry_model.dart';
 import 'package:elyrii_app/features/journal/data/repositories/journal_repository.dart';
 import 'package:elyrii_app/features/journal/domain/journal_feed.dart';
+import 'package:elyrii_app/features/journal/presentation/pages/journal_entry_page.dart';
 import 'package:elyrii_app/features/journal/presentation/pages/journal_page.dart';
 import 'package:elyrii_app/features/journal/presentation/providers/journal_provider.dart';
 import 'package:elyrii_app/features/journal/presentation/widgets/journal_editor_sheet.dart';
 import 'package:elyrii_app/features/mascot/presentation/providers/mascot_provider.dart';
+import 'package:elyrii_app/core/widgets/app_sheet_route.dart';
 import 'package:elyrii_app/core/widgets/mascot_with_accessories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,7 +173,8 @@ void main() {
     await tester.tap(find.text('Relire cette note'));
     await tester.pump();
 
-    expect(find.text('Supprimer'), findsOneWidget);
+    expect(find.text('Supprimer'), findsNothing);
+    expect(find.byTooltip('Actions de la note'), findsOneWidget);
     expect(find.textContaining('Mal ·'), findsOneWidget);
     expect(
       find.text('Ça paraît petit, mais pour moi ça compte.'),
@@ -190,13 +193,20 @@ void main() {
 
     await tester.tap(find.text('Une place à table'));
     await tester.pump();
+    expect(find.text('Supprimer'), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JournalBar),
+        matching: find.byTooltip('Actions de la note'),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer la note'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
+    expect(find.byType(JournalEntryPage), findsNothing);
     expect(find.text('Une place à table'), findsNothing);
     expect(repository.items, isEmpty);
     expect(find.text('Note supprimée de ton journal.'), findsOneWidget);
@@ -372,6 +382,182 @@ void main() {
       await tester.tap(find.byTooltip('Réduire la note'));
       await tester.pumpAndSettle();
       expect(find.byType(JournalEditorSheet), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'tapping the card actions menu lets the user edit or delete the entry',
+    (tester) async {
+      final repository = _Repository([
+        _entry('table', 'Une place à table', 'Lina m’a gardé une place.', now),
+      ]);
+      await _mount(tester, repository.items, repository: repository);
+
+      final moreButton = find.byTooltip('Actions de la note').first;
+      await tester.ensureVisible(moreButton);
+      await tester.pump();
+      await tester.tap(moreButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cette note'), findsOneWidget);
+      expect(find.text('Modifier'), findsOneWidget);
+      expect(find.text('Supprimer'), findsOneWidget);
+      expect(find.text('Confidentialité'), findsNothing);
+
+      await tester.tap(find.text('Modifier'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(JournalEditorSheet), findsOneWidget);
+      final fields = tester
+          .widgetList<TextField>(
+            find.descendant(
+              of: find.byType(JournalEditorSheet),
+              matching: find.byType(TextField),
+            ),
+          )
+          .toList();
+      expect(fields, hasLength(2));
+      expect(fields[0].controller?.text, 'Une place à table');
+      expect(fields[1].controller?.text, 'Lina m’a gardé une place.');
+
+      await tester.tap(find.byTooltip('Fermer l’éditeur'));
+      await tester.pumpAndSettle();
+      expect(find.byType(JournalEditorSheet), findsNothing);
+
+      await tester.tap(moreButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer la note'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Une place à table'), findsNothing);
+      expect(repository.items, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+    },
+  );
+
+  testWidgets(
+    'reading page exposes one actions button listing edit, privacy and delete',
+    (tester) async {
+      await _mount(tester, [
+        _entry('table', 'Une place à table', 'Lina m’a gardé une place.', now),
+      ]);
+
+      final cardTitle = find.text('Une place à table');
+      await tester.ensureVisible(cardTitle);
+      await tester.pump();
+      await tester.tap(cardTitle);
+      await tester.pump();
+
+      final barActions = find.descendant(
+        of: find.byType(JournalBar),
+        matching: find.byTooltip('Actions de la note'),
+      );
+      expect(barActions, findsOneWidget);
+      expect(find.text('Supprimer'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(JournalBar),
+          matching: find.byTooltip('Modifier la note'),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(barActions);
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(AppSheetPanel);
+      expect(find.text('Cette note'), findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Modifier')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Confidentialité')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Supprimer')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'writing defaults to free writing while the optional inspiration stays available',
+    (tester) async {
+      final activities = await _mount(tester, [
+        _entry('table', 'Une place à table', 'Lina m’a gardé une place.', now),
+      ]);
+      final shown = activities.snapshot.journalQuestionIndex(
+        today,
+        journalQuestions.length,
+      );
+      final question = journalQuestions[shown];
+
+      await tester.tap(find.text('Écrire'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(JournalEditorSheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(JournalEditorSheet),
+          matching: find.text(journalFreePrompt),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(JournalEditorSheet),
+          matching: find.text(question),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(find.byTooltip('Réduire la note'));
+      await tester.pumpAndSettle();
+      expect(find.byType(JournalEditorSheet), findsNothing);
+
+      expect(find.text('Idée pour t’inspirer (facultatif)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Changer la question'));
+      await tester.pumpAndSettle();
+      final nextQuestion =
+          journalQuestions[(shown + 1) % journalQuestions.length];
+      expect(find.text(nextQuestion), findsOneWidget);
+
+      await tester.tap(find.text(nextQuestion));
+      await tester.pumpAndSettle();
+      expect(find.byType(JournalEditorSheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(JournalEditorSheet),
+          matching: find.text(nextQuestion),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(JournalEditorSheet),
+          matching: find.text(nextQuestion),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppSheetPanel),
+          matching: find.text(journalFreePrompt),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(JournalEditorSheet),
+          matching: find.text(journalFreePrompt),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

@@ -170,10 +170,10 @@ class ConnectedJourneyRepository extends JourneyRepository {
         );
 
   @override
-  Future<void> deleteOwner(String owner) {
-    _deleted.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _deleted.add(owner);
     _catalogs.remove(owner);
     _readOnly.remove(owner);
-    return super.deleteOwner(owner);
+    return super.deleteOwner(owner, permanent: permanent);
   }
 }

@@ -22,6 +22,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmation = TextEditingController();
   final _form = GlobalKey<FormState>();
   bool _consent = false;
   String? _message;
@@ -30,6 +31,7 @@ class _RegisterPageState extends State<RegisterPage> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _confirmation.dispose();
     super.dispose();
   }
 
@@ -48,7 +50,6 @@ class _RegisterPageState extends State<RegisterPage> {
     final name = _name.text.trim();
     final success = await auth.register(
       firstName: name,
-      lastName: name,
       email: _email.text.trim(),
       password: _password.text,
     );
@@ -129,9 +130,8 @@ class _RegisterPageState extends State<RegisterPage> {
                 password: true,
                 enabled: !busy,
                 autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
+                textInputAction: TextInputAction.next,
                 onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _register(),
                 validator: (value) {
                   if ((value?.length ?? 0) < 8) {
                     return 'Utilise au moins 8 caractères.';
@@ -175,6 +175,20 @@ class _RegisterPageState extends State<RegisterPage> {
                     ? 'Les trois règles du mot de passe sont respectées.'
                     : 'Au moins 8 caractères, une majuscule et un chiffre.',
                 style: AppTextStyles.bodySmall(color: context.textSecondary),
+              ),
+              const SizedBox(height: AppDimensions.spacing12),
+              ArrivalField(
+                controller: _confirmation,
+                label: 'Confirmer le mot de passe',
+                icon: Icons.lock_outline_rounded,
+                password: true,
+                enabled: !busy,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _register(),
+                validator: (value) => value == _password.text
+                    ? null
+                    : 'Les mots de passe doivent être identiques.',
               ),
               const SizedBox(height: AppDimensions.spacing12),
               Row(

@@ -239,8 +239,8 @@ class JourneyRepository {
     return write;
   }
 
-  Future<void> deleteOwner(String owner) {
-    _deletedOwners.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _deletedOwners.add(owner);
     final deletion = _writes.then((_) async {
       final prefs = await _prefs;
       if (!await prefs.remove(_key(owner))) {

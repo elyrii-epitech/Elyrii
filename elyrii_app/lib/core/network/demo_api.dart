@@ -23,6 +23,8 @@ class DemoApi {
     'language': 'fr',
   };
   Map<String, dynamic> _mascot = {};
+  int _moodLogsCount = 0;
+  String? _latestMood;
   static bool accepts(String? token) {
     if (token == null || !token.endsWith('.demo')) return false;
     try {
@@ -63,7 +65,14 @@ class DemoApi {
       );
     }
     if (path == '/user/mood' || path == '/user/mood/latest') {
-      return {'moodType': body['moodType'], 'createdAt': now};
+      if (path == '/user/mood' && method == 'POST') {
+        _moodLogsCount++;
+        _latestMood = body['moodType'] as String?;
+      }
+      return {
+        'moodType': method == 'POST' ? body['moodType'] : _latestMood,
+        'createdAt': now,
+      };
     }
     if (path == '/user/dashboard' || path == '/user/stats') {
       // Same range parsing as the real controller: Nd capped at 365.
@@ -73,6 +82,9 @@ class DemoApi {
       final stats = DevSession.statsPayload(
         now: DateTime.now(),
         journalCount: _journal.length,
+        moodLogsCount: _moodLogsCount,
+        streak: (_moodLogsCount > 0 || _journal.isNotEmpty) ? 1 : 0,
+        latestMood: _latestMood,
         rangeDays: rangeDays,
       );
       return path == '/user/stats'

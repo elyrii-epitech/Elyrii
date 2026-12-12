@@ -379,8 +379,8 @@ class JournalStore {
       whereArgs: [owner, id],
     ),
   );
-  Future<void> deleteOwner(String owner) {
-    _removedOwners.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _removedOwners.add(owner);
     _revisions[owner] = revision(owner) + 1;
     return _write(
       (db) => db.transaction((txn) async {

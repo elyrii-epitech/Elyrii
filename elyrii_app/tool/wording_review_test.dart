@@ -275,7 +275,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
         if (page is SettingsPage && stage == 1) {
-          showAccountData(tester.element(find.byType(SettingsPage)));
+          exportAccount(tester.element(find.byType(SettingsPage)));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
         }

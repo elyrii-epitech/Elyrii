@@ -214,6 +214,11 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                               entry: entry,
                               highlight: query,
                               onTap: () => openJournalEntry(context, entry),
+                              onMore: () => showJournalEntryActions(
+                                context,
+                                provider: context.read<JournalProvider>(),
+                                entry: entry,
+                              ),
                             ),
                           ],
                         ),

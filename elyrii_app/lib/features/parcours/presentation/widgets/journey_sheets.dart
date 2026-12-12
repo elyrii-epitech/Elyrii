@@ -17,6 +17,7 @@ import '../../../journal/presentation/providers/journal_provider.dart';
 import '../../../journal/presentation/widgets/journal_sheets.dart';
 import '../../../meditation/data/repositories/meditation_repository.dart';
 import '../../../meditation/presentation/controllers/meditation_controller.dart';
+import '../../../meditation/presentation/controllers/meditation_sound.dart';
 import '../../../meditation/presentation/meditation_practices.dart';
 import '../../../meditation/presentation/widgets/meditation_practice_preview.dart';
 import '../../domain/journey.dart';
@@ -329,6 +330,7 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
           if (!mounted || start != true || !_sameStep) return;
           final controller = MeditationController(
             repository: MeditationRepository(client: context.read<ApiClient>()),
+            sound: AudioMeditationSoundPlayer(),
           )..setExercise(practice.exercise);
           controller.setDuration(durationMinutes);
           try {

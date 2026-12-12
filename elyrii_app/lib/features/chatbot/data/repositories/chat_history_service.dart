@@ -577,11 +577,12 @@ class ChatHistoryService {
           )
           .toList();
 
-  Future<void> deleteOwner(String owner) async {
-    _removed.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) async {
+    if (permanent) _removed.add(owner);
     try {
       await _migrations[owner];
     } catch (_) {}
+    if (!permanent) _migrations.remove(owner);
     await (await _db).transaction((txn) async {
       await txn.delete('sessions', where: 'owner = ?', whereArgs: [owner]);
       await txn.delete(

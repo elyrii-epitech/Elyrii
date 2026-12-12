@@ -286,4 +286,51 @@ void main() {
       expect(provider.error, isNull);
     },
   );
+
+  testWidgets(
+    'dismiss keyboard header button and tapping conversation area unfocus chat input',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      await _showChat(tester, provider, const Size(390, 844));
+
+      final input = find.byType(TextField);
+      final dismissButton = find.byTooltip('Fermer le clavier');
+
+      expect(dismissButton, findsNothing);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+
+      // Focus input and open keyboard: header dismiss button appears.
+      await tester.tap(input);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(dismissButton, findsOneWidget);
+
+      // Tapping header dismiss button unfocuses input and hides the button once keyboard closes.
+      await tester.tap(dismissButton);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+      expect(dismissButton, findsNothing);
+
+      // Focus input again (without keyboard inset) and tap the conversation area above ChatComposer.
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(dismissButton, findsOneWidget);
+
+      await tester.tap(find.text('De quoi veux-tu parler ?'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+      expect(dismissButton, findsNothing);
+    },
+  );
 }
