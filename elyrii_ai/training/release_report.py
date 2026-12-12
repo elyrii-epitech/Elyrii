@@ -135,6 +135,10 @@ def release_report(directory):
                     required.add('case_expectations')
                     regression_checks.add('case_expectations')
                     findings.append({'case_id':cid,'trial':trial,'seed':seed,'check_id':name,'source':'local_judge','severity':case.get('severity')})
+            for name, decision in human.items():
+                if decision.get('reviewer'):
+                    # Evaluate attributed human dispositions even when deterministic checks pass.
+                    required.add(name)
             for name in sorted(required):
                 decision = human.get(name, {})
                 if decision.get('reviewer') and adapter:
