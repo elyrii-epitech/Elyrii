@@ -7,6 +7,7 @@ import {notificationsTable} from "../../config/db/notification.table";
 import AuthRepository from "../../repository/auth.repository";
 import UserRepository from "../../repository/user.repository";
 import QuestRepository from "../../repository/quest.repository";
+import {handleProposalMessage} from "./consumer.service";
 const connected = Bun.env.CHALLENGES_INTEGRATION === "1" ? describe : describe.skip;
 connected("new frontend challenges against disposable PostgreSQL and HTTP", () => {
     const base = Bun.env.MOBILE_TEST_API_URL!;
@@ -117,6 +118,78 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
             expect((await request("/challenge/proposals", 0, {title: "Invalid fixture", conditions})).status).toBe(400);
         }
     });
+    async function generationFixture() {
+        const request = await new QuestRepository().registerGenerationRequest(accounts[0]!.id);
+        const proposal = {title: "Generated " + request.requestId, conditions: [{type: "journal_count", target: 3}]};
+        const result = {...request, proposal};
+        const deliver = (body: unknown = result) => handleProposalMessage({
+            key: Buffer.from(request.requestId), value: Buffer.from(JSON.stringify(body)),
+        });
+        const findTemplates = () => db.select().from(challengesTable).where(eq(challengesTable.title, proposal.title));
+        return {result, deliver, findTemplates};
+    }
+
+    test("concurrent generated results and later replays produce one private pending assignment", async () => {
+        const {result, deliver, findTemplates} = await generationFixture();
+        const outcomes = await Promise.all(Array.from({length: 6}, () => deliver()));
+        expect(outcomes.filter(outcome => outcome === "created")).toHaveLength(1);
+        expect(outcomes.filter(outcome => outcome === "duplicate")).toHaveLength(5);
+        const rows = await findTemplates();
+        expect(rows).toHaveLength(1);
+        const id = rows[0]!.id;
+        const [assignment] = (await json("/challenge/proposals")).filter((r: any) => r.challengeId === id);
+        expect(assignment).toMatchObject({userId: result.userId, status: "PENDING", challenge: {
+            ...result.proposal, source: "AI", aggregator: "ALL",
+        }});
+        expect((await json("/challenge/proposals", 1)).some((r: any) => r.challengeId === id)).toBe(false);
+        expect((await json("/challenge/available", 1)).some((r: any) => r.id === id)).toBe(false);
+        await json("/challenge/proposals/" + assignment.id + "/reject", 0, {});
+        expect(await deliver()).toBe("duplicate");
+        const assignments = await db.select().from(userChallengesTable).where(eq(userChallengesTable.challengeId, id));
+        expect(assignments).toHaveLength(1);
+        expect(assignments[0]!.status).toBe("REJECTED");
+    });
+
+    test("invalid results and account mismatches leave the registered request usable", async () => {
+        const {result, deliver, findTemplates} = await generationFixture();
+        const key = Buffer.from(result.requestId);
+        expect(await handleProposalMessage({key, value: null})).toBe("invalid");
+        expect(await handleProposalMessage({key, value: Buffer.from("{")})).toBe("invalid");
+        const repository = new QuestRepository();
+        await expect(repository.registerGenerationRequest(result.userId, result.requestId)).resolves.toMatchObject({requestId: result.requestId});
+        await expect(repository.registerGenerationRequest(accounts[1]!.id, result.requestId)).rejects.toMatchObject({status: 409});
+        for (const body of [
+            {...result, version: 2},
+            {...result, requestId: crypto.randomUUID()},
+            {...result, userId: accounts[1]!.id},
+            {...result, proposal: {...result.proposal, userId: accounts[1]!.id}},
+            {...result, proposal: {...result.proposal, description: "invalid\u0000text"}},
+            {...result, proposal: {...result.proposal, conditions: []}},
+            {...result, proposal: {...result.proposal, conditions: [{type: "mood_count", target: 0}]}},
+            {...result.proposal, userId: result.userId},
+        ]) expect(await deliver(body)).toBe("invalid");
+        expect(await findTemplates()).toBeEmpty();
+        expect(await deliver()).toBe("created");
+    });
+
+    test("a database failure rolls back the template and request claim before Kafka retries", async () => {
+        const {deliver, findTemplates} = await generationFixture();
+        // Fail the second insert on the disposable database, after creating the template.
+        await db.execute(sql`ALTER TABLE user_challenges ADD CONSTRAINT fixture_fail_pending
+            CHECK (status <> 'PENDING') NOT VALID`);
+        try {
+            await expect(deliver()).rejects.toMatchObject({retriable: true});
+            expect(await findTemplates()).toBeEmpty();
+        } finally {
+            await db.execute(sql`ALTER TABLE user_challenges DROP CONSTRAINT fixture_fail_pending`);
+        }
+        expect(await deliver()).toBe("created");
+        expect(await deliver()).toBe("duplicate");
+        const rows = await findTemplates();
+        expect(rows).toHaveLength(1);
+        expect(await db.select().from(userChallengesTable).where(eq(userChallengesTable.challengeId, rows[0]!.id))).toHaveLength(1);
+    });
+
     test("all completed history is reachable across timestamp ties and milliseconds", async () => {
         const id = await template("mood_count", 1);
         await db.insert(userChallengesTable).values(Array.from({length: 125}, () => ({
