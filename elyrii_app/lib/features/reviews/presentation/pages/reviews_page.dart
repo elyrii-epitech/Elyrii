@@ -86,6 +86,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
         AccueilActivitySnapshot();
     return PushedPage(
       title: 'Mon bilan',
+      scene: Landscape.dawn,
       children: [
         ProfileSegments<ReviewPeriod>(
           options: const {
@@ -140,6 +141,36 @@ class _ReviewsPageState extends State<ReviewsPage> {
               timeline: data.stats.activityTimeline,
               sessions: data.sessions,
             );
+            if (!projection.partialCalm &&
+                projection.calmTotal == 0 &&
+                projection.journalTotal == 0 &&
+                projection.columns.every((column) => column.mood == null)) {
+              return ProfileCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppDimensions.spacing12,
+                  children: [
+                    Icon(
+                      Icons.insights_rounded,
+                      color: AppColors.primaryText(dark),
+                      size: 32,
+                    ),
+                    Text(
+                      'Rien de noté sur cette période',
+                      style: AppTextStyles.titleMedium(
+                        color: context.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Tes humeurs, tes séances de méditation et tes notes apparaîtront ici.',
+                      style: AppTextStyles.bodyMedium(
+                        color: context.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
             final history = {
               for (final point in data.stats.activityTimeline) point.day: point,
             };

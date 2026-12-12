@@ -79,10 +79,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   bool get _sameAccount => widget.provider.owner == _draftOwner;
   bool get _isNew => widget.entry == null;
   bool get _inline => widget.onClose != null;
-  Color _ink(bool dark) =>
-      _inline ? AppColors.journalQuestionInk(dark) : context.textPrimary;
-  Color _mutedInk(bool dark) =>
-      _inline ? AppColors.journalPlaceholder(dark) : context.textTertiary;
+  Color _mutedInk() => _inline ? context.textSecondary : context.textTertiary;
 
   void _leave() {
     if (widget.onClose case final close?) {
@@ -378,14 +375,16 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
                   Expanded(
                     child: Text(
                       '${date[0].toUpperCase()}${date.substring(1)}',
-                      style: AppTextStyles.editorDate(color: _ink(dark)),
+                      style: AppTextStyles.editorDate(
+                        color: context.textPrimary,
+                      ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Réduire la note',
                     onPressed: _close,
                     style: IconButton.styleFrom(
-                      foregroundColor: _ink(dark),
+                      foregroundColor: context.textPrimary,
                       backgroundColor: AppColors.journalTool(dark),
                     ),
                     icon: const Icon(Symbols.expand_less_rounded),
@@ -398,8 +397,8 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               _status(dark),
               JournalButton(
                 label: 'Enregistrer',
-                background: AppColors.journalQuestionInk(dark),
-                foreground: AppColors.journalPaper(dark),
+                background: AppColors.primaryText(dark),
+                foreground: AppColors.onTint(dark),
                 onPressed: _isSaving ? null : _done,
               ),
             ],
@@ -532,13 +531,17 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
             Icon(
               Symbols.lightbulb_rounded,
               size: AppDimensions.iconSm,
-              color: _inline ? _ink(dark) : AppColors.journalAccent(dark),
+              color: _inline
+                  ? context.textPrimary
+                  : AppColors.journalAccent(dark),
             ),
             Expanded(
               child: Text(
                 _prompt ?? journalFreePrompt,
                 style: AppTextStyles.promptChip(
-                  color: _inline ? _ink(dark) : AppColors.journalAccent(dark),
+                  color: _inline
+                      ? context.textPrimary
+                      : AppColors.journalAccent(dark),
                 ),
               ),
             ),
@@ -549,7 +552,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   );
 
   Widget _page(bool dark) {
-    final hint = _mutedInk(dark);
+    final hint = _mutedInk();
     final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -558,8 +561,10 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
           child: TextField(
             controller: _titleController,
             textCapitalization: TextCapitalization.sentences,
-            style: AppTextStyles.titleLarge(color: _ink(dark)),
-            cursorColor: _inline ? _ink(dark) : AppColors.primaryText(dark),
+            style: AppTextStyles.titleLarge(color: context.textPrimary),
+            cursorColor: _inline
+                ? context.textPrimary
+                : AppColors.primaryText(dark),
             decoration: _bare(
               'Titre (optionnel)',
               AppTextStyles.bodyLarge(color: hint),
@@ -579,8 +584,10 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               maxLines: null,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
-              style: AppTextStyles.writingBody(color: _ink(dark)),
-              cursorColor: _inline ? _ink(dark) : AppColors.primaryText(dark),
+              style: AppTextStyles.writingBody(color: context.textPrimary),
+              cursorColor: _inline
+                  ? context.textPrimary
+                  : AppColors.primaryText(dark),
               decoration: _bare(
                 'Écris ici…',
                 AppTextStyles.writingBody(color: hint),
@@ -646,7 +653,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
                 final words = journalWordCount(value.text);
                 return Text(
                   '$words ${words == 1 ? 'mot' : 'mots'}',
-                  style: AppTextStyles.labelSmall(color: _mutedInk(dark)),
+                  style: AppTextStyles.labelSmall(color: _mutedInk()),
                 );
               },
             ),
@@ -681,7 +688,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
             Icon(
               Symbols.check_circle_rounded,
               size: AppDimensions.spacing16,
-              color: _mutedInk(dark),
+              color: _mutedInk(),
             ),
           Flexible(
             child: Text(
@@ -689,7 +696,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               textAlign: TextAlign.center,
               style: AppTextStyles.labelSmall(
                 color: _inline
-                    ? _mutedInk(dark)
+                    ? _mutedInk()
                     : _saveFailed
                     ? AppColors.errorText(dark)
                     : context.textTertiary,

@@ -91,6 +91,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PushedPage(
       title: 'Réglages',
+      scene: Landscape.stones,
       children: [
         if (user.error != null)
           Semantics(
@@ -113,51 +114,16 @@ class _SettingsPageState extends State<SettingsPage> {
         ProfileSection(
           title: 'Apparence',
           child: ProfileCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: AppDimensions.profileSquare,
-                  height: AppDimensions.profileSquare,
-                  decoration: BoxDecoration(
-                    color: AppColors.violet(dark),
-                    borderRadius: BorderRadius.circular(
-                      AppDimensions.profileSquareRadius,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.contrast_rounded,
-                    color: Colors.white,
-                    size: AppDimensions.profileIcon,
-                  ),
-                ),
-                const SizedBox(width: AppDimensions.spacing12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Apparence',
-                        style: AppTextStyles.titleSmall(
-                          color: context.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppDimensions.spacing12),
-                      ProfileSegments<String>(
-                        options: const {
-                          'DARK': 'Sombre',
-                          'LIGHT': 'Clair',
-                          'SYSTEM': 'Système',
-                        },
-                        selected: settings?.themeMode ?? 'SYSTEM',
-                        onChanged: settings == null
-                            ? null
-                            : (value) => user.updateSettings(themeMode: value),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: ProfileSegments<String>(
+              options: const {
+                'DARK': 'Sombre',
+                'LIGHT': 'Clair',
+                'SYSTEM': 'Système',
+              },
+              selected: settings?.themeMode ?? 'SYSTEM',
+              onChanged: settings == null
+                  ? null
+                  : (value) => user.updateSettings(themeMode: value),
             ),
           ),
         ),
@@ -195,13 +161,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: AppColors.teal(dark),
                 onTap: () => showAccountData(context),
               ),
-            ],
-          ),
-        ),
-        ProfileSection(
-          title: 'Compte',
-          child: ProfileGroup(
-            children: [
               ProfileRow(
                 title: 'Exporter mes données',
                 icon: Icons.download_rounded,
@@ -211,6 +170,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? const CupertinoActivityIndicator()
                     : null,
               ),
+            ],
+          ),
+        ),
+        ProfileSection(
+          title: 'Compte',
+          child: ProfileGroup(
+            children: [
               ProfileRow(
                 title: 'Supprimer mon compte',
                 icon: Icons.delete_rounded,

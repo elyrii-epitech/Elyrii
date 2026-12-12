@@ -35,7 +35,9 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
     _scroll.addListener(_onScroll);
   }
 
-  void _onScroll() => _offset.value = math.max(0, _scroll.offset);
+  // Only the first few pixels move the pinned controls.
+  void _onScroll() =>
+      _offset.value = _scroll.offset.clamp(0, AppDimensions.spacing8);
 
   @override
   void dispose() {
@@ -68,239 +70,231 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
     final curation = MeditationPractice.curation[_duration]!;
     final featured = MeditationPractice.forId(curation.featured)!;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final headerHeight =
-        AppDimensions.sectionSkyHeight *
-        MediaQuery.textScalerOf(context).scale(1).clamp(1, double.infinity);
-    final capsuleRestTop =
-        headerHeight -
-        AppDimensions.sectionBodyOverlap +
-        AppDimensions.accueilSectionGap;
-    final capsulePinnedTop =
-        MediaQuery.paddingOf(context).top +
-        AppDimensions.accueilCapsulePinnedTop;
-    return Stack(
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppDimensions.maxContentWidth,
-            ),
-            child: CustomScrollView(
+    final media = MediaQuery.of(context);
+    final contentWidth =
+        math.min(media.size.width, AppDimensions.maxContentWidth) -
+        2 * AppDimensions.pageHorizontalPadding;
+    final inlineDuration =
+        media.textScaler.scale(13) > 17 ||
+        !MeditationDurationCapsule.fitsOneRow(contentWidth, media.textScaler);
+    final pinned = media.padding.top + AppDimensions.accueilCapsulePinnedTop;
+    final rest = pinned + AppDimensions.spacing8;
+    Widget duration({bool compact = false}) => MeditationDurationCapsule(
+      selected: _duration,
+      compact: compact,
+      onChanged: (value) => setState(() => _duration = value),
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppDimensions.maxContentWidth,
+        ),
+        child: Stack(
+          children: [
+            CustomScrollView(
               key: const Key('meditation-library-scroll'),
               controller: _scroll,
               slivers: [
                 SliverToBoxAdapter(
                   child: Stack(
                     children: [
-                      SectionSkyHeader(
-                        title: 'Méditer',
-                        scene: SectionSkyScene.water,
-                        height: headerHeight,
-                      ),
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top: headerHeight - AppDimensions.sectionBodyOverlap,
-                        ),
-                        child: SectionSkyBody(
-                          bottomPadding: AppShell.bottomClearanceOf(context),
-                          topPadding:
-                              AppDimensions.accueilSectionGap * 2 +
-                              AppDimensions.accueilCapsuleHeight,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _featured(featured),
-                              const SizedBox(
-                                height: AppDimensions.accueilSectionGap,
-                              ),
-                              for (
-                                var i = 0;
-                                i < curation.shelves.length;
-                                i++
-                              ) ...[
-                                _shelf(
-                                  const [
-                                    'Pour dormir',
-                                    'Pour te calmer',
-                                    'Pour te concentrer',
-                                  ][i],
-                                  curation.shelves[i],
+                      const Positioned.fill(child: Atmosphere(Landscape.lake)),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              AppDimensions.pageHorizontalPadding,
+                              media.padding.top + AppDimensions.spacing6,
+                              AppDimensions.pageHorizontalPadding,
+                              0,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Méditer',
+                                    style: AppTextStyles.pageTitle(
+                                      color: context.textPrimary,
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(
-                                  height: AppDimensions.accueilSectionGap,
-                                ),
+                                if (inlineDuration) ...[
+                                  const SizedBox(
+                                    height: AppDimensions.spacing16,
+                                  ),
+                                  duration(),
+                                ],
                               ],
-                            ],
+                            ),
+                          ),
+                          SizedBox(
+                            height: inlineDuration
+                                ? AppDimensions.spacing48
+                                : (media.size.height * .25).clamp(125, 220),
+                          ),
+                          _featured(featured),
+                        ],
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          height: AppDimensions.sectionBodyOverlap,
+                          decoration: BoxDecoration(
+                            color: AppColors.sectionBody(dark),
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(AppDimensions.radius30),
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-        ValueListenableBuilder<double>(
-          valueListenable: _offset,
-          builder: (context, offset, _) {
-            final compact = offset >= capsuleRestTop - capsulePinnedTop;
-            return IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: compact ? 1 : 0,
-                duration: reduced ? Duration.zero : AppMotion.bandFade,
-                curve: AppMotion.accueilEase,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                    child: Container(
-                      height:
-                          MediaQuery.paddingOf(context).top +
-                          AppDimensions.accueilBarHeight,
-                      alignment: Alignment.bottomCenter,
-                      padding: const EdgeInsets.only(
-                        bottom: AppDimensions.spacing12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? AppColors.glassBackgroundDark
-                            : AppColors.glassBackgroundLight,
-                        border: Border(
-                          bottom: BorderSide(
-                            color: dark
-                                ? AppColors.dividerDark
-                                : AppColors.dividerLight,
-                            width: .5,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        'Méditer',
-                        style: AppTextStyles.navTitle(
-                          color: context.textPrimary,
-                        ),
-                      ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppDimensions.pageHorizontalPadding,
+                    0,
+                    AppDimensions.pageHorizontalPadding,
+                    AppShell.bottomClearanceOf(context),
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: curation.shelves.length,
+                    itemBuilder: (_, i) => _shelf(
+                      const [
+                        'Pour dormir',
+                        'Pour te calmer',
+                        'Pour te concentrer',
+                      ][i],
+                      curation.shelves[i],
                     ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
-        ValueListenableBuilder<double>(
-          valueListenable: _offset,
-          builder: (context, offset, _) => Positioned(
-            top: math.max(capsulePinnedTop, capsuleRestTop - offset),
-            left: AppDimensions.pageHorizontalPadding,
-            right: AppDimensions.pageHorizontalPadding,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth:
-                      AppDimensions.maxContentWidth -
-                      AppDimensions.pageHorizontalPadding * 2,
-                ),
-                child: MeditationDurationCapsule(
-                  selected: _duration,
-                  compact: offset >= capsuleRestTop - capsulePinnedTop,
-                  onChanged: (duration) => setState(() => _duration = duration),
-                ),
-              ),
+              ],
             ),
-          ),
+            if (!inlineDuration) ...[
+              ValueListenableBuilder<double>(
+                valueListenable: _offset,
+                builder: (context, offset, _) {
+                  final compact = offset >= rest - pinned;
+                  return IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: compact ? 1 : 0,
+                      duration: reduced ? Duration.zero : AppMotion.bandFade,
+                      curve: AppMotion.accueilEase,
+                      child: ClipRect(
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                          child: Container(
+                            height:
+                                MediaQuery.paddingOf(context).top +
+                                AppDimensions.accueilBarHeight,
+                            alignment: Alignment.bottomCenter,
+                            padding: const EdgeInsets.only(
+                              bottom: AppDimensions.spacing12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? AppColors.glassBackgroundDark
+                                  : AppColors.glassBackgroundLight,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: dark
+                                      ? AppColors.dividerDark
+                                      : AppColors.dividerLight,
+                                  width: .5,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              'Méditer',
+                              style: AppTextStyles.navTitle(
+                                color: context.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              ValueListenableBuilder<double>(
+                valueListenable: _offset,
+                builder: (context, offset, _) => Positioned(
+                  top: math.max(pinned, rest - offset),
+                  left: AppDimensions.pageHorizontalPadding,
+                  right: AppDimensions.pageHorizontalPadding,
+                  child: duration(compact: offset >= rest - pinned),
+                ),
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 
-  Widget _heading(String title) => Semantics(
-    header: true,
-    child: Text(
-      title,
-      style: AppTextStyles.titleMedium(color: context.textPrimary),
+  Widget _featured(MeditationPractice practice) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.transparent, Color(0xB01B2954), Color(0xDA1B2954)],
+        stops: [0, .34, 1],
+      ),
     ),
-  );
-
-  Widget _featured(MeditationPractice practice) => Builder(
-    builder: (source) => Semantics(
-      button: true,
-      label: 'Découvrir ${practice.title}',
-      excludeSemantics: true,
-      child: Material(
-        color: practice.color,
-        borderRadius: BorderRadius.circular(AppDimensions.radius24),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('meditation-featured'),
-          onTap: () => _open(practice, source),
-          child: SizedBox(
-            height:
-                AppDimensions.meditationFeaturedHeight *
-                MediaQuery.textScalerOf(context)
-                    .scale(1)
-                    .clamp(1, double.infinity),
-            child: Stack(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.pageHorizontalPadding,
+        AppDimensions.spacing48,
+        AppDimensions.pageHorizontalPadding,
+        AppDimensions.spacing48 + AppDimensions.spacing8,
+      ),
+      child: Builder(
+        builder: (source) => Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('meditation-featured'),
+            borderRadius: BorderRadius.circular(AppDimensions.radius20),
+            onTap: () => _open(practice, source),
+            child: Row(
+              spacing: AppDimensions.spacing8,
               children: [
-                const Positioned(
-                  top: 0,
-                  right: -AppDimensions.accueilSectionGap,
-                  child: SizedBox(
-                    width: AppDimensions.meditationFeaturedArtWidth,
-                    height: AppDimensions.meditationFeaturedArtHeight,
-                    child: CustomPaint(painter: _PracticeArt()),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(AppDimensions.spacing20),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: AppDimensions.spacing4,
                     children: [
                       Text(
                         'Pour ce soir',
-                        style: AppTextStyles.bodySmall(color: Colors.white),
+                        style: AppTextStyles.bodyMedium(color: Colors.white),
                       ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  practice.title,
-                                  style: AppTextStyles.titleMedium(
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: AppDimensions.spacing4),
-                                Text(
-                                  "$_duration min · avant le coucher",
-                                  style: AppTextStyles.bodySmall(
-                                    color: Colors.white.withValues(alpha: .8),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: AppDimensions.spacing8),
-                          Container(
-                            width: AppDimensions.controlSize,
-                            height: AppDimensions.controlSize,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Symbols.play_arrow_rounded,
-                              fill: 1,
-                              size: AppDimensions.meditationIcon,
-                              color: AppColors.meditationPlay,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        practice.title,
+                        style: AppTextStyles.titleLarge(color: Colors.white),
+                      ),
+                      Text(
+                        '$_duration min · avant le coucher',
+                        style: AppTextStyles.bodyMedium(color: Colors.white),
                       ),
                     ],
+                  ),
+                ),
+                Semantics(
+                  label: 'Voir la séance',
+                  child: const CircleAvatar(
+                    radius: 25,
+                    backgroundColor: Colors.white,
+                    child: Icon(
+                      Symbols.arrow_forward_rounded,
+                      color: AppColors.meditationPlay,
+                    ),
                   ),
                 ),
               ],
@@ -311,107 +305,82 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
     ),
   );
 
-  Widget _shelf(String title, List<String> ids) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _heading(title),
-      const SizedBox(height: AppDimensions.spacing12),
-      SizedBox(
-        height:
-            AppDimensions.meditationTileSize *
-            MediaQuery.textScalerOf(context).scale(1).clamp(1, double.infinity),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: ids.length,
-          separatorBuilder: (_, _) =>
-              const SizedBox(width: AppDimensions.spacing12),
-          itemBuilder: (_, index) {
-            final practice = MeditationPractice.forId(ids[index])!;
-            return Builder(
-              builder: (source) => SizedBox(
-                width:
-                    AppDimensions.meditationTileSize *
-                    MediaQuery.textScalerOf(context)
-                        .scale(1)
-                        .clamp(1, double.infinity),
-                child: Material(
-                  color: practice.color,
-                  borderRadius: BorderRadius.circular(
-                    AppDimensions.meditationTileRadius,
+  Widget _shelf(String title, List<String> ids) => Padding(
+    padding: const EdgeInsets.only(bottom: AppDimensions.spacing24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: AppTextStyles.titleLarge(color: context.textPrimary),
+          ),
+        ),
+        const SizedBox(height: AppDimensions.spacing8),
+        for (final (index, id) in ids.indexed) ...[
+          if (index > 0) const Divider(height: 1),
+          _practiceRow(MeditationPractice.forId(id)!),
+        ],
+      ],
+    ),
+  );
+
+  Widget _practiceRow(MeditationPractice practice) => Builder(
+    builder: (source) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _open(practice, source),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppDimensions.spacing12,
+            ),
+            child: Row(
+              spacing: AppDimensions.spacing12,
+              children: [
+                Container(
+                  height: 52,
+                  width: 52,
+                  decoration: BoxDecoration(
+                    color: practice.color.withValues(alpha: dark ? .32 : .13),
+                    borderRadius: BorderRadius.circular(AppDimensions.radius18),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _open(practice, source),
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppDimensions.spacing12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(
-                            practice.icon,
-                            fill: 1,
-                            size: AppDimensions.meditationIcon,
-                            color: Colors.white,
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                practice.title,
-                                style: AppTextStyles.meditationTileTitle(
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: AppDimensions.spacing4),
-                              Text(
-                                practice.rhythm,
-                                style: AppTextStyles.bodySmall(
-                                  color: Colors.white.withValues(alpha: .78),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                  child: Icon(
+                    practice.icon,
+                    color: dark ? context.textPrimary : practice.color,
                   ),
                 ),
-              ),
-            );
-          },
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppDimensions.spacing4,
+                    children: [
+                      Text(
+                        practice.title,
+                        style: AppTextStyles.titleSmall(
+                          color: context.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        practice.subtitle,
+                        style: AppTextStyles.bodySmall(
+                          color: context.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Symbols.chevron_right_rounded,
+                  color: AppColors.primaryText(dark),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-    ],
+      );
+    },
   );
-}
-
-class _PracticeArt extends CustomPainter {
-  const _PracticeArt();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(
-      size.width / AppDimensions.meditationFeaturedArtWidth,
-      size.height / AppDimensions.meditationFeaturedArtHeight,
-    );
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: .16)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 14;
-    for (final radius in [34.0, 65.0, 96.0]) {
-      canvas.drawCircle(const Offset(146, 30), radius, paint);
-    }
-    canvas.drawLine(
-      const Offset(15, 137),
-      const Offset(180, 137),
-      paint
-        ..color = Colors.white.withValues(alpha: .22)
-        ..strokeWidth = 2,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_PracticeArt oldDelegate) => false;
 }

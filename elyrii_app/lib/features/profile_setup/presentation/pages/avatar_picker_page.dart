@@ -238,6 +238,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
           ),
           const SizedBox(height: AppDimensions.spacing16),
           GridView.count(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             crossAxisCount: 4,

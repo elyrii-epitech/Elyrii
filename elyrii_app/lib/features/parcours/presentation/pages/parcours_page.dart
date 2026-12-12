@@ -85,7 +85,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     children: [
                       const SectionSkyHeader(
                         title: 'Coach',
-                        scene: SectionSkyScene.arches,
+                        scene: Landscape.trail,
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: bodyTop),
@@ -97,9 +97,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                             ),
                           ),
                           child: SectionSkyBody(
-                            bottomPadding:
-                                AppShell.bottomClearanceOf(context) +
-                                AppDimensions.spacing24,
+                            bottomPadding: AppShell.bottomClearanceOf(context),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               spacing: AppDimensions.spacing16,
@@ -167,9 +165,6 @@ class _ParcoursPageState extends State<ParcoursPage> {
           'Choisis un programme',
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
-        const JourneyNote(
-          'Des programmes en plusieurs étapes. Choisis celui qui te convient.',
-        ),
         Wrap(
           spacing: AppDimensions.spacing8,
           runSpacing: AppDimensions.spacing4,
@@ -181,17 +176,33 @@ class _ParcoursPageState extends State<ParcoursPage> {
                 ),
                 child: ChoiceChip(
                   label: Text(
-                    topic == null ? 'Tout' : journeyTopicLabel(topic),
+                    switch (topic) {
+                      null => 'Tout',
+                      JourneyTopic.connection => 'Lien',
+                      JourneyTopic.calm => 'Calme',
+                      JourneyTopic.sleep => 'Sommeil',
+                    },
+                    semanticsLabel: topic == null
+                        ? 'Tout'
+                        : journeyTopicLabel(topic),
                   ),
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spacing6,
+                    vertical: AppDimensions.spacing8,
+                  ),
+                  backgroundColor: dark ? AppColors.surfaceDark : Colors.white,
                   selected: _topic == topic,
                   onSelected: (_) => setState(() => _topic = topic),
                   materialTapTargetSize: MaterialTapTargetSize.padded,
                   labelStyle: AppTextStyles.labelMedium(
                     color: _topic == topic
-                        ? AppColors.primaryText(dark)
+                        ? AppColors.onTint(dark)
                         : context.textSecondary,
                   ),
-                  selectedColor: AppColors.tintSoft(dark),
+                  selectedColor: AppColors.primaryText(dark),
                 ),
               ),
           ],

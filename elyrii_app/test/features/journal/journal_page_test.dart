@@ -200,7 +200,6 @@ void main() {
     expect(find.text('Une place à table'), findsNothing);
     expect(repository.items, isEmpty);
     expect(find.text('Note supprimée de ton journal.'), findsOneWidget);
-    // The daily composer question can also appear among the writing prompts.
     expect(find.text('Pour commencer'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('Note supprimée de ton journal.'), findsNothing);
@@ -260,7 +259,20 @@ void main() {
     expect(activities.snapshot.journalQuestion?.day, today);
   });
 
-  testWidgets('the same purple card expands in place for the first note', (
+  testWidgets('the active question is never duplicated among suggestions', (
+    tester,
+  ) async {
+    await _mount(tester, []);
+    for (var i = 0; i < journalQuestions.length; i++) {
+      for (final prompt in journalPrompts) {
+        expect(find.text(prompt), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Changer la question'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('the same card expands in place for the first note', (
     tester,
   ) async {
     final observer = _Routes();

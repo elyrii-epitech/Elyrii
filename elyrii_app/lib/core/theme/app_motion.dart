@@ -27,17 +27,11 @@ abstract final class AppMotion {
   static const Duration dockBubblePress = Duration(milliseconds: 100);
   static const Curve dockPressCurve = Curves.easeOutCubic;
 
-  static const Duration gardenSegment = Duration(milliseconds: 150);
-  static const Duration gardenTodayScroll = Duration(milliseconds: 445);
-  static const Duration gardenToast = Duration(milliseconds: 2500);
-
   /// Journal confirmations stay 3 s, then disappear without a fade.
   static const Duration journalToast = Duration(seconds: 3);
   static const Duration profileToast = Duration(milliseconds: 3200);
   static const Duration profileSegment = Duration(milliseconds: 150);
   static const Duration profileToggle = Duration(milliseconds: 200);
-  static const Duration gardenBreathPhase = Duration(seconds: 4);
-  static const Duration gardenBreathSession = Duration(minutes: 2);
 
   /// Capsule compaction: height, padding, and label width.
   static const Duration capsuleCompact = Duration(milliseconds: 250);
@@ -71,9 +65,6 @@ abstract final class AppMotion {
 
   /// Dressing-room preset selection ring.
   static const Duration presetRing = Duration(milliseconds: 150);
-
-  /// Hero recoloring when the palette changes.
-  static const Duration paletteFilter = Duration(milliseconds: 450);
 
   /// Sheet entry for streak, flowers, and dressing room.
   static const Duration sheetEnter = Duration(milliseconds: 380);

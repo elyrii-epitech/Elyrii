@@ -238,6 +238,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
               barHeight: barHeight,
               motion: motion,
               header: ElyriiHeaderBar(
+                showBand: !showWelcomeScene,
                 title: 'Elyrii',
                 leading: LiquidGlassIconButton(
                   tooltip: 'Historique des conversations',

@@ -55,6 +55,8 @@ void main() {
       repository.pending[2].complete(DashboardStats.empty());
       await tester.pump();
       expect(repository.calls.last, '90d');
+      expect(find.text('Rien de noté sur cette période'), findsOneWidget);
+      expect(find.text('Humeur'), findsNothing);
       expect(
         find.text('Impossible de charger le bilan pour le moment.'),
         findsNothing,

@@ -227,53 +227,63 @@ class ProfileSegments<T> extends StatelessWidget {
         color: AppColors.track(dark),
         borderRadius: BorderRadius.circular(AppDimensions.radius12),
       ),
-      child: Row(
-        children: [
-          for (final entry in options.entries)
-            Expanded(
-              child: AccessibleAction(
-                label: entry.value,
-                selected: selected == entry.key,
-                excludeChildSemantics: true,
-                onPressed: onChanged == null
-                    ? null
-                    : () => onChanged!(entry.key),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppDimensions.controlSize,
-                  ),
-                  child: Center(
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : AppMotion.profileSegment,
-                      curve: AppMotion.accueilEase,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth / options.length <
+              MediaQuery.textScalerOf(context).scale(13) * 6;
+          return Wrap(
+            children: [
+              for (final entry in options.entries)
+                SizedBox(
+                  width: stacked
+                      ? constraints.maxWidth
+                      : constraints.maxWidth / options.length,
+                  child: AccessibleAction(
+                    label: entry.value,
+                    selected: selected == entry.key,
+                    excludeChildSemantics: true,
+                    onPressed: onChanged == null
+                        ? null
+                        : () => onChanged!(entry.key),
+                    child: ConstrainedBox(
                       constraints: const BoxConstraints(
-                        minHeight: AppDimensions.profileSegment,
+                        minHeight: AppDimensions.controlSize,
                       ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected == entry.key
-                            ? AppColors.primaryText(dark)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radius8,
-                        ),
-                      ),
-                      child: Text(
-                        entry.value,
-                        style: AppTextStyles.labelMedium(
-                          color: selected == entry.key
-                              ? AppColors.onTint(dark)
-                              : context.textPrimary,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : AppMotion.profileSegment,
+                          curve: AppMotion.accueilEase,
+                          constraints: const BoxConstraints(
+                            minHeight: AppDimensions.profileSegment,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected == entry.key
+                                ? AppColors.primaryText(dark)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              AppDimensions.radius8,
+                            ),
+                          ),
+                          child: Text(
+                            entry.value,
+                            style: AppTextStyles.labelMedium(
+                              color: selected == entry.key
+                                  ? AppColors.onTint(dark)
+                                  : context.textPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

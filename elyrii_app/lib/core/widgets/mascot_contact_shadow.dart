@@ -28,20 +28,28 @@ class MascotContactShadow extends StatelessWidget {
 
     // Élevée -> ombre large et faible ; posée -> ombre serrée et marquée.
     final spread = 1.0 + clamped * 0.35;
-    final baseAlpha = (isDark ? 0.35 : 0.12) * (1.0 - clamped * 0.55);
+    final baseAlpha = (isDark ? .52 : .26) * (1.0 - clamped * .55);
 
-    return Container(
-      width: width * spread,
-      height: width * 0.22,
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          radius: 0.5,
-          colors: [
-            Colors.black.withValues(alpha: baseAlpha),
-            Colors.black.withValues(alpha: baseAlpha * 0.45),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.55, 1.0],
+    // Paint the gradient on a square before flattening it into an ellipse.
+    final diameter = width * spread;
+    return SizedBox(
+      width: diameter,
+      height: width * .18,
+      child: FittedBox(
+        fit: BoxFit.fill,
+        child: Container(
+          width: diameter,
+          height: diameter,
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              colors: [
+                Colors.black.withValues(alpha: baseAlpha),
+                Colors.black.withValues(alpha: baseAlpha * 0.45),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.55, 1.0],
+            ),
+          ),
         ),
       ),
     );

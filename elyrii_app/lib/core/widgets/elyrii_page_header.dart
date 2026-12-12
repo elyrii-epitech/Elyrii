@@ -157,10 +157,13 @@ class _ElyriiPageFrameState extends State<ElyriiPageFrame> {
 class ElyriiHeaderBar extends StatelessWidget {
   const ElyriiHeaderBar({
     super.key,
+    this.showBand = true,
     required this.title,
     this.leading,
     this.actions = const [],
   });
+
+  final bool showBand;
 
   /// Button row height below the status bar, padding included.
   static const rowExtent =
@@ -179,6 +182,7 @@ class ElyriiHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: extentOf(context),
     child: _Bar(
+      showBand: showBand,
       leading: leading,
       actions: actions,
       middle: _BarTitle(title: title),
@@ -189,7 +193,9 @@ class ElyriiHeaderBar extends StatelessWidget {
 /// The pinned bar: it owns every tap inside its bounds, so content scrolled
 /// underneath never receives them.
 class _Bar extends StatelessWidget {
+  final bool showBand;
   const _Bar({
+    this.showBand = true,
     this.offset,
     this.leading,
     required this.actions,
@@ -207,16 +213,17 @@ class _Bar extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     children: [
       const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
-      Positioned.fill(
-        child: switch (offset) {
-          final offset? => ValueListenableBuilder<double>(
-            valueListenable: offset,
-            builder: (context, pixels, _) =>
-                _GlassBand(glass: (pixels / 12).clamp(0.0, 1.0)),
-          ),
-          null => const _GlassBand(glass: 1),
-        },
-      ),
+      if (showBand)
+        Positioned.fill(
+          child: switch (offset) {
+            final offset? => ValueListenableBuilder<double>(
+              valueListenable: offset,
+              builder: (context, pixels, _) =>
+                  _GlassBand(glass: (pixels / 12).clamp(0.0, 1.0)),
+            ),
+            null => const _GlassBand(glass: 1),
+          },
+        ),
       Padding(
         padding: EdgeInsets.fromLTRB(
           AppDimensions.pageHorizontalPadding,

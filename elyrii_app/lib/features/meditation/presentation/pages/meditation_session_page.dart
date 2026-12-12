@@ -158,7 +158,7 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: SectionSkyBackdrop(scene: SectionSkyScene.water),
+            child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
           ),
           if (!widget.controller.isSetup)
             Positioned.fill(

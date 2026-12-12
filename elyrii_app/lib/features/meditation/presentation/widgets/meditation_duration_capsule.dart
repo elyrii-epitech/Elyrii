@@ -17,6 +17,24 @@ class MeditationDurationCapsule extends StatelessWidget {
     required this.onChanged,
   });
 
+  // Use the same cell width for wrapping and for deciding whether the
+  // selector fits in the pinned header, including the expanded border.
+  static int columnsFor(double availableWidth, TextScaler scaler) {
+    final cellWidth = scaler.scale(13) * 4.7;
+    if (availableWidth >=
+        cellWidth * MeditationPractice.durationsAvailable.length) {
+      return MeditationPractice.durationsAvailable.length;
+    }
+    return availableWidth >= cellWidth * 2 ? 2 : 1;
+  }
+
+  static bool fitsOneRow(double width, TextScaler scaler) =>
+      columnsFor(
+        width - 2 * (AppDimensions.spacing2 + AppDimensions.glassStroke),
+        scaler,
+      ) ==
+      MeditationPractice.durationsAvailable.length;
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -37,43 +55,52 @@ class MeditationDurationCapsule extends StatelessWidget {
             color: dark
                 ? AppColors.glassBorderDark
                 : AppColors.glassBorderLight,
-            width: .5,
+            width: AppDimensions.glassStroke,
           ),
         ),
-        child: Row(
-          children: [
-            for (final minutes in MeditationPractice.durationsAvailable)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: selected == minutes,
-                  child: Material(
-                    color: selected == minutes
-                        ? AppColors.primaryText(dark)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(
-                      AppDimensions.radiusPill,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => onChanged(minutes),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: AppDimensions.controlSize,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = columnsFor(
+              constraints.maxWidth,
+              MediaQuery.textScalerOf(context),
+            );
+            return Wrap(
+              children: [
+                for (final minutes in MeditationPractice.durationsAvailable)
+                  SizedBox(
+                    width: constraints.maxWidth / columns,
+                    child: Semantics(
+                      button: true,
+                      selected: selected == minutes,
+                      child: Material(
+                        color: selected == minutes
+                            ? AppColors.primaryText(dark)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radiusPill,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimensions.spacing4,
-                            vertical: AppDimensions.spacing8,
-                          ),
-                          child: Center(
-                            child: Text(
-                              '$minutes min',
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.labelMedium(
-                                color: selected == minutes
-                                    ? AppColors.onTint(dark)
-                                    : context.textPrimary,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => onChanged(minutes),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: AppDimensions.controlSize,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimensions.spacing4,
+                                vertical: AppDimensions.spacing8,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '$minutes min',
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.labelMedium(
+                                    color: selected == minutes
+                                        ? AppColors.onTint(dark)
+                                        : context.textPrimary,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -81,9 +108,9 @@ class MeditationDurationCapsule extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );

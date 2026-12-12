@@ -8,6 +8,7 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../routes/app_routes.dart';
+import '../../../dashboard/data/accueil_activities.dart' show MascotDecor;
 import '../../../settings/providers/settings_provider.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/arrival_widgets.dart';
@@ -85,6 +86,7 @@ class _RegisterPageState extends State<RegisterPage> {
         (RegExp(r'[0-9]').hasMatch(password) ? 1 : 0);
     return ArrivalFrame(
       title: 'Créer un compte',
+      decor: MascotDecor.clearing,
       bubble: 'Inscris-toi avec ton email.',
       onBack: () => context.go(AppRoutes.login),
       onInfo: () => showArrivalInfo(

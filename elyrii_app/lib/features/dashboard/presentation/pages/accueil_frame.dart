@@ -50,9 +50,11 @@ class _AccueilFrame extends StatelessWidget {
             alignment: Alignment.bottomCenter,
             children: [
               Positioned(
-                bottom: AppDimensions.accueilHeroFeetInset,
+                bottom:
+                    AppDimensions.accueilHeroFeetInset -
+                    AppDimensions.accueilHeroSize * .04,
                 child: MascotContactShadow(
-                  width: AppDimensions.accueilHeroSize * 0.35,
+                  width: AppDimensions.accueilHeroSize * .48,
                   elevation: 0,
                   isDark: dark,
                 ),
@@ -95,16 +97,12 @@ class _AccueilFrame extends StatelessWidget {
                       child: SizedBox(
                         height:
                             safeTop +
-                            AppDimensions.accueilSceneHeight -
-                            AppDimensions.accueilBarHeight,
+                            AppDimensions.accueilSheetTop +
+                            AppDimensions.accueilSheetOverlap,
                         child: ValueListenableBuilder<_LookPreview?>(
                           valueListenable: preview,
-                          builder: (_, look, _) => CustomPaint(
-                            size: Size.infinite,
-                            painter: AccueilScenePainter(
-                              decor: look?.decor ?? activities.decor,
-                              dark: dark,
-                            ),
+                          builder: (_, look, _) => AccueilScene(
+                            decor: look?.decor ?? activities.decor,
                           ),
                         ),
                       ),
@@ -164,9 +162,7 @@ class _AccueilFrame extends StatelessWidget {
                       SliverToBoxAdapter(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: dark
-                                ? const Color(0xFF15121F)
-                                : const Color(0xFFF4F3F8),
+                            color: AppColors.sectionBody(dark),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(AppDimensions.radius30),
                             ),

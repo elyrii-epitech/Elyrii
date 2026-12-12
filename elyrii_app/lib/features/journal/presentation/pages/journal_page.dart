@@ -137,18 +137,17 @@ class _JournalPageState extends State<JournalPage> {
                       children: [
                         const SectionSkyHeader(
                           title: 'Journal',
-                          scene: SectionSkyScene.window,
+                          scene: Landscape.window,
+                          height: AppDimensions.journalSkyHeight,
                         ),
                         Padding(
                           padding: const EdgeInsets.only(
                             top:
-                                AppDimensions.sectionSkyHeight -
+                                AppDimensions.journalSkyHeight -
                                 AppDimensions.sectionBodyOverlap,
                           ),
                           child: SectionSkyBody(
-                            bottomPadding:
-                                AppShell.bottomClearanceOf(context) +
-                                AppDimensions.spacing24,
+                            bottomPadding: AppShell.bottomClearanceOf(context),
                             child:
                                 entries.isEmpty &&
                                     !_isWriting &&
@@ -247,7 +246,10 @@ class _JournalPageState extends State<JournalPage> {
           },
         ),
         if (provider.entries.isEmpty && !_isWriting)
-          _WritingIdeas(onWrite: (prompt) => _write(prompt: prompt)),
+          _WritingIdeas(
+            question: question,
+            onWrite: (prompt) => _write(prompt: prompt),
+          ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppDimensions.journalMonthGap,
@@ -342,8 +344,8 @@ class _Composer extends StatelessWidget {
                     Expanded(
                       child: Text(
                         question,
-                        style: AppTextStyles.journalLine(
-                          color: AppColors.journalQuestionInk(dark),
+                        style: AppTextStyles.titleLarge(
+                          color: context.textPrimary,
                         ),
                       ),
                     ),
@@ -358,21 +360,27 @@ class _Composer extends StatelessWidget {
                         icon: Icon(
                           Symbols.refresh_rounded,
                           size: AppDimensions.iconSm,
-                          color: AppColors.journalQuestionInk(dark),
+                          color: AppColors.primaryText(dark),
                         ),
                       ),
                   ],
                 ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppDimensions.controlSize,
-                  ),
-                  child: Text(
-                    'Écris ici…',
-                    style: AppTextStyles.bodyLarge(
-                      color: AppColors.journalPlaceholder(dark),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Écris ici…',
+                      style: AppTextStyles.bodyLarge(
+                        color: context.textSecondary,
+                      ),
                     ),
-                  ),
+                    for (var line = 0; line < 3; line++)
+                      Divider(
+                        height: AppDimensions.spacing24,
+                        color: AppColors.primaryText(dark)
+                            .withValues(alpha: .19),
+                      ),
+                  ],
                 ),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -388,12 +396,12 @@ class _Composer extends StatelessWidget {
                         height: AppDimensions.controlSize,
                       ),
                       style: IconButton.styleFrom(
-                        backgroundColor: AppColors.journalTool(dark),
+                        backgroundColor: AppColors.tintSoft(dark),
                       ),
                       icon: Icon(
                         Symbols.sentiment_calm_rounded,
                         size: AppDimensions.iconSm,
-                        color: AppColors.journalToolInk(dark),
+                        color: AppColors.primaryText(dark),
                       ),
                     ),
                     FilledButton.icon(
@@ -422,8 +430,13 @@ class _Composer extends StatelessWidget {
         );
     return Material(
       key: const Key('journal-composer-card'),
-      color: AppColors.journalPaper(dark),
-      borderRadius: BorderRadius.circular(AppDimensions.radius20),
+      color: dark ? AppColors.surfaceDark : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimensions.radius20),
+        side: BorderSide(
+          color: AppColors.primaryText(dark).withValues(alpha: .5),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: MediaQuery.disableAnimationsOf(context)
           ? content
@@ -633,7 +646,8 @@ class _Memory extends StatelessWidget {
 /// First use shares the same composer as a populated journal.
 class _WritingIdeas extends StatelessWidget {
   final ValueChanged<String?> onWrite;
-  const _WritingIdeas({required this.onWrite});
+  final String question;
+  const _WritingIdeas({required this.onWrite, required this.question});
 
   @override
   Widget build(BuildContext context) {
@@ -646,19 +660,16 @@ class _WritingIdeas extends StatelessWidget {
           'Pour commencer',
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
-        Text(
-          'Choisis une question ou écris librement.',
-          style: AppTextStyles.bodyMedium(color: context.textSecondary),
-        ),
-        for (final prompt in journalPrompts)
+        for (final prompt in journalPrompts.where((text) => text != question))
           Material(
-            color: AppColors.journalEntry(dark),
-            borderRadius: BorderRadius.circular(AppDimensions.radius14),
+            color: Colors.transparent,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => onWrite(prompt),
-              child: Padding(
-                padding: const EdgeInsets.all(AppDimensions.spacing16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppDimensions.controlSize,
+                ),
                 child: Row(
                   spacing: AppDimensions.spacing12,
                   children: [

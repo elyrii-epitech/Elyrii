@@ -123,61 +123,77 @@ class _EditProfilePageState extends State<EditProfilePage> {
     isDense: true,
     counterText: '',
   );
+  bool get _stackFields =>
+      MediaQuery.textScalerOf(context).scale(14) > 18 ||
+      MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth;
+
+  Widget _identityRow(String label, Widget input) {
+    final caption = ExcludeSemantics(
+      child: Text(
+        label,
+        style: AppTextStyles.bodyMedium(color: context.textPrimary),
+      ),
+    );
+    final field = Semantics(label: label.replaceAll(' *', ''), child: input);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimensions.spacing16,
+        vertical: AppDimensions.spacing8,
+      ),
+      child: _stackFields
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [caption, field],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: AppDimensions.profileFieldLabel,
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      top: AppDimensions.spacing12,
+                    ),
+                    child: caption,
+                  ),
+                ),
+                Expanded(child: field),
+              ],
+            ),
+    );
+  }
+
   Widget _field(
     String label,
     TextEditingController controller, {
     FocusNode? focus,
     bool numeric = false,
     int? maxLength,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppDimensions.spacing16,
-      vertical: AppDimensions.spacing8,
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: AppDimensions.profileFieldLabel,
-          child: Padding(
-            padding: const EdgeInsets.only(top: AppDimensions.spacing12),
-            child: ExcludeSemantics(
-              child: Text(
-                label,
-                style: AppTextStyles.bodyMedium(color: context.textPrimary),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Semantics(
-            label: label.replaceAll(' *', ''),
-            child: TextFormField(
-              controller: controller,
-              focusNode: focus,
-              textAlign: TextAlign.right,
-              maxLength: maxLength,
-              keyboardType: numeric ? TextInputType.number : TextInputType.text,
-              inputFormatters: numeric
-                  ? [FilteringTextInputFormatter.digitsOnly]
-                  : null,
-              style: AppTextStyles.bodyMedium(color: context.textPrimary),
-              decoration: _inputDecoration,
-              validator: numeric
-                  ? (text) {
-                      if (text == null || text.isEmpty) return null;
-                      final age = int.tryParse(text);
-                      return age == null || age < 1 || age > 120
-                          ? 'Entre 1 et 120 ans.'
-                          : null;
-                    }
-                  : null,
-            ),
-          ),
-        ),
-      ],
+  }) => _identityRow(
+    label,
+    TextFormField(
+      controller: controller,
+      focusNode: focus,
+      textAlign: _stackFields ? TextAlign.start : TextAlign.end,
+      maxLength: maxLength,
+      keyboardType: numeric ? TextInputType.number : TextInputType.text,
+      inputFormatters: numeric
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
+      style: AppTextStyles.bodyMedium(color: context.textPrimary),
+      decoration: _inputDecoration,
+      validator: numeric
+          ? (text) {
+              if (text == null || text.isEmpty) return null;
+              final age = int.tryParse(text);
+              return age == null || age < 1 || age > 120
+                  ? 'Entre 1 et 120 ans.'
+                  : null;
+            }
+          : null,
     ),
   );
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>();
@@ -186,13 +202,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
       title: 'Mon profil',
       trailing: _saving
           ? const CupertinoActivityIndicator()
+          : _stackFields
+          ? IconButton(
+              tooltip: 'Enregistrer',
+              onPressed: _initialized ? _save : null,
+              icon: const Icon(Icons.check_rounded),
+            )
           : TextButton(
               onPressed: _initialized ? _save : null,
               child: Text(
                 'Enregistrer',
-                style: AppTextStyles.pillLabel(
-                  color: AppColors.primaryText(dark),
-                ),
+                style: AppTextStyles.pillLabel(color: context.textPrimary),
               ),
             ),
       children: [
@@ -216,24 +236,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Changer mon avatar',
-                      onPressed: _avatar,
-                      icon: UserAvatar(
-                        pfp: _pfp,
-                        size: AppDimensions.profileEditAvatar,
-                        showBorder: false,
-                      ),
+                Center(
+                  child: TextButton(
+                    onPressed: _avatar,
+                    child: Wrap(
+                      spacing: AppDimensions.spacing12,
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        UserAvatar(
+                          pfp: _pfp,
+                          size: AppDimensions.profileEditAvatar,
+                          showBorder: false,
+                        ),
+                        const Text("Changer l'avatar"),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: _avatar,
-                      child: const Text("Changer l'avatar"),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: AppDimensions.spacing20),
                 ProfileSection(
@@ -256,54 +275,30 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         const Divider(height: AppDimensions.profileHairline),
                         _field('Pronoms', _pronouns, maxLength: 80),
                         const Divider(height: AppDimensions.profileHairline),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimensions.spacing16,
-                            vertical: AppDimensions.spacing8,
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: AppDimensions.profileFieldLabel,
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    'Genre',
-                                    style: AppTextStyles.bodyMedium(
-                                      color: context.textPrimary,
-                                    ),
-                                  ),
-                                ),
+                        _identityRow(
+                          'Genre',
+                          DropdownButtonFormField<String>(
+                            initialValue: _gender,
+                            isExpanded: true,
+                            itemHeight: null,
+                            isDense: !_stackFields,
+                            decoration: _inputDecoration,
+                            style: AppTextStyles.bodyMedium(
+                              color: context.textSecondary,
+                            ),
+                            items: [
+                              const DropdownMenuItem<String>(
+                                value: null,
+                                child: Text('Non renseigné'),
                               ),
-                              Expanded(
-                                child: Semantics(
-                                  label: 'Genre',
-                                  child: DropdownButtonFormField<String>(
-                                    initialValue: _gender,
-                                    isExpanded: true,
-                                    decoration: _inputDecoration,
-                                    style: AppTextStyles.bodyMedium(
-                                      color: context.textSecondary,
-                                    ),
-                                    items: [
-                                      const DropdownMenuItem<String>(
-                                        value: null,
-                                        child: Text('Non renseigné'),
-                                      ),
-                                      for (final value in {
-                                        ..._genders,
-                                        ?_gender,
-                                      })
-                                        DropdownMenuItem(
-                                          value: value,
-                                          child: Text(value),
-                                        ),
-                                    ],
-                                    onChanged: (value) =>
-                                        setState(() => _gender = value),
-                                  ),
+                              for (final value in {..._genders, ?_gender})
+                                DropdownMenuItem(
+                                  value: value,
+                                  child: Text(value),
                                 ),
-                              ),
                             ],
+                            onChanged: (value) =>
+                                setState(() => _gender = value),
                           ),
                         ),
                       ],

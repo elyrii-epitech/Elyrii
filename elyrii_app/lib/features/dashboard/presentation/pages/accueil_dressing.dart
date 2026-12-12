@@ -625,13 +625,9 @@ class _DressingState extends State<_Dressing> {
                                       MascotDecorRules.isUnlocked(decor, count)
                                   ? 1
                                   : .45,
-                              child: CustomPaint(
-                                size: const Size(double.infinity, 92),
-                                painter: AccueilScenePainter(
-                                  decor: decor,
-                                  dark: dark,
-                                  thumbnail: true,
-                                ),
+                              child: AccueilScene(
+                                decor: decor,
+                                thumbnail: true,
                               ),
                             ),
                           ),

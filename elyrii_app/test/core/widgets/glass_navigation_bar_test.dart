@@ -95,6 +95,32 @@ void main() {
           ..addFont(rootBundle.load('assets/fonts/Poppins-Bold.ttf')))
         .load();
   });
+  testWidgets('the scroll clearance counts the floating dock only once', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    final branch = tester.element(find.byType(_BranchView));
+    final dockTop = tester.getTopLeft(find.byType(GlassNavigationBar)).dy;
+    expect(
+      AppShell.bottomClearanceOf(branch),
+      844 - dockTop + AppDimensions.spacing24,
+    );
+  });
+
+  testWidgets(
+    'the accessible chat reserves its full dock before the first keyboard frame',
+    (tester) async {
+      final router = await _pumpShell(tester, textScale: 2);
+      router.go('/branch5');
+      await tester.pumpAndSettle();
+      final branch = tester.element(find.byType(_BranchView));
+      final top = tester
+          .getTopLeft(find.byType(DropdownButtonFormField<int>))
+          .dy;
+      expect(MediaQuery.paddingOf(branch).bottom, closeTo(844 - top, 1));
+    },
+  );
+
   testWidgets(
     'six destinations remain reachable in the 300 percent navigation selector',
     (tester) async {

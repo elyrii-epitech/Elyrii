@@ -7,6 +7,7 @@ import '../../../../core/config/mascot_3d_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/widgets/mascot_poster.dart';
+import '../../../../core/widgets/mascot_contact_shadow.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/section_sky_header.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
@@ -165,13 +166,7 @@ class _ChatLandscape extends StatelessWidget {
           if (expansion > 0)
             Opacity(
               opacity: expansion,
-              child: Image.asset(
-                'assets/optimized/chat_shore.webp',
-                fit: BoxFit.cover,
-                alignment: Alignment.bottomCenter,
-                color: tint,
-                colorBlendMode: BlendMode.srcATop,
-              ),
+              child: const Atmosphere(Landscape.cove),
             ),
         ],
       ),
@@ -194,22 +189,11 @@ class _ChatMascot extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       children: [
         Positioned(
-          bottom: size * .09,
-          width: size * .36,
-          height: AppDimensions.spacing8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
-              boxShadow: [
-                BoxShadow(
-                  color: (isDark ? Colors.black : AppColors.primary).withValues(
-                    alpha: .23,
-                  ),
-                  blurRadius: AppDimensions.spacing8,
-                  spreadRadius: AppDimensions.spacing2,
-                ),
-              ],
-            ),
+          bottom: size * .065,
+          child: MascotContactShadow(
+            width: size * .5,
+            elevation: 0,
+            isDark: isDark,
           ),
         ),
         hasMascot

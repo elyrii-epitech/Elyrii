@@ -12,7 +12,6 @@ class _AccueilSections extends StatelessWidget {
     final activities = store.snapshot;
     final journal = context.watch<JournalProvider>();
     final mood = dashboard.selectedMood;
-    final answer = answerForMood(mood, now);
     final layout = layoutForMood(mood);
     final today = CivilDay.fromLocal(now);
     final thread = projectThread(
@@ -34,11 +33,16 @@ class _AccueilSections extends StatelessWidget {
         busy: dashboard.isSavingMood,
         onSelect: dashboard.selectMood,
       ),
-      _Rise(
-        key: const ValueKey('answer'),
-        index: 1,
-        child: _AnswerCard(answer: answer, mood: mood, onAction: onAction),
-      ),
+      if (mood != null)
+        _Rise(
+          key: const ValueKey('answer'),
+          index: 1,
+          child: _AnswerCard(
+            answer: answerForMood(mood, now),
+            mood: mood,
+            onAction: onAction,
+          ),
+        ),
       if (dashboard.isSavingMood)
         Semantics(
           liveRegion: true,
@@ -353,7 +357,7 @@ class _MoodPicker extends StatelessWidget {
 
 class _AnswerCard extends StatelessWidget {
   final AccueilAnswer answer;
-  final MoodType? mood;
+  final MoodType mood;
   final Future<void> Function(AccueilAction) onAction;
   const _AnswerCard({
     required this.answer,
@@ -483,6 +487,7 @@ class _Rituals extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Divider(height: AppDimensions.spacing16),
         Row(
           children: [
             Expanded(
@@ -497,108 +502,86 @@ class _Rituals extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppDimensions.spacing12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final dark = Theme.of(context).brightness == Brightness.dark;
-            final stacked =
-                MediaQuery.textScalerOf(context).scale(13) > 19.5 ||
-                constraints.maxWidth < 280;
-            Widget tile(AccueilRitualInfo ritual) {
-              final doneAt = done[ritual.ritual];
-              return AccessibleAction(
-                label:
-                    '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}',
-                onPressed: snapshot.isWriting || snapshot.error != null
-                    ? null
-                    : () async {
-                        final saved = await store.setRitualDone(
-                          day: today,
-                          ritual: ritual.ritual,
-                          done: doneAt == null,
-                        );
-                        if (saved) ElyriiHaptics.success();
-                      },
-                child: Opacity(
-                  opacity: doneAt != null ? .55 : 1,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 118),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal:
-                          AppDimensions.spacing8 + AppDimensions.spacing2,
-                      vertical: AppDimensions.spacing12,
-                    ),
-                    decoration: _cardDecoration(
-                      context,
-                      AppDimensions.radius18,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _SectionIcon(
-                              icon: ritual.icon,
-                              color: ritual.color(dark),
-                              small: true,
-                            ),
-                            _RitualCheck(done: doneAt != null),
-                          ],
-                        ),
-                        const SizedBox(height: AppDimensions.spacing8),
-                        Text(
-                          ritual.title,
-                          style: AppTextStyles.ritualTitle(
-                            color: context.textPrimary,
-                          ),
-                        ),
-                        if (stacked)
-                          const SizedBox(height: AppDimensions.spacing8)
-                        else
-                          const Spacer(),
-                        Text(
-                          doneAt == null
-                              ? ritual.pendingDetail
-                              : 'Fait à ${DateFormat('HH:mm').format(doneAt.toLocal())}',
-                          style: AppTextStyles.ritualDetail(
-                            color: context.textTertiary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }
-
-            if (stacked) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, ritual) in accueilRituals.indexed) ...[
-                    if (index > 0)
-                      const SizedBox(height: AppDimensions.spacing8),
-                    tile(ritual),
-                  ],
-                ],
-              );
-            }
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, ritual) in accueilRituals.indexed) ...[
-                    if (index > 0)
-                      const SizedBox(width: AppDimensions.spacing8),
-                    Expanded(child: tile(ritual)),
-                  ],
-                ],
-              ),
-            );
-          },
-        ),
+        const SizedBox(height: AppDimensions.spacing8),
+        for (final (index, ritual) in accueilRituals.indexed) ...[
+          if (index > 0) const Divider(height: 1),
+          _RitualRow(
+            ritual: ritual,
+            doneAt: done[ritual.ritual],
+            onChanged: snapshot.isWriting || snapshot.error != null
+                ? null
+                : () async {
+                    final saved = await store.setRitualDone(
+                      day: today,
+                      ritual: ritual.ritual,
+                      done: !done.containsKey(ritual.ritual),
+                    );
+                    if (saved) ElyriiHaptics.success();
+                  },
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _RitualRow extends StatelessWidget {
+  const _RitualRow({
+    required this.ritual,
+    required this.doneAt,
+    required this.onChanged,
+  });
+  final AccueilRitualInfo ritual;
+  final DateTime? doneAt;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (label, duration) = switch (ritual.ritual) {
+      AccueilRitual.breathe => ('Respirer', '2 min'),
+      AccueilRitual.gratitude => (ritual.title, '3 min'),
+      AccueilRitual.walk => ('Marcher', '10 min'),
+      _ => (ritual.title, ritual.pendingDetail),
+    };
+    final detail = Text(
+      doneAt == null ? duration : ritualDetail(ritual, doneAt),
+      style: AppTextStyles.bodySmall(color: context.textSecondary),
+    );
+    final title = Text(
+      label,
+      style: AppTextStyles.titleSmall(color: context.textPrimary),
+    );
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(14) > 17 ||
+        MediaQuery.sizeOf(context).width < 360;
+    return AccessibleAction(
+      label: '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}',
+      onPressed: onChanged,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 55),
+        child: Row(
+          spacing: AppDimensions.spacing12,
+          children: [
+            _SectionIcon(icon: ritual.icon, color: ritual.color(dark)),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppDimensions.spacing8,
+                ),
+                child: stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [title, detail],
+                      )
+                    : title,
+              ),
+            ),
+            if (!stacked) detail,
+            _RitualCheck(done: doneAt != null),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -782,21 +765,16 @@ class _Surface extends StatelessWidget {
 class _SectionIcon extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final bool small;
-  const _SectionIcon({
-    required this.icon,
-    required this.color,
-    this.small = false,
-  });
+  const _SectionIcon({required this.icon, required this.color});
   @override
   Widget build(BuildContext context) => Container(
-    width: small ? 32 : 40,
-    height: small ? 32 : 40,
+    width: 40,
+    height: 40,
     decoration: BoxDecoration(
       color: color.withValues(alpha: .18),
-      borderRadius: BorderRadius.circular(AppDimensions.radius12),
+      shape: BoxShape.circle,
     ),
-    child: Icon(icon, size: small ? 19 : 22, color: color, fill: 1),
+    child: Icon(icon, size: 22, color: color, fill: 1),
   );
 }
 

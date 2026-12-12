@@ -465,13 +465,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                           SizedBox(
                             height: AppDimensions.arrivalDecorHeight,
                             width: double.infinity,
-                            child: CustomPaint(
-                              painter: AccueilScenePainter(
-                                decor: decor,
-                                dark: dark,
-                                thumbnail: true,
-                              ),
-                            ),
+                            child: AccueilScene(decor: decor, thumbnail: true),
                           ),
                           Padding(
                             padding: const EdgeInsets.all(

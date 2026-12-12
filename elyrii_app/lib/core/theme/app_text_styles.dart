@@ -63,9 +63,6 @@ class AppTextStyles {
   static TextStyle titleSmall({Color? color}) =>
       _role(15, FontWeight.w600, 1.4, 0, color);
 
-  static TextStyle meditationTileTitle({Color? color}) =>
-      _role(15, FontWeight.w600, 1.3, 0, color);
-
   /// Reading text, inputs and chat messages (t-body-l).
   static TextStyle bodyLarge({Color? color}) =>
       _role(16, FontWeight.w400, 1.5, 0, color);
@@ -145,10 +142,6 @@ class AppTextStyles {
   static TextStyle moodLabelSelected({Color? color}) =>
       _role(11, FontWeight.w700, null, 0, color);
 
-  /// Ritual tile title.
-  static TextStyle ritualTitle({Color? color}) =>
-      _role(13, FontWeight.w600, 1.25, 0, color);
-
   /// Ritual tile detail line.
   static TextStyle ritualDetail({Color? color}) =>
       _role(11, FontWeight.w500, null, 0, color);
@@ -160,9 +153,6 @@ class AppTextStyles {
 
   static TextStyle dockLabel({Color? color}) =>
       _role(11, FontWeight.w500, null, 0, color);
-
-  static TextStyle gardenCaption({Color? color}) =>
-      _role(12, FontWeight.w600, 1.35, 0, color);
 
   /// Tags and badges.
   static TextStyle badge({Color? color}) =>

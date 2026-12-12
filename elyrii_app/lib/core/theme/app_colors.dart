@@ -94,31 +94,14 @@ class AppColors {
   static Color violet(bool isDark) => isDark ? violetDark : violetLight;
 
   static Color sectionBody(bool dark) =>
-      dark ? const Color(0xFF15121F) : const Color(0xFFF4F3F8);
+      dark ? const Color(0xFF15121F) : const Color(0xFFFAF8FD);
   static Color sectionSky(bool dark) =>
       dark ? const Color(0xFF1B1538) : const Color(0xFFE9E4FB);
 
-  /// The clay pot on the Journal window shelf.
-  static const Color journalPot = Color(0xFFC97A4A);
-
-  static Color gardenBoard(bool dark) =>
-      dark ? const Color(0xFF23794D) : const Color(0xFFE3F4EA);
   static Color gardenBorder(bool dark) =>
       dark ? const Color(0xFF399A68) : borderLight;
-  static Color gardenPlot(bool dark) =>
-      dark ? const Color(0xFF1C5C3C) : Colors.white;
-  static Color gardenEmptyPlot(bool dark) =>
-      dark ? const Color(0xFF1B5538) : const Color(0x8CFFFFFF);
-  static Color gardenInk(bool dark) =>
-      dark ? Colors.white : const Color(0xFF173B26);
-  static Color gardenNote(bool dark) =>
-      dark ? const Color(0xFFA9DEBE) : const Color(0xFF1E7B49);
   static Color gardenGroup(bool dark) =>
       dark ? const Color(0xFF192D29) : surfaceLight;
-  static Color gardenReward(bool dark) =>
-      dark ? const Color(0xFF213329) : surfaceLight;
-  static Color gardenRewardThumb(bool dark) =>
-      dark ? const Color(0xFF315B40) : const Color(0xFFE3F4EA);
 
   /// The 3114 help line: pink in dark, a deeper rose that keeps 4.5:1 on
   /// the light soft-pink card.
@@ -128,16 +111,12 @@ class AppColors {
   /// Prune is the Journal's section color, chosen instead of the board yellow.
   static Color journalPaper(bool dark) =>
       dark ? const Color(0xFF694661) : const Color(0xFF784E70);
-  static Color journalQuestionInk(bool dark) =>
-      dark ? const Color(0xFFF5E6F2) : const Color(0xFFFFF7FD);
   static Color journalToolInk(bool dark) =>
       dark ? const Color(0xFFF5E6F2) : Colors.white;
 
   static const Color journalSquareInk = Color(0xFF30263A);
-  static Color journalPlaceholder(bool dark) =>
-      dark ? const Color(0xFFE9D2E3) : const Color(0xFFF4E3EF);
   static Color journalTool(bool dark) =>
-      dark ? const Color(0xFF805878) : const Color(0xFF8E6085);
+      dark ? const Color(0xFF39334E) : const Color(0xFFF2EFFA);
   static Color journalThread(bool dark) =>
       dark ? const Color(0xFF6C4C67) : const Color(0xFFCEB5C8);
 
@@ -168,8 +147,6 @@ class AppColors {
   static const Color profileToggle = Color(0xFF7C66F0);
   static Color profileToast(bool dark) =>
       dark ? const Color(0xFF3B3154) : Colors.white;
-  static Color profileAlert(bool dark) =>
-      dark ? const Color(0xF0242032) : const Color(0xF5FAF9FD);
 
   /// The board's rose: destructive labels and the delete row.
   static Color rose(bool dark) =>
@@ -271,7 +248,7 @@ class AppColors {
   static const Color glassBorderDark = Color(0x1AFFFFFF); // 10 %
 
   static Color dockSelection(bool dark) =>
-      dark ? const Color(0x11FFFFFF) : const Color(0x0E1C1A24);
+      dark ? const Color(0x3D8071BD) : const Color(0xDDEAE2FC);
 
   /// Lifted navigation glass: the Accueil capsule's recipe, denser than the
   /// plain glass so floating controls stand out over the dark sheet.

@@ -166,7 +166,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                         children: [
                           const SectionSkyHeader(
                             title: 'Défis',
-                            scene: SectionSkyScene.garden,
+                            scene: Landscape.garden,
                           ),
                           Padding(
                             padding: const EdgeInsets.only(
@@ -388,7 +388,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                 ? Padding(
                     padding: const EdgeInsets.all(AppDimensions.spacing16),
                     child: Text(
-                      "Aucune activité enregistrée aujourd’hui.",
+                      "Tes activités de l’accueil apparaîtront ici.",
                       style: AppTextStyles.bodyMedium(
                         color: context.textSecondary,
                       ),

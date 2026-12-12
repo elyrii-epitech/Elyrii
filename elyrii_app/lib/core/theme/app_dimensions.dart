@@ -5,6 +5,7 @@ class AppDimensions {
 
   static const double spacing2 = 2;
   static const double spacing4 = 4;
+  static const double spacing6 = 6;
   static const double spacing8 = 8;
   static const double spacing12 = 12;
   static const double spacing16 = 16;
@@ -68,9 +69,6 @@ class AppDimensions {
   static const double borderWidthMedium = 2;
   static const double dividerThickness = 1;
 
-  /// Scene height behind the hero, with a 390 × 470 viewBox.
-  static const double accueilSceneHeight = 470;
-
   /// Scene pixels covered by the content sheet at rest.
   static const double accueilSheetOverlap = 32;
 
@@ -95,23 +93,23 @@ class AppDimensions {
   static const double accueilHeaderControl = 44;
 
   /// The 3D viewer frames the bear with margins, so its box is larger than
-  /// the mockup's 230-pt image and starts higher to put the bear at the
-  /// same place (top ≈ 102, feet ≈ 303 under the status bar).
-  static const double accueilHeroTop = 46;
-  static const double accueilHeroSize = 304;
+  /// the visible model. Leave breathing room below the date and above the dock.
+  static const double accueilHeroTop = 24;
+  static const double accueilHeroSize = 254;
 
   /// Distance from the viewer's bottom edge to the bear's feet.
-  static const double accueilHeroFeetInset = 36;
+  static const double accueilHeroFeetInset = 28;
   static const double accueilDressingHeroLift = 14;
-  static const double accueilSheetTop = 384;
-  static const double accueilCapsuleTop = 358;
+  static const double accueilSheetTop = 302;
+  static const double accueilCapsuleTop =
+      accueilSheetTop - accueilCapsuleOverhang;
   static const double accueilCapsulePinnedTop = 58;
   static const double accueilMoodFace = 50;
   static const double accueilSectionGap = 22;
   static const double accueilRiseDistance = 14;
   static const double accueilCalendarRiseDistance = 6;
   static const double accueilSheetTopPadding = 48;
-  static const double accueilDressTop = 334;
+  static const double accueilDressTop = accueilSheetTop - 34;
   static const double dockHeight = 64;
   static const double dockIcon = 23;
   static const double dockAvatar = 44;
@@ -129,21 +127,9 @@ class AppDimensions {
   static const double chatMascotSize = 184;
   static const double chatWelcomeContentHeight = 250;
   static const double sectionBodyOverlap = 30;
-  static const double sectionTitleBottom = 48;
+  static const double sectionTitleBottom = 44;
+  static const double journalSkyHeight = 315;
   static const double sectionScrollThreshold = 190;
-  static const double sectionPeriodTop = 112;
-  static const double gardenTouchPadding = 6;
-  static const double gardenCalendarMinWidth = 350;
-  static const double gardenGap = 6;
-  static const double gardenPlotHeight = 37;
-  static const double gardenPlotInset = (controlSize - gardenPlotHeight) / 2;
-  static const double gardenWeekPlotHeight = 62;
-  static const double gardenPlotRadius = 9;
-  static const double gardenFlowerSize = 27;
-  static const double gardenRewardWidth = 158;
-  static const double gardenRewardHeight = 84;
-  static const double gardenPreviewHeight = 208;
-  static const double gardenBloomSize = 112;
 
   /// Day stamp column; the thread runs at [journalThreadInset] from the left.
   static const double journalDayColumn = 49;
@@ -154,7 +140,6 @@ class AppDimensions {
 
   /// Round tools of the composer, filters and the editor close button.
   static const double journalTool = 36;
-  static const double journalRefresh = 30;
   static const double journalMoodDot = 8;
   static const double journalFilterDot = 12;
   static const double journalPill = 24;
@@ -162,47 +147,32 @@ class AppDimensions {
   static const double journalSquareRadius = 9;
   static const double journalShield = 44;
   static const double journalRowHeight = 56;
-  static const double journalPromptRowHeight = 58;
   static const double journalBigButton = 50;
   static const double journalMoodColumn = 58;
-  static const double journalMascotWidth = 94;
-  static const double journalMascotHeight = 114;
   static const double journalBodyMinHeight = 220;
   static const double journalToastTop = 112;
   static const double journalSearchField = 40;
 
   static const double meditationChipHeight = 36;
-  static const double meditationFeaturedHeight = 200;
-  static const double meditationTileSize = 142;
-  static const double meditationTileRadius = 21;
-  static const double meditationRowHeight = 67;
   static const double meditationCircle = 248;
   static const double meditationCircleMinScale = .84;
 
   /// The viewer includes framing margins around the 150 × 180 visual bear.
   static const double meditationMascotWidth = 300;
   static const double meditationMascotHeight = 360;
-  static const double meditationSessionTop = 64;
   static const double meditationPhaseGap = 38;
   static const double meditationProgressHeight = 6;
   static const double meditationButtonHeight = 50;
   static const double meditationIcon = 28;
   static const double meditationBandIcon = 38;
   static const double meditationPreviewWidth = 360;
-  static const double meditationFeaturedArtWidth = 190;
-  static const double meditationFeaturedArtHeight = 170;
 
-  static const double profileTop = 94;
   static const double profileAvatar = 96;
 
-  /// Home scene drawn at its own scale and raised so the moon clears the back
-  /// button while the ground remains visible above the Profile body.
-  static const double profileSceneLift = 80;
   static const double profileEditAvatar = 64;
   static const double profileAvatarPreview = 120;
   static const double profileAvatarTile = 66;
   static const double profileFieldLabel = 86;
-  static const double profileBioHeight = 80;
   static const double profileRowHeight = 56;
   static const double profileSquare = 32;
   static const double profileSquareRadius = 9;
@@ -213,7 +183,6 @@ class AppDimensions {
   static const double profileToggleThumb = 27;
   static const double profileToggleTravel = 20;
   static const double profileChartHeight = 95;
-  static const double profileChartPlot = 77;
   static const double profileMoodDot = 13;
   static const double profileMoodStep = 15;
   static const double profileBarChart = 60;
@@ -224,12 +193,9 @@ class AppDimensions {
 
   static const double arrivalSceneHeight = 360;
   static const double arrivalSheetTop = 326;
-  static const double arrivalHeroTop = 56;
   static const double arrivalHeroSize = 270;
   static const double arrivalLaunchHero = 360;
-  static const double arrivalLaunchTop = 190;
-  static const double arrivalWordTop = 552;
-  static const double arrivalResetTop = 120;
+  static const double arrivalResetTop = 164;
   static const double arrivalPalette = 42;
   static const double arrivalDecorHeight = 50;
   static const double arrivalMinBody = 520;
@@ -241,9 +207,4 @@ class AppDimensions {
 
   static const double sheetDismissFraction = .25;
   static const double sheetDismissVelocity = 700;
-
-  static double dockBottomMargin(double safeBottom) => spacing20;
-
-  static double accessibleDockHeight(double scaledLabelHeight) =>
-      spacing48 + scaledLabelHeight * 2;
 }
