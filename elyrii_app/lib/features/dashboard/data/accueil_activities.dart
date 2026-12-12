@@ -32,6 +32,13 @@ abstract final class MascotDecorRules {
 
   static bool isUnlocked(MascotDecor decor, int completedChallenges) =>
       completedChallenges >= requiredChallenges(decor);
+
+  static String labelOf(MascotDecor decor) => switch (decor) {
+    MascotDecor.arches => 'Arches',
+    MascotDecor.hills => 'Collines',
+    MascotDecor.waves => 'Vagues',
+    MascotDecor.clearing => 'Clairière',
+  };
 }
 
 /// Rituals completed on a given day, with each completion time.

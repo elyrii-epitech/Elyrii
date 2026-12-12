@@ -580,7 +580,7 @@ class _DressingState extends State<_Dressing> {
                   selected: _decor == decor,
                   child: AccessibleAction(
                     label:
-                        '${_decorName(decor)}${known && !MascotDecorRules.isUnlocked(decor, count) ? ', 10 fleurs' : ''}',
+                        '${MascotDecorRules.labelOf(decor)}${known && !MascotDecorRules.isUnlocked(decor, count) ? ', 10 fleurs' : ''}',
                     onPressed: !known
                         ? null
                         : () {
@@ -644,7 +644,7 @@ class _DressingState extends State<_Dressing> {
                               spacing: AppDimensions.spacing8,
                               children: [
                                 Text(
-                                  _decorName(decor),
+                                  MascotDecorRules.labelOf(decor),
                                   style: AppTextStyles.labelMedium(
                                     color: context.textPrimary,
                                   ),
@@ -682,13 +682,6 @@ class _DressingState extends State<_Dressing> {
     );
   }
 }
-
-String _decorName(MascotDecor decor) => switch (decor) {
-  MascotDecor.arches => 'Arches',
-  MascotDecor.hills => 'Collines',
-  MascotDecor.waves => 'Vagues',
-  MascotDecor.clearing => 'Clairière',
-};
 
 class _PalettePainter extends CustomPainter {
   final List<Color> colors;

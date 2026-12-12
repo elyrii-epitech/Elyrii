@@ -319,12 +319,17 @@ class _MeadowViewport extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: flowers.isEmpty
-          ? Stack(
-              alignment: Alignment.center,
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Positioned.fill(child: CustomPaint(painter: painter)),
                 Padding(
-                  padding: const EdgeInsets.all(AppDimensions.spacing24),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.spacing24,
+                    AppDimensions.spacing20,
+                    AppDimensions.spacing24,
+                    AppDimensions.spacing12,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -351,6 +356,11 @@ class _MeadowViewport extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                SizedBox(
+                  height: 64,
+                  width: double.infinity,
+                  child: CustomPaint(painter: painter),
                 ),
               ],
             )

@@ -22,7 +22,6 @@ import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/mascot_contact_shadow.dart';
-import '../../../../core/widgets/user_avatar.dart';
 import '../../../../core/widgets/night_painter.dart';
 import '../../../profile_setup/presentation/widgets/profile_controls.dart';
 import '../../../../routes/app_routes.dart';
@@ -36,7 +35,7 @@ import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../../../meditation/data/repositories/meditation_repository.dart';
 import '../../../meditation/domain/models/breath_phase.dart';
 import '../../../meditation/presentation/controllers/meditation_controller.dart';
-import '../../../settings/providers/settings_provider.dart';
+import '../../../meditation/presentation/controllers/meditation_sound.dart';
 import '../../data/accueil_activities.dart';
 import '../../domain/accueil_content.dart';
 import '../../domain/civil_day.dart';
@@ -160,6 +159,7 @@ class _DashboardPageState extends State<DashboardPage>
                 repository: MeditationRepository(
                   client: context.read<ApiClient>(),
                 ),
+                sound: AudioMeditationSoundPlayer(),
               )
               ..setBreathingType(BreathingType.coherence)
               ..setSessionDuration(duration);

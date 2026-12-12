@@ -101,6 +101,14 @@ class GamificationRepository {
     return decodeResponse(response, UserChallenge.fromJson);
   }
 
+  /// Manually complete an active challenge whose conditions are met
+  Future<UserChallenge> completeChallenge(String userChallengeId) async {
+    final response = await _client.post(
+      ApiConfig.completeChallengeUrl(userChallengeId),
+    );
+    return decodeResponse(response, UserChallenge.fromJson);
+  }
+
   /// Fetch SYSTEM challenges not yet started by the user
   Future<List<ChallengeTemplate>> getAvailableChallenges() async {
     return _pages(ApiConfig.availableChallengesUrl, ChallengeTemplate.fromJson);

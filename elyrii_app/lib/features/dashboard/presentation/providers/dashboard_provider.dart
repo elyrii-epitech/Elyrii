@@ -44,6 +44,8 @@ class DashboardProvider extends ChangeNotifier {
 
   // Streak (série de jours consécutifs)
   int _currentStreak = 0;
+  int _demoMoodCount = 0;
+  bool _demoHasMoodToday = false;
 
   // Historique typé pour le calendrier : un point par jour connu du serveur.
   final Map<CivilDay, ActivityTimelinePoint> _history = {};
@@ -59,6 +61,7 @@ class DashboardProvider extends ChangeNotifier {
   String? get error => _error;
   MoodType? get selectedMood => _selectedMood;
   int get currentStreak => _currentStreak;
+  int get demoMoodCount => _demoMoodCount;
 
   /// Server history indexed by day, covering at most `coverage`.
   Map<CivilDay, ActivityTimelinePoint> get history => _historyView;
@@ -93,6 +96,8 @@ class DashboardProvider extends ChangeNotifier {
     _isSavingMood = false;
     _cachedAt = null;
     _currentStreak = 0;
+    _demoMoodCount = 0;
+    _demoHasMoodToday = false;
     _history.clear();
     _coverage = null;
     _widestDays = 30;
@@ -109,7 +114,13 @@ class DashboardProvider extends ChangeNotifier {
   void _applyDevStats(int days) {
     _applyStats(
       DashboardStats.fromJson(
-        DevSession.statsPayload(now: _now(), rangeDays: days),
+        DevSession.statsPayload(
+          now: _now(),
+          moodLogsCount: _demoMoodCount,
+          streak: _demoHasMoodToday ? 1 : 0,
+          latestMood: _selectedMood?.name,
+          rangeDays: days,
+        ),
       ),
     );
     _error = null;
@@ -125,7 +136,11 @@ class DashboardProvider extends ChangeNotifier {
     _isSavingMood = !_isDemo;
     _notify();
     if (_isDemo) {
+      _demoMoodCount++;
+      _demoHasMoodToday = true;
+      _applyDevStats(_widestDays);
       _recordMoodLocally(mood);
+      onMoodSaved?.call();
       return true;
     }
     try {

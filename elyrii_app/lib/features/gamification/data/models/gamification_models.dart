@@ -149,6 +149,28 @@ class UserChallenge {
   bool get isActive => status == 'ACTIVE';
   bool get isCompleted => status == 'COMPLETED';
 
+  bool get isReadyToComplete {
+    if (!isActive) return false;
+    final p = progress;
+    if (p == null || p is! Map) return false;
+    final map = p as Map<String, dynamic>;
+    if (map.isEmpty) return false;
+    final entries = map.values.whereType<Map>().toList();
+    if (entries.isEmpty) return false;
+    bool entryComplete(Map val) {
+      if (val['completed'] == true) return true;
+      final current = (val['current'] is num ? val['current'] as num : 0)
+          .toDouble();
+      final target = (val['target'] is num ? val['target'] as num : 0)
+          .toDouble();
+      return target > 0 && current >= target;
+    }
+
+    return template?.aggregator == 'ANY'
+        ? entries.any(entryComplete)
+        : entries.every(entryComplete);
+  }
+
   /// Overall progress fraction between 0.0 and 1.0.
   double get progressFraction {
     if (isCompleted) return 1.0;

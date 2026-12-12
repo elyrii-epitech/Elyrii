@@ -102,6 +102,9 @@ abstract final class AppMotion {
   /// Garden flower growth: stem, then petals.
   static const Duration flowerGrow = Duration(milliseconds: 420);
 
+  /// Short beat after [flowerGrow] before opening the celebration sheet.
+  static const Duration flowerRevealHold = Duration(milliseconds: 220);
+
   /// Stagger between garden flowers.
   static const Duration flowerStagger = Duration(milliseconds: 60);
 
