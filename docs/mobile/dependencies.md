@@ -15,7 +15,7 @@ Flutter **3.47.4** / Dart **3.13.3** are used locally and in CI;
 | shared_preferences | Preferences without private content, cache freshness, and purge markers |
 | sqflite, sqflite_common, path | iOS/Android SQLite, shared interface, and normalized paths |
 | sqflite_common_ffi | Development dependency for real SQLite tests on Linux |
-| flutter_animate, liquid_glass_widgets | Animations respecting system settings and shared glass primitives |
+| liquid_glass_widgets | Shared glass primitives |
 | flutter_3d_controller 2.3.0, visibility_detector | Existing mascot renderer, visibility-based suspension and release |
 | image_picker, image_cropper | Native iOS/Android gallery and cropping |
 | path_provider | Private cache directories for avatar copies and temporary exports |

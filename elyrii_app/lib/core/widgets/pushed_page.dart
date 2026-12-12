@@ -4,7 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_text_styles.dart';
 import 'atmosphere.dart';
-import 'glass_bar_button.dart';
+import 'glass/elyrii_back_button.dart';
 
 export 'atmosphere.dart' show Landscape;
 
@@ -46,13 +46,7 @@ class PushedPage extends StatelessWidget {
                 expandedHeight: 150,
                 toolbarHeight: AppDimensions.accueilBarHeight,
                 leadingWidth: 80,
-                leading: Center(
-                  child: GlassBarButton(
-                    icon: Icons.chevron_left_rounded,
-                    tooltip: 'Retour',
-                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                  ),
-                ),
+                leading: Center(child: ElyriiBackButton(onPressed: onBack)),
                 actions: [
                   if (trailing != null)
                     Padding(

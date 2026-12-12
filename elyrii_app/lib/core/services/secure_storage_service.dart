@@ -84,11 +84,6 @@ class SecureStorageService {
 
   Future<bool> containsKey({required String key}) async =>
       await read(key: key) != null;
-  Future<bool> isProfileSetupCompleted() async {
-    final owner = await getUserId();
-    return owner != null && await isProfileSetupCompletedFor(owner);
-  }
-
   Future<bool> isProfileSetupCompletedFor(String owner) async =>
       await read(key: '${_profileSetupKey}_$owner') == 'true';
   Future<void> setProfileSetupCompleted() async {
@@ -105,18 +100,5 @@ class SecureStorageService {
       delete(key: _refreshTokenKey),
       delete(key: _userIdKey),
     ]);
-  }
-
-  Future<void> clearAll() async {
-    await _storage.deleteAll();
-    final prefs = await SharedPreferences.getInstance();
-    for (final key in [
-      _accessTokenKey,
-      _refreshTokenKey,
-      _userIdKey,
-      _profileSetupKey,
-    ]) {
-      await prefs.remove(key);
-    }
   }
 }

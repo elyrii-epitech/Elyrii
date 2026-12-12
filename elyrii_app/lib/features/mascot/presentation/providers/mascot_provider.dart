@@ -167,8 +167,6 @@ class MascotProvider extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   String? get error => _error;
 
-  MascotTheme get currentTheme => MascotThemes.getById(_mascot.themeId);
-
   /// Applies a visual theme by recoloring the 3D model's materials on the fly
   /// without requiring another GLB file.
   void setTheme(String themeId) {

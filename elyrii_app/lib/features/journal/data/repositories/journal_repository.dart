@@ -209,10 +209,6 @@ class JournalRepository {
     }
   }
 
-  Future<JournalEntryModel> getEntryById(String id) async => decodeResponse(
-    await _client.get(ApiConfig.journalEntryUrl(id)),
-    JournalEntryModel.fromJson,
-  );
   Future<JournalEntryModel> createEntry({
     required String title,
     String? content,

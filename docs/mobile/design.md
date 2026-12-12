@@ -15,7 +15,7 @@ components. `AppTheme` provides light, dark, and system themes, persisted by
 | `core/widgets/glass/liquid_glass_button.dart` | Shared buttons |
 | `core/widgets/accessible_action.dart` | Keyboard activation, focus, and action state |
 | `core/widgets/elyrii_page_header.dart` | Scrolling page frame and header |
-| `core/accessibility/motion.dart` | `animateRespectingMotion` extension |
+| `core/theme/app_motion.dart` | Shared durations and easing curves |
 | `app/router/app_shell.dart` | Persistent navigation and dock |
 
 Import buttons directly:

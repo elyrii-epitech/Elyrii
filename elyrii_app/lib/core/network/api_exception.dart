@@ -31,7 +31,6 @@ class ApiException implements Exception {
           : statusCode == 0
           ? ApiFailureKind.offline
           : ApiFailureKind.validation);
-  bool get isUnauthorized => kind == ApiFailureKind.unauthorized;
   bool get canUseOfflineData =>
       kind == ApiFailureKind.offline ||
       kind == ApiFailureKind.timeout ||

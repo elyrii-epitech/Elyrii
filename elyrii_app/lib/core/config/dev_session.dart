@@ -8,7 +8,6 @@ abstract final class DevSession {
   static const firstName = 'Dorian';
   static int get completedChallengeCount =>
       MascotAccessories.maxRequiredChallenges;
-  static int get jardinLevel => 1 + completedChallengeCount ~/ 3;
   static int get totalPoints => completedChallengeCount * 50;
   static const streakDays = 7;
 

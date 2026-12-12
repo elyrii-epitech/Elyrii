@@ -56,7 +56,6 @@ class AppDependencies {
   bool _disposed = false;
   bool _restoringSession = true;
   bool _deleting = false;
-  bool get isDeletingAccount => _deleting;
 
   AppDependencies({
     required this.storage,

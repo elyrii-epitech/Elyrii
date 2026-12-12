@@ -154,10 +154,6 @@ class AppTextStyles {
   static TextStyle dockLabel({Color? color}) =>
       _role(11, FontWeight.w500, null, 0, color);
 
-  /// Tags and badges.
-  static TextStyle badge({Color? color}) =>
-      _role(11, FontWeight.w700, 1.3, 0.4, color);
-
   /// Monospace debug output.
   static TextStyle code({Color? color}) => TextStyle(
     fontFamily: 'monospace',

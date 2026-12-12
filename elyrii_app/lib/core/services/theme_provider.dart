@@ -11,14 +11,6 @@ class ThemeProvider extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
 
-  bool get isDarkMode {
-    if (_themeMode == ThemeMode.system) {
-      return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.dark;
-    }
-    return _themeMode == ThemeMode.dark;
-  }
-
   /// Initialize the provider with saved preferences
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -30,15 +22,6 @@ class ThemeProvider extends ChangeNotifier {
       );
       notifyListeners();
     }
-  }
-
-  /// Toggle between light and dark theme
-  void toggleTheme() {
-    _themeMode = _themeMode == ThemeMode.light
-        ? ThemeMode.dark
-        : ThemeMode.light;
-    _saveThemeMode();
-    notifyListeners();
   }
 
   /// Set a specific theme mode

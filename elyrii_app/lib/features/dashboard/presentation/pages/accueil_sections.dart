@@ -121,7 +121,7 @@ class _AccueilSections extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Garder le contact',
+                            socialTitle,
                             style: AppTextStyles.titleSmall(
                               color: context.textPrimary,
                             ),
@@ -166,7 +166,7 @@ class _AccueilSections extends StatelessWidget {
                           : () => store.nextSocialIdea(day: today),
                     ),
                     Text(
-                      '${social?.completedAt.length ?? 0} actions sur 3 cette semaine',
+                      socialCounter(social?.completedAt.length ?? 0),
                       style: AppTextStyles.bodySmall(
                         color: context.textSecondary,
                       ),
@@ -498,12 +498,16 @@ class _Rituals extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Activités du jour',
+                ritualsTitle,
                 style: AppTextStyles.titleMedium(color: context.textPrimary),
               ),
             ),
             Text(
-              '${accueilRituals.where((info) => done.containsKey(info.ritual)).length} sur ${accueilRituals.length}',
+              ritualCounter(
+                accueilRituals
+                    .where((info) => done.containsKey(info.ritual))
+                    .length,
+              ),
               style: AppTextStyles.bodySmall(color: context.textTertiary),
             ),
           ],
@@ -740,26 +744,17 @@ class _ThreadCard extends StatelessWidget {
             spacing: AppDimensions.spacing8,
             runSpacing: AppDimensions.spacing8,
             children: [
-              if (answer == null) ...[
-                _SmallButton(
-                  label: 'Plutôt bien',
-                  onTap: store.snapshot.isWriting
-                      ? null
-                      : () => store.answerThread(
-                          entryId: thread.entryId,
-                          reply: ThreadReply.ratherGood,
-                        ),
-                ),
-                _SmallButton(
-                  label: 'Bof',
-                  onTap: store.snapshot.isWriting
-                      ? null
-                      : () => store.answerThread(
-                          entryId: thread.entryId,
-                          reply: ThreadReply.notGreat,
-                        ),
-                ),
-              ],
+              if (answer == null)
+                for (final reply in ThreadReply.values)
+                  _SmallButton(
+                    label: threadReplyLabel(reply),
+                    onTap: store.snapshot.isWriting
+                        ? null
+                        : () => store.answerThread(
+                            entryId: thread.entryId,
+                            reply: reply,
+                          ),
+                  ),
               _SmallButton(
                 label: 'J’en parle',
                 plain: answer != null,

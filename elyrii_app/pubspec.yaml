@@ -34,7 +34,6 @@ dependencies:
 
   # Dates, animations and mascot rendering
   intl: ^0.20.2
-  flutter_animate: ^4.5.2
   flutter_3d_controller: 2.3.0 # MascotModelSurface uses this renderer.
   visibility_detector: ^0.4.0+2
   liquid_glass_widgets: ^1.4.3
@@ -73,8 +72,6 @@ flutter:
     - assets/optimized/chat_horizon.webp
     - assets/scenes/
     - assets/accessory_portraits/
-    - assets/brand/logo_monochrome.png
-    - assets/brand/navbar_app_icon.png
     - assets/brand/mascot_nav.png
   fonts:
     - family: Poppins

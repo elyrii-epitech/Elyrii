@@ -187,10 +187,4 @@ class MascotThemes {
     'ocean' => {'body': '#78BEBB', 'details': '#E2F2EE', 'eyes': '#243C43'},
     _ => const {},
   };
-
-  /// Finds a theme by ID, defaulting to [nature] when it does not exist.
-  static MascotTheme getById(String? id) {
-    if (id == null) return nature;
-    return all.firstWhere((t) => t.id == id, orElse: () => nature);
-  }
 }
