@@ -6,6 +6,28 @@ import 'package:elyrii_app/features/meditation/presentation/controllers/meditati
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'les fractions de seconde survivent aux pauses sans compter la pause',
+    () async {
+      var elapsed = Duration.zero;
+      final controller = MeditationController(elapsed: () => elapsed)
+        ..setDuration(1)
+        ..setBreathingType(BreathingType.carree);
+      addTearDown(controller.dispose);
+      await controller.startSession();
+      elapsed += const Duration(milliseconds: 850);
+      controller.pauseSession();
+      elapsed += const Duration(milliseconds: 90150);
+      controller.resumeSession();
+      elapsed += const Duration(milliseconds: 150);
+      controller.synchronizeClock();
+      expect(controller.remainingSeconds, 59);
+      elapsed += const Duration(seconds: 59);
+      controller.synchronizeClock();
+      expect(controller.isFinished, isTrue);
+    },
+  );
+
   group('MeditationController', () {
     late MeditationController controller;
 
@@ -271,6 +293,14 @@ void main() {
 
       expect(controller.isSetup, isTrue);
       expect(controller.remainingSeconds, equals(300));
+    });
+
+    test('un arrêt tardif ne peut pas annuler une séance terminée', () async {
+      controller.setBreathingType(BreathingType.carree);
+      await controller.startSession();
+      await controller.stopSession(finished: true);
+      await controller.stopSession();
+      expect(controller.isFinished, isTrue);
     });
 
     test('fin de séance normale passe en finished', () async {

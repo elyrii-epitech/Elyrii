@@ -37,7 +37,8 @@ class MeditationController extends ChangeNotifier {
   Timer? _timer;
   final Stopwatch _clock = Stopwatch();
   final Duration Function()? _elapsed;
-  int _clockSeconds = 0;
+  Duration _lastSample = Duration.zero;
+  Duration _fraction = Duration.zero;
 
   MeditationController({this._repository, this._elapsed});
 
@@ -149,12 +150,13 @@ class MeditationController extends ChangeNotifier {
 
   Future<void> startSession() async {
     final exercise = _selectedExercise;
-    if (exercise == null || !isSetup) return;
+    if (_disposed || exercise == null || !isSetup) return;
     final registration = _SessionRegistration(
       exercise.id,
       _selectedDurationMinutes,
     );
     _registration = registration;
+    _fraction = Duration.zero;
 
     _sessionState = MeditationSessionState.running;
     _remainingSeconds = _selectedDurationMinutes * 60;
@@ -192,6 +194,7 @@ class MeditationController extends ChangeNotifier {
   }
 
   Future<void> stopSession({bool finished = false}) async {
+    if (_disposed || (!isRunning && !isPaused)) return;
     _timer?.cancel();
     _clock.stop();
     final registration = _registration;
@@ -291,6 +294,7 @@ class MeditationController extends ChangeNotifier {
 
   void resetToSetup() {
     _timer?.cancel();
+    _clock.stop();
     final previous = _registration;
     if (previous != null && !previous.finished && !previous.canceled) {
       previous.canceled = true;
@@ -313,11 +317,15 @@ class MeditationController extends ChangeNotifier {
     _clock
       ..reset()
       ..start();
-    _clockSeconds = _elapsed?.call().inSeconds ?? 0;
-    _timer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => synchronizeClock(),
-    );
+    _lastSample = _elapsed?.call() ?? Duration.zero;
+    _scheduleTick();
+  }
+
+  void _scheduleTick() {
+    _timer = Timer(const Duration(seconds: 1) - _fraction, () {
+      synchronizeClock();
+      if (isRunning && !_disposed) _scheduleTick();
+    });
   }
 
   /// Read monotonic elapsed time; delayed callbacks never extend a session.
@@ -325,11 +333,13 @@ class MeditationController extends ChangeNotifier {
   @visibleForTesting
   void synchronizeClock() {
     if (!isRunning || _disposed) return;
-    final seconds = (_elapsed?.call() ?? _clock.elapsed).inSeconds;
-    final delta = seconds - _clockSeconds;
-    if (delta <= 0) return;
-    _clockSeconds = seconds;
-    _advance(delta);
+    final now = _elapsed?.call() ?? _clock.elapsed;
+    final elapsed = now - _lastSample + _fraction;
+    _lastSample = now;
+    // Keep active sub-second time across pauses, excluding the pause itself.
+    final seconds = elapsed.inSeconds;
+    _fraction = elapsed - Duration(seconds: seconds);
+    if (seconds > 0) _advance(seconds);
   }
 
   /// Explicit one-second step for deterministic domain tests.
@@ -339,23 +349,21 @@ class MeditationController extends ChangeNotifier {
   void _advance(int seconds) {
     if (!isRunning || _disposed) return;
     final steps = seconds.clamp(0, _remainingSeconds);
+    _remainingSeconds -= steps;
     var changedPhase = false;
-    for (var i = 0; i < steps; i++) {
-      _remainingSeconds--;
-      if (selectedBreathingType != null && !isBreathingRecovery) {
-        if (_phaseSecondsRemaining <= 1) {
-          final phases = selectedBreathingType!.phases;
-          final next = (_currentPhaseIndex + 1) % phases.length;
-          if (next == 0) _completedCycles++;
-          _currentPhaseIndex = isBreathingRecovery ? -1 : next;
-          _phaseSecondsRemaining = isBreathingRecovery
-              ? 0
-              : phases[next].seconds;
-          changedPhase = true;
-        } else {
-          _phaseSecondsRemaining--;
-        }
+    final phases = selectedBreathingType?.phases;
+    var pending = steps;
+    while (phases != null && pending > 0 && !isBreathingRecovery) {
+      if (pending < _phaseSecondsRemaining) {
+        _phaseSecondsRemaining -= pending;
+        break;
       }
+      pending -= _phaseSecondsRemaining;
+      final next = (_currentPhaseIndex + 1) % phases.length;
+      if (next == 0) _completedCycles++;
+      _currentPhaseIndex = isBreathingRecovery ? -1 : next;
+      _phaseSecondsRemaining = isBreathingRecovery ? 0 : phases[next].seconds;
+      changedPhase = true;
     }
     if (changedPhase) ElyriiHaptics.light();
     if (_remainingSeconds == 0) {
