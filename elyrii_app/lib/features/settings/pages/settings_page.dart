@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/content/account_information.dart';
+import '../../../core/services/daily_reminder.dart';
 import '../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -24,11 +25,58 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String _version = 'Chargement…';
+  bool? _scheduled;
+  bool _savingReminder = false;
+
+  Future<void> _loadReminder() async {
+    try {
+      final active = await DailyReminder.instance.isScheduled();
+      if (mounted) setState(() => _scheduled = active);
+    } catch (_) {
+      if (mounted) setState(() => _scheduled = null);
+    }
+  }
+
+  Future<void> _toggleReminder(bool enabled) async {
+    if (_savingReminder) return;
+    setState(() => _savingReminder = true);
+    try {
+      if (enabled) {
+        final allowed = await DailyReminder.instance.enable();
+        if (!mounted) return;
+        if (!allowed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Autorise les notifications d’Elyrii dans les réglages de ton téléphone.',
+              ),
+            ),
+          );
+          return;
+        }
+      } else {
+        await DailyReminder.instance.cancel();
+      }
+      if (mounted) setState(() => _scheduled = enabled);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible de modifier le rappel. Réessaie.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingReminder = false);
+    }
+  }
+
   bool _deleting = false;
   bool _exporting = false;
   @override
   void initState() {
     super.initState();
+    if (DailyReminder.supported) _loadReminder();
     PackageInfo.fromPlatform()
         .then((info) {
           if (mounted) setState(() => _version = info.version);
@@ -129,8 +177,22 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         ProfileSection(
           title: 'Interactions',
+          footer: DailyReminder.supported
+              ? 'Un rappel silencieux chaque soir vers 20 h sur cet appareil.'
+              : null,
           child: ProfileGroup(
             children: [
+              if (DailyReminder.supported)
+                ProfileRow(
+                  title: 'Rappel à 20 h',
+                  icon: Icons.notifications_none_rounded,
+                  color: AppColors.teal(dark),
+                  trailing: ProfileToggle(
+                    label: 'Rappel à 20 h',
+                    value: _scheduled ?? false,
+                    onChanged: _savingReminder ? null : _toggleReminder,
+                  ),
+                ),
               ProfileRow(
                 title: 'Vibrations',
                 icon: Icons.vibration_rounded,

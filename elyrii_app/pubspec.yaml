@@ -47,6 +47,10 @@ dependencies:
   package_info_plus: ^10.2.2
   share_plus: ^13.3.1
   path_provider: ^2.1.6
+  audioplayers: ^6.8.1
+  flutter_local_notifications: ^21.0.0
+  flutter_timezone: ^5.1.1
+  timezone: ^0.11.2
 
 dev_dependencies:
   sqflite_common_ffi: ^2.3.6
@@ -61,6 +65,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/audio/rivage.mp3
     - assets/splash_icon.png
     - assets/optimized/mascot.glb
     - assets/optimized/mascot_wardrobe.glb

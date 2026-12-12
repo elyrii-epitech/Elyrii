@@ -32,7 +32,7 @@ requires the configured mail provider on the target backend.
 | Programs | Explicit selection, ordered steps, pause/resume, secondary access to existing challenges | Local editorial catalog; encrypted account-scoped progress on this device, without a new API or cross-device sync |
 | Meditation | 12 domain practices, 1–1,439 minute durations, pause/resume, summary | Monotonic controller; API session synchronization requires #264 |
 | Mascot | Colors, finishes, 15 accessories across four zones, explicit save | Shared GLB scene; account-scoped preferences and progression |
-| Settings | Dark/light/system appearance, haptics, privacy, export, diagnostics, account deletion | Preferences, installed version, API, user-initiated native sharing |
+| Settings | Dark/light/system appearance, optional daily reminder, haptics, privacy, export, diagnostics, account deletion | Preferences, installed version, API, user-initiated native sharing |
 
 The arrival flow introduces Elyrii in the Arches scene, then offers login,
 registration, and account-free discovery. Discovery asks four short questions
@@ -40,16 +40,21 @@ before opening Home. First name and the single goal use the existing profile.
 The first mood uses the same save operation as Home. The scene is stored
 locally per account after saving the outfit. Avatar selection remains in Profile.
 
-Registration requires acknowledgment of the available service/data information,
-consistent password rules, and the email verification message. This acknowledgment
-is not acceptance of unpublished legal documents. Password recovery requires a real server-issued code and
-a new password of 12–128 characters. Google and Apple buttons are hidden because
+Registration requires matching passwords of 8–128 characters with an uppercase
+ASCII letter and a digit. Only the first password is submitted. The app asks the
+user to acknowledge the available service and data information and explains email
+verification when required. The legal documents remain unpublished.
+
+Password recovery uses the email address from the login form. Requesting a new code
+preserves the address and clears the previous code and passwords. Recovery requires
+a server-issued code and a new password of 12–128 characters. Returning to login
+clears the old password. Google and Apple buttons are hidden because
 the client does not implement those login methods. Legal links explain that
 the full texts are not published yet; publication is required before production.
 
 Chat exposes emergency resources independently of local distress detection.
 This heuristic does not replace professional assessment. Meditation sessions
-use written instructions and have no recorded audio track.
+use written instructions with an optional local sound loop.
 
 Coach presents guided programs at `/parcours`. Selecting a program and
 completing a step are explicit actions. Replacing a journey requires confirmation;
@@ -69,9 +74,18 @@ date; the completed challenge list expands below the landscape. Synchronization
 grows new flowers without moving existing ones. Today's local actions do not
 create flowers or complete challenges.
 
+On Home, tap **Respirer** to start a two-minute breathing exercise. Finishing
+a breathing exercise with at least two active minutes checks the activity for
+that day. **Noter un bon moment** opens a guided note. The first successful
+save with the positive-moment or positive-day prompt checks the writing activity.
+Editing a previous entry does not count. Users can still mark activities done
+outside the app, including walking, using the check circles.
+
 Journal uses a plum color without halos or glass cards. Its title no longer
 shows a private badge; privacy information remains in each entry's menu. Search
 covers loaded entries and discloses that limit when more history pages exist.
+The pencil on a note opens the editor directly from the feed or search results.
+Tapping the rest of the card opens the reader.
 Text export loads history and includes local drafts. The same autosaving editor
 expands inside the plum composer on Journal, including first use. Home and
 program steps reuse the same editor in a sheet. Dictation, photo, and keyword tools
@@ -102,7 +116,13 @@ Settings. It explicitly identifies the unpublished terms and privacy policy.
 The former strict-privacy switch is hidden because no distinct enforcement
 behavior is defined; the stored/API preference is retained for compatibility.
 
-French is the only declared UI language. Push notifications are not offered.
+French is the only declared UI language. In Settings, **Rappel à 20 h** schedules
+a silent daily reminder around 20:00 in the device time zone at activation.
+Notifications are off by default. Only enabling this switch requests OS permission.
+The reminder contains no account or journal data. Disabling it, signing out or
+switching accounts cancels the device schedule. This feature uses local
+notifications and leaves server push preferences unchanged.
+
 The integration branch supports automatic native access-token renewal and email
 activation. An invalid refresh closes the current session locally; network
 failures preserve local data without claiming a successful server mutation.

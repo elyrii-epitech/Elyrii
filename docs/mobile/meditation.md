@@ -6,8 +6,8 @@ a subtitle. The **3, 5, 10, or 15 min** capsule starts the content below the tit
 and stays pinned beneath the compact title on scroll. It filters the featured
 practice and shelves. The all-practices section is no longer shown. Tapping an
 exercise expands its card toward the center of the screen. This preview shows
-its name, actual rhythm, and advice. Starting uses the capsule's duration without
-asking again and without audio.
+its name, actual rhythm, and advice. Starting uses the capsule's duration.
+Each session starts in silence.
 
 The preview is an opaque card with four rounded corners. Tapping outside it,
 using its close button, or swiping down closes it without starting a session.
@@ -22,6 +22,12 @@ The session opens outside the dock. The lake keeps a uniform scale without
 stretching the moon. The circle and Elyrii's pose follow practice phases and
 freeze on pause. Elyrii retains the user's outfit without added locked
 accessories. Reduced motion fixes the circle and pose without stopping the timer.
+
+The **Rivage** control toggles a bundled 40-second stereo loop
+(`assets/audio/rivage.mp3`). It combines synthesized waves and sustained tones.
+Playback follows the session timer, including pauses when the app leaves the
+foreground. It ends when the session finishes or the user exits. If playback
+fails, the timer and written instructions remain available.
 
 Closing an active session requires confirmation. Finishing records the end and
 opens a summary with actual elapsed time, complete cycles, and five feeling
@@ -54,7 +60,7 @@ its suggested durations. All sheets share `AppSheetRoute`.
 The five written practices have weighted steps. The controller distributes each
 step across a proportion of the total duration, including settling in and the
 final return. It does not impose a breathing cadence. Pause freezes time and
-the current step; resume continues from that point. There is no recorded audio.
+the current step. Resume continues from that point. Guidance is text-only.
 
 Session titles remain between stop and pause controls. Long instructions scroll.
 The summary shows zero breathing cycles for written guidance practices.

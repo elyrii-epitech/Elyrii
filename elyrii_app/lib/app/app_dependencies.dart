@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/network/api_client.dart';
 import '../core/export/private_export.dart';
 import '../core/media/avatar_files.dart';
+import '../core/services/daily_reminder.dart';
 import '../core/services/secure_storage_service.dart';
 import '../core/services/theme_provider.dart';
 import '../core/storage/content_cipher.dart';
@@ -156,6 +157,9 @@ class AppDependencies {
     final owner = auth.isAuthenticated ? auth.accountId : null;
     final scope = auth.isDemoSession ? 'demo' : owner ?? 'guest';
     if (_scope == scope) return;
+    if (DailyReminder.supported && _scope != null && _scope != 'guest') {
+      _track(DailyReminder.instance.cancel(), 'daily_reminder_cancel');
+    }
     _scope = scope;
     final revision = _revision;
     profileSetupDone.value = auth.isDemoSession || owner == null;

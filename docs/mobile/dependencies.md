@@ -19,6 +19,9 @@ Flutter **3.47.4** / Dart **3.13.3** are used locally and in CI;
 | flutter_3d_controller 2.3.0, visibility_detector | Existing mascot renderer, visibility-based suspension and release |
 | image_picker, image_cropper | Native iOS/Android gallery and cropping |
 | path_provider | Private cache directories for avatar copies and temporary exports |
+| audioplayers | Local playback of the optional Rivage meditation loop |
+| flutter_local_notifications | Device-only daily reminder, permission request and cancellation |
+| flutter_timezone, timezone | Device time zone and calendar-based reminder scheduling |
 | package_info_plus | Installed version/build number for display and diagnostics |
 | share_plus | User-initiated native sharing of exports and diagnostics, with an iPad-compatible origin |
 | uuid, url_launcher, cupertino_icons | Correlation/resource IDs, external resources, and icons |

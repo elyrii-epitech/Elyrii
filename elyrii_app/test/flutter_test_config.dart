@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,21 @@ Future<void> testExecutable(FutureOr<void> Function() main) async {
         const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => temp.path,
       );
+  // Widget tests have no native plugin registrant. Support passive reads
+  // and logout cleanup only. Opt-in must explicitly mock the OS response.
+  setUp(() {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dexterous.com/flutter/local_notifications'),
+          (call) async => switch (call.method) {
+            'initialize' => true,
+            'pendingNotificationRequests' => [],
+            'cancel' => null,
+            _ => throw UnsupportedError(call.method),
+          },
+        );
+  });
   try {
     await main();
   } finally {

@@ -11,6 +11,7 @@ import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
 import '../meditation_practices.dart';
+import 'meditation_sound.dart';
 
 class MeditationSessionView extends StatelessWidget {
   final MeditationController controller;
@@ -151,6 +152,12 @@ class MeditationSessionView extends StatelessWidget {
                                     color: AppColors.meditationCount(dark),
                                   ),
                                 ),
+                                if (!controller.isFinished) ...[
+                                  const SizedBox(
+                                    height: AppDimensions.spacing16,
+                                  ),
+                                  MeditationSound(controller: controller),
+                                ],
                                 if (controller.isGuidedPractice) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,
