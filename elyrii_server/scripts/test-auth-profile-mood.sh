@@ -31,14 +31,19 @@ fi
 "$postgres_bin/initdb" -D "$runtime/data" --username="$DB_USER" --auth=trust --encoding=UTF8 --locale=C >/dev/null
 "$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT -c timezone=UTC" -w start >/dev/null
 "$postgres_bin/createdb" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$DB_NAME"
-# Mobile fixture: real baseline tables plus the existing user context
-# generation column. The pgvector/AI migration suite is a separate check.
+# Mobile fixture uses the context columns read by the user, mood and journal
+# repositories. The pgvector/AI migration suite is a separate check.
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0000_existing_schema.sql
-"$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -c 'ALTER TABLE users ADD COLUMN context_generation integer DEFAULT 0 NOT NULL'
+"$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -c '
+    ALTER TABLE users ADD COLUMN context_generation integer DEFAULT 0 NOT NULL;
+    ALTER TABLE mood_logs ADD COLUMN context_suppressed boolean DEFAULT false NOT NULL;
+    ALTER TABLE journal_entries ADD COLUMN context_revision integer DEFAULT 1 NOT NULL,
+        ADD COLUMN context_suppressed boolean DEFAULT false NOT NULL;'
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0006_native_auth_recovery.sql
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0007_journal_mobile_contracts.sql
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0009_coach_journeys.sql
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0010_home_activities.sql
+"$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f migrations/0011_quest_generation_requests.sql
 bun --no-env-file run index.ts >"$runtime/api.log" 2>&1 &
 api_pid=$!
 ready=false
