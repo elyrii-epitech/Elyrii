@@ -126,6 +126,8 @@ class ChatbotProvider extends ChangeNotifier {
     final generation = ++_generation;
     final selection = ++_selection;
     _loadingInitialHistory = true;
+    _loadingSessions = false;
+    _loadingOlder = false;
     _historyRefresh = null;
     _loadingSession = false;
     _owner = owner;
@@ -178,24 +180,39 @@ class ChatbotProvider extends ChangeNotifier {
     }
   }
 
+  // An operation waiting on local history belongs to that account binding.
+  bool _isCurrentBinding(Future<void> binding) =>
+      !_disposed && identical(binding, ready) && _owner != null;
+
   Future<void> loadMoreSessions() async {
-    await ready;
+    final binding = ready;
+    await binding;
+    if (!_isCurrentBinding(binding)) return;
     if (_loadingSessions || !_hasMoreSessions) return;
     _loadingSessions = true;
     final generation = _generation;
     try {
       await _writes;
-      final page = await _history.sessions(_owner!, before: _sessionCursor);
+      if (_disposed || generation != _generation) return;
+      final cursor = _sessionCursor;
+      final page = await _history.sessions(_owner!, before: cursor);
+      if (!identical(cursor, _sessionCursor)) return;
       if (_disposed || generation != _generation) return;
       if (page.isNotEmpty) _sessionCursor = page.last;
       final ids = _sessions.map((s) => s.id).toSet();
-      _sessions.addAll(page.where((s) => !ids.contains(s.id)));
+      _sessions.addAll(
+        page.where((s) => !ids.contains(s.id) && !_deleted.contains(s.id)),
+      );
       _hasMoreSessions = page.length == ChatHistoryService.pageSize;
     } catch (_) {
-      _error = 'Impossible de charger les conversations.';
+      if (generation == _generation) {
+        _error = 'Impossible de charger les conversations.';
+      }
     } finally {
-      _loadingSessions = false;
-      _notify();
+      if (generation == _generation) {
+        _loadingSessions = false;
+        _notify();
+      }
     }
   }
 
@@ -204,6 +221,8 @@ class ChatbotProvider extends ChangeNotifier {
     final generation = _generation;
     final owner = _owner!;
     _loadingSession = true;
+    _loadingOlder = false;
+    _error = null;
     _notify();
     try {
       List<ChatMessage> page;
@@ -224,6 +243,8 @@ class ChatbotProvider extends ChangeNotifier {
         ..clear()
         ..addAll(page);
       _hasMoreMessages = page.length < _activeSession!.messageCount;
+    } catch (_) {
+      if (generation == _generation && selection == _selection) rethrow;
     } finally {
       if (selection == _selection && generation == _generation) {
         _loadingSession = false;
@@ -233,13 +254,20 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<bool> loadSession(String sessionId) async {
-    await ready;
+    final binding = ready;
+    await binding;
+    if (!_isCurrentBinding(binding) || _deleted.contains(sessionId)) {
+      return false;
+    }
     final session = _sessions.where((s) => s.id == sessionId).firstOrNull;
     if (session == null) return false;
     try {
       await _selectSession(session);
-      return !_disposed && !_loadingSession && activeSessionId == sessionId;
+      return _isCurrentBinding(binding) &&
+          !_loadingSession &&
+          activeSessionId == sessionId;
     } catch (_) {
+      if (!_isCurrentBinding(binding)) return false;
       _error = 'Impossible de charger cette conversation.';
       _notify();
       return false;
@@ -247,7 +275,12 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> loadOlderMessages() async {
-    if (_loadingOlder || !_hasMoreMessages || _messages.isEmpty) return;
+    if (_loadingSession ||
+        _loadingOlder ||
+        !_hasMoreMessages ||
+        _messages.isEmpty) {
+      return;
+    }
     _loadingOlder = true;
     _notify();
     final selection = _selection;
@@ -266,10 +299,14 @@ class ChatbotProvider extends ChangeNotifier {
           page.length == ChatHistoryService.pageSize &&
           _messages.length < _activeSession!.messageCount;
     } catch (_) {
-      _error = 'Impossible de charger les messages précédents.';
+      if (generation == _generation && selection == _selection) {
+        _error = 'Impossible de charger les messages précédents.';
+      }
     } finally {
-      _loadingOlder = false;
-      _notify();
+      if (generation == _generation && selection == _selection) {
+        _loadingOlder = false;
+        _notify();
+      }
     }
   }
 
@@ -629,6 +666,7 @@ class ChatbotProvider extends ChangeNotifier {
     if (lookup != null) await lookup;
     if (_disposed || _owner == null) return;
     _selection++;
+    _loadingOlder = false;
     _loadingSession = false;
     _activeSession = ChatSession.create();
     _messages.clear();
@@ -681,7 +719,7 @@ class ChatbotProvider extends ChangeNotifier {
       _error = null;
       _notify();
     } catch (_) {
-      if (generation == _generation) {
+      if (generation == _generation && selection == _selection) {
         _error = 'Impossible de charger les conversations.';
         _notify();
       }
@@ -689,7 +727,9 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> deleteSession(String sessionId) async {
-    await ready;
+    final binding = ready;
+    await binding;
+    if (!_isCurrentBinding(binding)) return;
     final owner = _owner!;
     final generation = _generation;
     // Block late socket replies before waiting for the database. Otherwise a
@@ -703,9 +743,11 @@ class ChatbotProvider extends ChangeNotifier {
       _pendingReplies.remove(id)?.timer.cancel();
     }
     _selection++;
+    _loadingOlder = false;
     _loadingSession = false;
     await _writes;
     try {
+      if (_disposed || generation != _generation) return;
       await _history.delete(owner, sessionId);
       if (_disposed || generation != _generation) return;
       _sessions.removeWhere((s) => s.id == sessionId);
@@ -720,11 +762,14 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> importLegacyHistory() async {
-    await ready;
+    final binding = ready;
+    await binding;
+    if (!_isCurrentBinding(binding)) return;
     final owner = _owner!;
     final generation = _generation;
     try {
       await _writes;
+      if (_disposed || generation != _generation) return;
       await _history.importLegacy(owner);
       final sessions = await _history.sessions(owner);
       if (_disposed || generation != _generation) return;
@@ -736,6 +781,7 @@ class ChatbotProvider extends ChangeNotifier {
       _hasLegacyHistory = false;
       _error = null;
     } catch (_) {
+      if (generation != _generation) return;
       _error = 'Import impossible. L’ancien historique a été conservé.';
     }
     _notify();

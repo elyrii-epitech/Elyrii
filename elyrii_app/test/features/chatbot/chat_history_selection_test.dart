@@ -30,6 +30,18 @@ class _History extends EmptyChatHistory {
   );
   Completer<void>? gate;
   bool fail = false;
+  final changedOwners = <String>[];
+
+  @override
+  Future<void> importLegacy(String owner) async {
+    changedOwners.add(owner);
+  }
+
+  @override
+  Future<void> delete(String owner, String sessionId) async {
+    changedOwners.add(owner);
+  }
+
   @override
   Future<List<ChatSession>> sessions(
     String owner, {
@@ -50,6 +62,57 @@ class _History extends EmptyChatHistory {
 }
 
 void main() {
+  test(
+    'pending history actions do not transfer to a different account',
+    () async {
+      final history = _History();
+      final provider = ChatbotProvider(
+        storage: _Storage(),
+        history: history,
+        initialOwner: 'alice',
+      );
+      addTearDown(provider.dispose);
+      await provider.ready;
+      final removal = provider.deleteSession(history.first.id);
+      final migration = provider.importLegacyHistory();
+      await provider.onUserChanged('bob', openLatest: false);
+      await Future.wait([removal, migration]);
+      expect(history.changedOwners, isEmpty);
+      expect(provider.conversations, hasLength(2));
+    },
+  );
+
+  for (final switchAccount in [false, true]) {
+    test(
+      'a superseded chat read cannot report errors in the new chat (switchAccount=$switchAccount)',
+      () async {
+        final history = _History();
+        final provider = ChatbotProvider(
+          storage: _Storage(),
+          history: history,
+          initialOwner: 'alice',
+        );
+        addTearDown(provider.dispose);
+        await provider.ready;
+        history.gate = Completer<void>();
+        final loading = provider.loadSession(history.first.id);
+        await Future<void>.delayed(Duration.zero);
+        expect(provider.loadingSession, isTrue);
+        if (switchAccount) {
+          await provider.onUserChanged('bob', openLatest: false);
+        } else {
+          await provider.startNewConversation();
+        }
+        final fresh = provider.activeSessionId;
+        history.fail = true;
+        history.gate!.complete();
+        expect(await loading, isFalse);
+        expect(provider.activeSessionId, fresh);
+        expect(provider.error, isNull);
+        expect(provider.loadingSession, isFalse);
+      },
+    );
+  }
   for (final fail in [false, true]) {
     testWidgets(
       'history stays open while loading and preserves the draft (${fail ? 'failure' : 'success'})',
