@@ -15,14 +15,15 @@ import '../widgets/arrival_widgets.dart';
 enum _ResetStep { request, confirm, done }
 
 class PasswordResetPage extends StatefulWidget {
-  const PasswordResetPage({super.key});
+  final String initialEmail;
+  const PasswordResetPage({super.key, this.initialEmail = ''});
   @override
   State<PasswordResetPage> createState() => _PasswordResetPageState();
 }
 
 class _PasswordResetPageState extends State<PasswordResetPage> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail);
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
@@ -36,6 +37,14 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       field.dispose();
     }
     super.dispose();
+  }
+
+  void _backToLogin() {
+    if (context.canPop()) {
+      context.pop(_step == _ResetStep.done ? _email.text.trim() : null);
+    } else {
+      context.go(AppRoutes.login);
+    }
   }
 
   Future<void> _submit() async {
@@ -56,12 +65,10 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
         _password.clear();
         _confirmation.clear();
         _code.clear();
-        if (mounted) {
-          setState(() {
-            _step = _ResetStep.done;
-            _status = 'Mot de passe modifié. Tu peux te reconnecter.';
-          });
-        }
+        setState(() {
+          _step = _ResetStep.done;
+          _status = null;
+        });
       } else {
         await api.post(
           '${ApiConfig.baseUrl}/auth/password-reset/request',
@@ -92,7 +99,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   Widget build(BuildContext context) => ArrivalFrame(
     title: 'Réinitialiser le mot de passe',
     scene: false,
-    onBack: () => context.go(AppRoutes.login),
+    onBack: _backToLogin,
     onInfo: () => showArrivalInfo(
       context,
       'Réinitialiser le mot de passe',
@@ -102,6 +109,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       child: Form(
         key: _form,
         child: Column(
+          key: ValueKey(_step),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
@@ -113,7 +121,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             ),
             const SizedBox(height: AppDimensions.spacing24),
             Text(
-              _step == _ResetStep.confirm
+              _step == _ResetStep.done
+                  ? 'Mot de passe modifié'
+                  : _step == _ResetStep.confirm
                   ? 'Nouveau mot de passe'
                   : 'Mot de passe oublié ?',
               textAlign: TextAlign.center,
@@ -121,7 +131,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             ),
             const SizedBox(height: AppDimensions.spacing12),
             Text(
-              _step == _ResetStep.confirm
+              _step == _ResetStep.done
+                  ? 'Tu peux te reconnecter avec ton nouveau mot de passe.'
+                  : _step == _ResetStep.confirm
                   ? 'Colle le code reçu par email, puis choisis ton nouveau mot de passe.'
                   : 'Entre ton email pour recevoir un code de réinitialisation.',
               textAlign: TextAlign.center,
@@ -201,7 +213,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                         _step = _step == _ResetStep.confirm
                             ? _ResetStep.request
                             : _ResetStep.confirm;
-                        _form.currentState?.reset();
+                        _code.clear();
+                        _password.clear();
+                        _confirmation.clear();
                         _error = null;
                         _status = null;
                       }),
@@ -214,7 +228,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             ] else
               ArrivalButton(
                 label: 'Retour à la connexion',
-                onPressed: () => context.go(AppRoutes.login),
+                onPressed: _backToLogin,
               ),
           ],
         ),

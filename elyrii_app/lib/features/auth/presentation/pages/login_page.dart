@@ -47,6 +47,17 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> _recoverPassword() async {
+    FocusScope.of(context).unfocus();
+    _password.clear();
+    setState(() => _error = null);
+    final email = await context.push<String>(
+      AppRoutes.passwordReset,
+      extra: _email.text.trim(),
+    );
+    if (mounted && email != null && email.isNotEmpty) _email.text = email;
+  }
+
   Future<void> _demo() async {
     final auth = context.read<AuthProvider>();
     if (auth.isLoading) return;
@@ -140,9 +151,7 @@ class _LoginPageState extends State<LoginPage> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => context.push(AppRoutes.passwordReset),
+                  onPressed: busy ? null : _recoverPassword,
                   child: const Text('Mot de passe oublié ?'),
                 ),
               ),

@@ -20,10 +20,21 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  static final _uppercase = RegExp(r'[A-Z]');
+  static final _digit = RegExp(r'[0-9]');
+  static List<String> _passwordIssues(String password) => [
+    if (password.length < 8) 'Utilise au moins 8 caractères.',
+    if (password.length > 128) 'Utilise au maximum 128 caractères.',
+    if (!_uppercase.hasMatch(password)) 'Ajoute une majuscule.',
+    if (!_digit.hasMatch(password)) 'Ajoute au moins un chiffre.',
+  ];
+
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmation = TextEditingController();
   final _form = GlobalKey<FormState>();
+  bool _submitted = false;
   bool _consent = false;
   String? _message;
   @override
@@ -31,12 +42,14 @@ class _RegisterPageState extends State<RegisterPage> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _confirmation.dispose();
     super.dispose();
   }
 
   Future<void> _register() async {
     final auth = context.read<AuthProvider>();
     if (auth.isLoading) return;
+    setState(() => _submitted = true);
     final valid = _form.currentState!.validate();
     if (!_consent) {
       setState(
@@ -80,10 +93,9 @@ class _RegisterPageState extends State<RegisterPage> {
     final busy = context.watch<AuthProvider>().isLoading;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final password = _password.text;
-    final strength =
-        (password.length >= 8 ? 1 : 0) +
-        (RegExp(r'[A-Z]').hasMatch(password) ? 1 : 0) +
-        (RegExp(r'[0-9]').hasMatch(password) ? 1 : 0);
+    final strength = 3 - _passwordIssues(password).length;
+    final matches =
+        _confirmation.text.isNotEmpty && _confirmation.text == password;
     return ArrivalFrame(
       title: 'Créer un compte',
       decor: MascotDecor.clearing,
@@ -97,6 +109,9 @@ class _RegisterPageState extends State<RegisterPage> {
       child: AutofillGroup(
         child: Form(
           key: _form,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -131,21 +146,8 @@ class _RegisterPageState extends State<RegisterPage> {
                 password: true,
                 enabled: !busy,
                 autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _register(),
-                validator: (value) {
-                  if ((value?.length ?? 0) < 8) {
-                    return 'Utilise au moins 8 caractères.';
-                  }
-                  if (!RegExp(r'[A-Z]').hasMatch(value!)) {
-                    return 'Ajoute une majuscule.';
-                  }
-                  if (!RegExp(r'[0-9]').hasMatch(value)) {
-                    return 'Ajoute au moins un chiffre.';
-                  }
-                  return null;
-                },
+                validator: (value) => _passwordIssues(value ?? '').firstOrNull,
               ),
               const SizedBox(height: AppDimensions.spacing8),
               Row(
@@ -175,8 +177,27 @@ class _RegisterPageState extends State<RegisterPage> {
               Text(
                 strength == 3
                     ? 'Les trois règles du mot de passe sont respectées.'
-                    : 'Au moins 8 caractères, une majuscule et un chiffre.',
+                    : '8 à 128 caractères, une majuscule et un chiffre.',
                 style: AppTextStyles.bodySmall(color: context.textSecondary),
+              ),
+              const SizedBox(height: AppDimensions.spacing12),
+              ArrivalField(
+                controller: _confirmation,
+                label: 'Confirmer le mot de passe',
+                icon: matches
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.lock_outline_rounded,
+                password: true,
+                enabled: !busy,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _register(),
+                helperText: matches ? 'Les mots de passe correspondent.' : null,
+                validator: (value) =>
+                    value != null && value.isNotEmpty && value == _password.text
+                    ? null
+                    : 'Les mots de passe doivent être identiques.',
               ),
               const SizedBox(height: AppDimensions.spacing12),
               Row(
@@ -188,7 +209,10 @@ class _RegisterPageState extends State<RegisterPage> {
                     semanticLabel: 'Confirmer la lecture des informations sur Elyrii et les données',
                     onChanged: busy
                         ? null
-                        : (value) => setState(() => _consent = value ?? false),
+                        : (value) => setState(() {
+                            _consent = value ?? false;
+                            _message = null;
+                          }),
                   ),
                   Expanded(
                     child: Wrap(

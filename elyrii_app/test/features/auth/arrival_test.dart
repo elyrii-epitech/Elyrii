@@ -1,3 +1,4 @@
+import 'package:elyrii_app/app/router/app_router.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
@@ -32,14 +33,15 @@ void main() {
   tearDown(() {
     auth.dispose();
   });
-  Widget host(Widget child) => MultiProvider(
+  Widget withServices(Widget child) => MultiProvider(
     providers: [
       Provider<ApiClient>.value(value: api),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider(create: (_) => MascotProvider()),
     ],
-    child: MaterialApp(home: child),
+    child: child,
   );
+  Widget host(Widget child) => withServices(MaterialApp(home: child));
 
   Future<void> tap(WidgetTester tester, String label) async {
     final target = find.text(label).last;
@@ -84,6 +86,96 @@ void main() {
       expect(requests, isEmpty);
     },
   );
+
+  testWidgets('confirmation follows edits and rejects overly long passwords', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(const RegisterPage()));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Camille');
+    await tester.enterText(fields.at(1), 'camille@example.com');
+    await tester.enterText(fields.at(2), 'UnSecret12');
+    await tester.enterText(fields.at(3), 'UnSecret13');
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tap(tester, 'Créer mon compte');
+    expect(
+      find.text('Les mots de passe doivent être identiques.'),
+      findsOneWidget,
+    );
+    await tester.enterText(fields.at(2), 'UnSecret13');
+    await tester.pumpAndSettle();
+    expect(find.text('Les mots de passe correspondent.'), findsOneWidget);
+    expect(
+      find.text('Les mots de passe doivent être identiques.'),
+      findsNothing,
+    );
+    await tester.enterText(fields.at(2), 'A1${'x' * 127}');
+    await tester.pumpAndSettle();
+    expect(find.text('Utilise au maximum 128 caractères.'), findsOneWidget);
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('requesting another code retains only the address', (
+    tester,
+  ) async {
+    final setup = ValueNotifier(true);
+    addTearDown(setup.dispose);
+    final router = AppRouter.createRouter(
+      authProvider: auth,
+      profileSetupDone: setup,
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      withServices(MaterialApp.router(routerConfig: router)),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Commencer'));
+    await tester.pump();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'camille@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'ancien');
+    await tap(tester, 'Mot de passe oublié ?');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('camille@example.com'), findsOneWidget);
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      isNot(contains('camille')),
+    );
+    await tap(tester, 'Recevoir le code');
+    await tester.pumpAndSettle();
+    expect(requests.single.url.path, endsWith('/auth/password-reset/request'));
+    await tester.enterText(find.byType(TextFormField).first, 'incomplet');
+    await tap(tester, 'Demander un nouveau code');
+    await tester.pumpAndSettle();
+    expect(find.text('camille@example.com'), findsOneWidget);
+    await tap(tester, 'Recevoir le code');
+    await tester.pumpAndSettle();
+    expect(find.text('incomplet'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).first, 'a' * 43);
+    for (final index in [1, 2]) {
+      await tester.enterText(
+        find.byType(TextFormField).at(index),
+        'une phrase très longue',
+      );
+    }
+    await tap(tester, 'Modifier mon mot de passe');
+    await tester.pumpAndSettle();
+    expect(requests.last.url.path, endsWith('/auth/password-reset/confirm'));
+    expect(find.text('Mot de passe modifié'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    await tap(tester, 'Retour à la connexion');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.text('camille@example.com'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      isEmpty,
+    );
+  });
 
   testWidgets('password feedback and submission require the same three rules', (
     tester,
