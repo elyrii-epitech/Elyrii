@@ -8,6 +8,8 @@ import 'package:provider/provider.dart';
 import '../config/mascot_3d_config.dart';
 import '../config/mascot_themes.dart';
 import 'mascot_3d_viewer.dart';
+import 'mascot_look.dart';
+import 'mascot_poster.dart';
 import '../config/mascot_animations.dart';
 import '../../features/mascot/presentation/providers/mascot_provider.dart';
 import '../../features/mascot/data/models/mascot_accessory.dart';
@@ -26,6 +28,10 @@ class MascotWithAccessories extends StatelessWidget {
   final ValueListenable<double>? breathProgress;
   final MascotModel? mascot;
 
+  /// When false, renders the cached static poster for the current look instead
+  /// of mounting the native 3D WebView surface (e.g. during opacity fades).
+  final bool live;
+
   const MascotWithAccessories({
     super.key,
     required this.config,
@@ -36,6 +42,7 @@ class MascotWithAccessories extends StatelessWidget {
     this.animationTrigger = 0,
     this.breathProgress,
     this.mascot,
+    this.live = true,
   });
 
   @override
@@ -50,12 +57,32 @@ class MascotWithAccessories extends StatelessWidget {
       }),
       finish: model.appearance.finish,
     );
+    final wardrobeConfig = config.copyWith(
+      assetPath: 'assets/optimized/mascot_wardrobe.glb',
+    );
+    final accessoryVariant = MascotAccessories.variantFor(
+      model.equippedCosmetics,
+    );
+    if (!live) {
+      final look = MascotLook.framed(
+        wardrobeConfig,
+        appearance: appearance,
+        accessoryVariant: accessoryVariant,
+      );
+      final frame = MascotPosterStore.read(
+        MascotPosterStore.key(
+          scope: scope,
+          assetPath: wardrobeConfig.assetPath,
+          look: look,
+          aspect: width / height,
+        ),
+      );
+      return MascotPoster(width: width, height: height, frame: frame);
+    }
     return Mascot3DViewer(
       key: const ValueKey('mascot_body'),
-      config: config.copyWith(
-        assetPath: 'assets/optimized/mascot_wardrobe.glb',
-      ),
-      accessoryVariant: MascotAccessories.variantFor(model.equippedCosmetics),
+      config: wardrobeConfig,
+      accessoryVariant: accessoryVariant,
       posterScope: scope,
       width: width,
       height: height,

@@ -24,6 +24,7 @@ class _DelayedHistory extends ChatHistoryService {
     : super(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
   Completer<void>? gate;
   Completer<void>? started;
+  Completer<String>? failedDelivery;
   bool fail = false;
   @override
   Future<List<ChatMessage>> messages(
@@ -37,6 +38,20 @@ class _DelayedHistory extends ChatHistoryService {
     }
     if (fail) throw StateError('Read failed');
     return super.messages(owner, sessionId, beforeId: beforeId);
+  }
+
+  @override
+  Future<void> updateDelivery(
+    String owner,
+    String id,
+    MessageDelivery delivery,
+  ) async {
+    await super.updateDelivery(owner, id, delivery);
+    if (delivery == MessageDelivery.failed &&
+        failedDelivery != null &&
+        !failedDelivery!.isCompleted) {
+      failedDelivery!.complete(id);
+    }
   }
 }
 
@@ -106,7 +121,12 @@ void main() {
     expect(a['requestId'], isNot(b['requestId']));
     respond(b, 'Answer B');
     await _until(provider, () => provider.messages.length == 2);
+    history.failedDelivery = Completer<String>();
     respond(a, 'Timeout A', type: 'error');
+    expect(
+      await history.failedDelivery!.future.timeout(const Duration(seconds: 3)),
+      a['messageId'],
+    );
 
     expect(provider.messages.last.content, 'Answer B');
     expect(provider.error, isNull);

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -24,21 +26,39 @@ class ChatComposer extends StatelessWidget {
   final double availableHeight;
   final bool keyboardOpen;
 
+  static const double _chromeHeight =
+      AppDimensions.spacing8 + 2 * AppDimensions.spacing4 + 2;
+
+  static double _lineHeight(BuildContext context, TextStyle style) =>
+      (MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!)
+          .ceilToDouble();
+
+  static double minimumHeight(
+    BuildContext context, {
+    required double bottomClearance,
+  }) {
+    final lineHeight = _lineHeight(context, AppTextStyles.bodyLarge());
+    return _chromeHeight +
+        bottomClearance +
+        math.max(AppDimensions.controlSize, lineHeight);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = context.textPrimary;
     final inputStyle = AppTextStyles.bodyLarge(color: foreground);
-    const verticalPadding =
-        AppDimensions.spacing8 +
-        2 * AppDimensions.spacing4 +
-        2 * AppDimensions.spacing12 +
-        2;
-    final inputHeight = (availableHeight - bottomClearance - verticalPadding)
+    final fieldBudget = (availableHeight - bottomClearance - _chromeHeight)
         .clamp(0.0, double.infinity);
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(inputStyle.fontSize!) *
-        inputStyle.height!;
+    final lineHeight = _lineHeight(context, inputStyle);
+    final contentVerticalPadding = ((fieldBudget - lineHeight) / 2).clamp(
+      0.0,
+      AppDimensions.spacing12,
+    );
+    final inputHeight = (fieldBudget - 2 * contentVerticalPadding).clamp(
+      0.0,
+      double.infinity,
+    );
     final maxLines = (inputHeight / lineHeight).floor().clamp(
       1,
       keyboardOpen && availableHeight < 300 ? 3 : 5,
@@ -76,9 +96,7 @@ class ChatComposer extends StatelessWidget {
               child: Semantics(
                 label: 'Message à l’assistant IA',
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: inputHeight + 2 * AppDimensions.spacing12,
-                  ),
+                  constraints: BoxConstraints(maxHeight: fieldBudget),
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
@@ -106,9 +124,9 @@ class ChatComposer extends StatelessWidget {
                       focusedBorder: InputBorder.none,
                       disabledBorder: InputBorder.none,
                       isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
+                      contentPadding: EdgeInsets.symmetric(
                         horizontal: AppDimensions.spacing8,
-                        vertical: AppDimensions.spacing12,
+                        vertical: contentVerticalPadding,
                       ),
                     ),
                   ),
