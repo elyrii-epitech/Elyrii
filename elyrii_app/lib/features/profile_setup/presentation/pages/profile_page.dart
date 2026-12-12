@@ -119,6 +119,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                                 ? const CupertinoActivityIndicator()
                                                 : UserAvatar(
                                                     pfp: profile.pfp,
+                                                    name: profile.displayName,
                                                     size:
                                                         AppDimensions
                                                             .profileAvatar -

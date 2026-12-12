@@ -1,7 +1,5 @@
-/// Available user profile avatars. The Elyrii mascot is the default; other
-/// options are soothing DiceBear avatars with soft, warm styles matching the
-/// wellness setting. The backend receives a URL stored in `pfp`; the mascot
-/// uses null.
+/// A null profile image uses the user's initials. The historical mascot ID
+/// still identifies the default option in stored profiles.
 class AvatarOption {
   final String id;
   final String? url;
@@ -76,7 +74,7 @@ String localAvatarFilePath(String pfp) {
 
 /// Sentinel returned by AvatarPickerPage on cancellation/back navigation.
 /// Distinguishes cancellation, which changes nothing, from explicitly selecting
-/// the mascot with null pfp.
+/// the default avatar with null pfp.
 const String kAvatarPickerCancelled = '__avatar_picker_cancelled__';
 
 /// Finds a preset ID from its URL. Returns [kMascotAvatarId] when no preset

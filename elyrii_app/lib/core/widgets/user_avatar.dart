@@ -3,19 +3,21 @@ import 'local_avatar_image.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
 import '../constants/avatar_options.dart';
 import '../theme/app_dimensions.dart';
 
-/// Reusable user avatar widget. Displays the Elyrii mascot when [pfp] is null,
-/// empty, or the mascot marker; otherwise displays a network or local image.
+/// Supply [name] to use initials when a profile image is missing.
 class UserAvatar extends StatelessWidget {
   final String? pfp;
+  final String? name;
   final double size;
   final bool showBorder;
 
   const UserAvatar({
     super.key,
     this.pfp,
+    this.name,
     this.size = 48,
     this.showBorder = true,
   });
@@ -27,6 +29,17 @@ class UserAvatar extends StatelessWidget {
     final isLocalFile = pfp != null && isLocalAvatarPath(pfp!);
     final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
 
+    final words = name
+        ?.trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final initials = words == null || words.isEmpty
+        ? ''
+        : [
+            words.first,
+            if (words.last != words.first) words.last,
+          ].map((w) => w.characters.first).join().toUpperCase();
     return Container(
       width: size,
       height: size,
@@ -51,7 +64,25 @@ class UserAvatar extends StatelessWidget {
             color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
           ),
           child: ClipOval(
-            child: useMascot
+            child: name != null && (pfp == null || pfp!.isEmpty)
+                ? Center(
+                    child: initials.isEmpty
+                        ? const Icon(Icons.person_outline_rounded)
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              initials,
+                              style: size > AppDimensions.spacing48
+                                  ? AppTextStyles.titleLarge(
+                                      color: context.textPrimary,
+                                    )
+                                  : AppTextStyles.titleSmall(
+                                      color: context.textPrimary,
+                                    ),
+                            ),
+                          ),
+                  )
+                : useMascot
                 ? Image.asset(
                     'assets/splash_icon.png',
                     fit: BoxFit.cover,

@@ -246,6 +246,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       children: [
                         UserAvatar(
                           pfp: _pfp,
+                          name: user.profile?.displayName ?? '',
                           size: AppDimensions.profileEditAvatar,
                           showBorder: false,
                         ),

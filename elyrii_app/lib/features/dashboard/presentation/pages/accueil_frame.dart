@@ -277,6 +277,7 @@ class _AccueilHeader extends StatelessWidget {
             child: ClipOval(
               child: UserAvatar(
                 pfp: user.profile?.pfp,
+                name: user.profile?.displayName ?? '',
                 size: AppDimensions.controlSize - AppDimensions.spacing4,
                 showBorder: false,
               ),
@@ -300,7 +301,12 @@ class _AccueilHeader extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          _frenchDate('EEE d MMMM', now),
+                          _frenchDate(
+                            MediaQuery.textScalerOf(context).scale(14) > 20
+                                ? 'd MMM'
+                                : 'EEE d MMMM',
+                            now,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.navDate(

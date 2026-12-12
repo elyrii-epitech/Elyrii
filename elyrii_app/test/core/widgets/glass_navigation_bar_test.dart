@@ -114,15 +114,25 @@ void main() {
       router.go('/branch5');
       await tester.pumpAndSettle();
       final branch = tester.element(find.byType(_BranchView));
+      for (final name in [
+        'Accueil',
+        'Défis',
+        'Journal',
+        'Méditer',
+        'Coach',
+        'Chat',
+      ]) {
+        expect(find.text(name).hitTestable(), findsOneWidget);
+      }
       final top = tester
-          .getTopLeft(find.byType(DropdownButtonFormField<int>))
+          .getTopLeft(find.byKey(const ValueKey('accessible-dock')))
           .dy;
       expect(MediaQuery.paddingOf(branch).bottom, closeTo(844 - top, 1));
     },
   );
 
   testWidgets(
-    'six destinations remain reachable in the 300 percent navigation selector',
+    'six destinations remain reachable in the 300 percent scrollable dock',
     (tester) async {
       await _pumpShell(
         tester,
@@ -130,28 +140,23 @@ void main() {
         reduceMotion: true,
         textScale: 3,
       );
-      expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
+      expect(find.byKey(const ValueKey('accessible-dock')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.byType(ModalBarrier), findsWidgets);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 6; i++) {
-        await tester.tap(find.byType(DropdownButtonFormField<int>));
-        await tester.pumpAndSettle();
-        final item = find.byWidgetPredicate(
-          (widget) => widget is DropdownMenuItem<int> && widget.value == i,
-        );
-        final label = find
-            .descendant(of: item.last, matching: find.byType(Text))
-            .last;
-        await tester.scrollUntilVisible(
-          label,
-          i < (i == 0 ? 3 : i - 1) ? -100 : 100,
-          scrollable: find.byType(Scrollable).last,
-        );
+      expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+      const labels = [
+        'Accueil',
+        'Défis',
+        'Journal',
+        'Méditer',
+        'Coach',
+        'Chat Elyrii',
+      ];
+      for (var i = 0; i < labels.length; i++) {
+        final label = find.text(labels[i]);
+        await tester.ensureVisible(label);
         await tester.pumpAndSettle();
         await tester.tap(label);
         await tester.pumpAndSettle();
@@ -386,7 +391,7 @@ void main() {
     expect(tabs.height, 64);
   });
 
-  testWidgets('narrow screens and large text use the navigation selector', (
+  testWidgets('narrow screens and large text use the scrollable dock', (
     tester,
   ) async {
     for (final (size, scale) in [
@@ -394,7 +399,7 @@ void main() {
       (const Size(390, 844), 1.5),
     ]) {
       await _pumpShell(tester, size: size, textScale: scale);
-      expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
+      expect(find.byKey(const ValueKey('accessible-dock')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });

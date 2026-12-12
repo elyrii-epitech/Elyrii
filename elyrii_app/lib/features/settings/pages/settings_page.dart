@@ -188,7 +188,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.notifications_none_rounded,
                   color: AppColors.teal(dark),
                   trailing: ProfileToggle(
-                    label: 'Rappel à 20 h',
                     value: _scheduled ?? false,
                     onChanged: _savingReminder ? null : _toggleReminder,
                   ),
@@ -198,7 +197,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.vibration_rounded,
                 color: AppColors.pink(dark),
                 trailing: ProfileToggle(
-                  label: 'Vibrations',
                   value: settings?.hapticsEnabled ?? true,
                   onChanged: settings == null
                       ? null

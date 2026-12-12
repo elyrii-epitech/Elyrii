@@ -7,6 +7,7 @@ import '../../core/widgets/glass_bubble_button.dart';
 import '../../core/widgets/glass_navigation_bar.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_text_styles.dart';
 
 class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
@@ -35,6 +36,87 @@ class AppShell extends StatelessWidget {
     navigationShell.goBranch(
       index,
       initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
+  Widget _accessibleDock(BuildContext context, int currentIndex, bool dark) {
+    const items = [
+      ..._navItems,
+      GlassNavItem(
+        icon: Icons.chat_bubble_rounded,
+        label: 'Chat Elyrii',
+        index: 5,
+      ),
+    ];
+    final media = MediaQuery.of(context);
+    final grid =
+        media.size.height >= 640 &&
+        media.size.width >= 360 &&
+        media.textScaler.scale(11) <= 22;
+    final ink = AppColors.primaryText(dark);
+    Widget destination(GlassNavItem item) {
+      final selected = item.index == currentIndex;
+      final style = TextButton.styleFrom(
+        minimumSize: const Size.square(AppDimensions.spacing48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppDimensions.spacing4,
+          vertical: AppDimensions.spacing4,
+        ),
+        foregroundColor: ink,
+        backgroundColor: selected ? ink.withValues(alpha: .1) : null,
+      );
+      void select() => _onTabSelected(item.index);
+      if (grid) {
+        return Expanded(
+          child: Semantics(
+            selected: selected,
+            child: TextButton(
+              style: style,
+              onPressed: select,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(item.icon, size: AppDimensions.iconSm),
+                  Text(
+                    item.index == 5 ? 'Chat' : item.label,
+                    semanticsLabel: item.label,
+                    style: AppTextStyles.dockLabel(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      return _DockDestination(
+        selected: selected,
+        child: TextButton.icon(
+          style: style,
+          onPressed: select,
+          icon: Icon(item.icon),
+          label: Text(item.label),
+        ),
+      );
+    }
+
+    const key = ValueKey('accessible-dock');
+    if (grid) {
+      return Column(
+        key: key,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final start in [0, 3])
+            Row(children: items.skip(start).take(3).map(destination).toList()),
+        ],
+      );
+    }
+    return SingleChildScrollView(
+      key: key,
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: AppDimensions.spacing8,
+        children: items.map(destination).toList(),
+      ),
     );
   }
 
@@ -73,41 +155,7 @@ class AppShell extends StatelessWidget {
                       AppDimensions.spacing20,
                     ),
                     child: accessibleDock
-                        ? DropdownButtonFormField<int>(
-                            key: ValueKey(currentIndex),
-                            initialValue: currentIndex,
-                            itemHeight: null,
-                            isExpanded: true,
-                            isDense: false,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(
-                                Icons.explore_outlined,
-                                semanticLabel: 'Navigation',
-                              ),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: AppDimensions.spacing12,
-                              ),
-                            ),
-                            items: [
-                              for (var i = 0; i < 6; i++)
-                                DropdownMenuItem(
-                                  value: i,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: AppDimensions.spacing12,
-                                    ),
-                                    child: Text(
-                                      i == 5
-                                          ? 'Chat Elyrii'
-                                          : _navItems[i].label,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) _onTabSelected(value);
-                            },
-                          )
+                        ? _accessibleDock(context, currentIndex, isDark)
                         : Row(
                             children: [
                               Expanded(
@@ -139,6 +187,43 @@ class AppShell extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Keep the selected destination visible after deep links or a keyboard resize.
+class _DockDestination extends StatefulWidget {
+  final bool selected;
+  final Widget child;
+  const _DockDestination({required this.selected, required this.child});
+  @override
+  State<_DockDestination> createState() => _DockDestinationState();
+}
+
+class _DockDestinationState extends State<_DockDestination> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.sizeOf(context);
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_DockDestination oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.selected) _reveal();
+  }
+
+  void _reveal() {
+    if (!widget.selected) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.selected) {
+        Scrollable.ensureVisible(context, alignment: .5);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(selected: widget.selected, child: widget.child);
 }
 
 /// Let scrolling content fade before it reaches the floating controls.

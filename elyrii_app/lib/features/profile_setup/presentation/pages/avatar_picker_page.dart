@@ -21,12 +21,13 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/constants/avatar_options.dart';
 import '../../../../core/widgets/pushed_page.dart';
 import '../widgets/profile_controls.dart';
+import '../../../settings/providers/settings_provider.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 
-/// Avatar selection page opened by tapping the avatar. Choose a mascot/Doux
+/// Avatar selection page opened by tapping the avatar. Choose initials, a
 /// DiceBear preset, or import and crop a personal gallery image. Returns the
 /// selection through [Navigator.pop] as a nullable String: null for the default
-/// mascot, a DiceBear URL for a preset, or a local image path uploaded on save.
+/// initials, a DiceBear URL for a preset, or a local image path uploaded on save.
 class AvatarPickerPage extends StatefulWidget {
   /// Current avatar, used for preselection.
   final String? currentPfp;
@@ -190,6 +191,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final name = context.watch<UserProvider?>()?.profile?.displayName ?? '';
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -210,6 +212,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
               ),
               child: UserAvatar(
                 pfp: _resultValue,
+                name: name,
                 size:
                     AppDimensions.profileAvatarPreview -
                     AppDimensions.spacing24,
@@ -248,7 +251,9 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
               for (final option in kAvatarOptions)
                 Center(
                   child: AccessibleAction(
-                    label: option.isMascot ? 'Elyrii' : 'Avatar ${option.id}',
+                    label: option.isMascot
+                        ? 'Mes initiales'
+                        : 'Avatar ${option.id}',
                     selected:
                         _customImagePath == null &&
                         _customAvatarUrl == null &&
@@ -282,6 +287,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
                       ),
                       child: UserAvatar(
                         pfp: option.url,
+                        name: name,
                         size:
                             AppDimensions.profileAvatarTile -
                             AppDimensions.spacing16,
