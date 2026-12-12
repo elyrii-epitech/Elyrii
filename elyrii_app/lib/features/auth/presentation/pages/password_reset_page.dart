@@ -185,7 +185,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _confirmation,
-                label: 'Confirmer le nouveau mot de passe',
+                label: 'Confirmer le mot de passe',
                 icon: Icons.lock_outline_rounded,
                 password: true,
                 enabled: !_busy,
