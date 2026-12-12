@@ -1,0 +1,37 @@
+name: Offline paired GPU smoke
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: elyrii-evaluation-gpu
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.ENABLE_AI_GPU_BENCHMARK == 'true'
+    environment: ai-benchmark
+    runs-on: [self-hosted, linux, x64, elyrii-eval-gpu]
+    timeout-minutes: 30
+    env:
+      EVAL_PYTHON: ${{ vars.EVAL_PYTHON }}
+      ADAPTER: ${{ vars.EVAL_ADAPTER }}
+      CACHE: ${{ vars.EVAL_MODEL_CACHE }}
+      RUN: elyrii_ai/artifacts/evaluation/gpu-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate six paired cases offline
+        run: |
+          "$EVAL_PYTHON" -m elyrii_ai.training.evaluate --paired --adapter_path "$ADAPTER" --cache_dir "$CACHE" --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --language both --subset smoke --max_new_tokens 256 --run_dir "$RUN" --score behavior --judge none
+      - name: Build review report
+        if: always()
+        run: |
+          if test -f "$RUN/manifest.json"; then
+            "$EVAL_PYTHON" -m elyrii_ai.training.release_report "$RUN"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RUN }}/
+          retention-days: 14

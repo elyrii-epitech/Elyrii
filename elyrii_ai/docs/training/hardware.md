@@ -1,0 +1,149 @@
+# Training and evaluation hardware profiles
+
+The intended CUDA hosts include both the RTX 5080 workstation and the supplied
+Debian VM `terraformid-653`: Quadro RTX 5000 (TU104), **15,360 MiB visible VRAM**,
+**27 GiB system RAM**, and four listed Xeon W-3235 logical processors. The VM's
+reported kernel is 6.1.0-50-cloud-amd64 and its NVIDIA driver is 610.43.02.
+These are user-supplied specifications, not a completed remote benchmark.
+
+## Precision and runtime
+
+| Setting | Quadro RTX 5000 VM | RTX 5080 workstation |
+|---|---|---|
+| Compute capability | 7.5, Turing | 12.0, Blackwell |
+| `--dtype auto` | FP16 | BF16 when natively supported |
+| Base weights | NF4 with double quantization | NF4 with double quantization |
+| Attention | PyTorch SDPA | PyTorch SDPA |
+| Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
+| Initial training sequence budget | 1,024 tokens | 1,024 tokens; increase only after measurement |
+| Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
+| Training gradient accumulation | 16 | 16 |
+
+NVIDIA lists the original **Quadro RTX 5000** under compute capability 7.5; it is
+a different GPU from the RTX A5000 and RTX 5000 Ada. See
+[NVIDIA's capability table](https://developer.nvidia.com/cuda/gpus).
+
+Precision selection checks **native** BF16 support, excluding emulation. An explicit
+BF16 request on Turing fails preflight instead of relying on slow/unsupported
+emulation. PyTorch's BF16 query otherwise includes emulation by default:
+[PyTorch API](https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_bf16_supported.html).
+Evaluation and optional judge preflight both accept `--dtype auto` / `--judge_dtype auto`.
+The resolved generation dtype is recorded in the run identity. Resume reuses that
+recorded dtype; a completed resume and scoring-only execution do not need GPU
+access just to choose an unused precision.
+
+The pinned PyTorch **2.9.1+cu128** binary was inspected locally and includes both
+`sm_75` and `sm_120`. bitsandbytes **0.48.2** lists NF4 support from compute
+capability 6.0 and includes `sm75` in its CUDA 12.8 Linux build:
+[versioned installation guide](https://huggingface.co/docs/bitsandbytes/v0.48.2/installation).
+This verifies binary coverage, not performance or successful training on the VM.
+Use the existing CUDA 12.8 runtime environment; the `CUDA UMD Version: 13.3` in
+`nvidia-smi` does not require switching the application to a CUDA 13.3 wheel.
+
+No FlashAttention-2 package is required. PyTorch SDPA chooses a supported backend
+for the device. Do not force Ampere-only attention kernels on Turing.
+
+## Environment and cache
+
+For evaluation, use the [hash-locked environment and cache setup](../evaluation/runs.md).
+For training/data preparation, create a separate Python 3.13 environment and install
+`elyrii_ai/training/requirements.txt`, which also includes datasets, PyArrow and
+python-dotenv. For example, with `uv` already installed:
+
+```bash
+export TMPDIR=/mnt/workspace/tmp
+export UV_CACHE_DIR=/mnt/workspace/tmp/uv-cache
+export HF_HOME=/mnt/workspace/tmp/elyrii-huggingface
+uv venv --python 3.13 /mnt/workspace/tmp/elyrii-training
+uv pip install --python /mnt/workspace/tmp/elyrii-training/bin/python \
+  --extra-index-url https://download.pytorch.org/whl/cu128 \
+  --index-strategy unsafe-best-match 'torch==2.9.1+cu128' \
+  -r elyrii_ai/training/requirements.txt
+source /mnt/workspace/tmp/elyrii-training/bin/activate
+```
+
+Use fresh environment paths. Do not sync the evaluation-only lock into an existing
+training environment: that would remove training-only dependencies. Keep cache,
+processed data and checkpoints on disk with sufficient free space; 4-bit runtime
+loading does not eliminate the full base snapshot on disk. Existing adapters and
+processed outputs are not overwritten by the commands below.
+
+Prepare/cache the pinned base first with the evaluation `--preflight_only
+--download_models` setup command. Then verify **on the VM**:
+
+```bash
+python -m elyrii_ai.training.evaluate \
+  --base_only --revision c170c708c41dac9275d15a8fff4eca08d52bab71 \
+  --language both --subset smoke --dtype auto --quantization nf4 \
+  --cache_dir "$HF_HOME" --temp_dir "$TMPDIR" --preflight_only
+```
+
+Confirm that the report selects `float16`, compute capability `[7, 5]`, passes its
+CUDA/NF4 kernel probe, and has enough free memory. The generation estimate does
+**not** budget training activations, gradients and optimizer state. A training
+smoke run is a separate requirement before committing to a long run on that VM.
+
+## Conservative training commands
+
+Reprocess to a **new** directory with a bounded sequence length. Shorter truncation
+can remove assistant targets; the trainer checks supervision before loading model
+weights, and rejects data exceeding the requested sequence budget rather than
+silently truncating it again.
+
+```bash
+export MODEL_REVISION=c170c708c41dac9275d15a8fff4eca08d52bab71
+MAX_MODEL_LEN=1024 python -m elyrii_ai.training.prepare_data \
+  --model_path mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
+  --data_base_dir datasets --output_dir output/prepared-quadro-1024 \
+  --local_files_only
+
+# Bounded smoke: creates a separate adapter; does not replace final_lora.
+python -m elyrii_ai.training.train \
+  --model_id mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
+  --data_dir output/prepared-quadro-1024 --output_dir output/quadro-smoke \
+  --dtype float16 --batch 1 --grad_acc 16 --max_seq_length 1024 \
+  --optim paged_adamw_8bit --max_steps 1 --local_files_only
+```
+
+For the full run, use a fresh `--output_dir`, omit `--max_steps 1`, and retain the
+bounded sequence/microbatch settings until actual memory use is measured. Keep
+validation batch size one. If the smoke exceeds memory, prepare a new 512-token
+dataset and use `--max_seq_length 512`; gradient accumulation changes effective
+batch size, not activation memory for a single sequence. Inspect changed coverage
+and discarded supervision when changing sequence length.
+
+The trainer explicitly enables non-reentrant gradient checkpointing, disables
+KV caching and TF32, uses loss-only validation, and keeps data-loader workers at
+zero with pinned memory disabled. Base loading uses the selected dtype,
+`low_cpu_mem_usage=True`, and a single GPU map, without automatic CPU/disk offload.
+These controls limit CPU/VRAM pressure on the 27 GiB, four-processor VM. They are a
+starting configuration, not a guarantee against OOM under every dataset or kernel.
+
+For a pre-existing AdamW checkpoint, select `--optim adamw_torch` and preserve its
+original training settings when resuming; do not silently change optimizers in
+mid-run. `--max_steps` is a training-update limit, so accumulation may process
+multiple microbatches even for a one-step smoke.
+
+`run_pipeline.sh` now passes one revision through preprocessing, training and
+evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1024`, `BATCH=1`
+and `GRAD_ACC=16`; `MAX_STEPS=1` permits a bounded training smoke. The wrapper
+still prepares data and evaluates afterward, so cache the optional proxy models
+as described in the evaluation guide before running the complete pipeline offline.
+
+## Evaluation on the VM
+
+After training, use a fresh run directory and the produced adapter:
+
+```bash
+python -m elyrii_ai.training.evaluate \
+  --paired --adapter_path output/quadro-smoke/final_lora \
+  --revision "$MODEL_REVISION" --dtype auto \
+  --language both --subset smoke --max_new_tokens 128 --generation_only \
+  --run_dir elyrii_ai/artifacts/evaluation/quadro-smoke \
+  --cache_dir "$HF_HOME" --temp_dir "$TMPDIR"
+```
+
+Generation and optional judging remain sequential. A local judge must independently
+pass its own FP16/NF4 and memory preflight. Outputs and timings from the RTX 5080
+must not be presented as VM results, and cross-device token equality is not assumed.
+See the [compatibility validation record](../reports/tests/2026-11-26-hardware.md).

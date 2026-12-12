@@ -18,7 +18,7 @@ The plan is split into two phases:
 | 1.3 Prepare multilingual emotional‑dialogue dataset | Combine four public corpora (see Section 2). Convert to the **ChatML** format expected by Mistral. | Convert to ChatML format: `def to_chatml(example):` → `msgs = []` → `for turn in example["history"]:` → `msgs.append({"role": turn["role"], "content": turn["content"]})` → `return {"messages": msgs}` | A `datasets.Dataset` object with columns `messages` (list of dicts) and `language`. |
 | 1.4 Tokenizer & data collator | Use `DataCollatorForLanguageModeling` with `mlm=False`.                                            | Create collator: `from transformers import DataCollatorForLanguageModeling` → `collator = DataCollatorForLanguageModeling(tokenizer, mlm=False)` | Ready for trainer. |
 | 1.5 Quick fine‑tune (1‑2 epochs) | Small learning‑rate, LoRA adapters (via `peft`).                                                   | Install peft: `!pip install -q peft` → Configure LoRA: `from peft import LoraConfig, get_peft_model` → `lora_cfg = LoraConfig(r=16, lora_alpha=32, target_modules=["q_proj","v_proj"], lora_dropout=0.05, bias="none")` → `model = get_peft_model(model, lora_cfg)` → Setup training: `from transformers import Trainer, TrainingArguments` → `args = TrainingArguments(output_dir="/content/finetuned", per_device_train_batch_size=2, gradient_accumulation_steps=4, learning_rate=2e-4, num_train_epochs=2, fp16=True, logging_steps=10, report_to="none")` → `trainer = Trainer(model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds, data_collator=collator)` → `trainer.train()` | LoRA‑adapted checkpoint saved in `/content/finetuned`. |
-| 1.6 Evaluation | Compute **BLEU**, **Rouge‑L**, and a **sentiment‑alignment** metric (e.g., using `nltk.sentiment`).  | Evaluate with BLEU: `from nltk.translate.bleu_score import corpus_bleu` → Compare model responses vs. reference empathetic replies | Rough sense of quality; identify language‑specific gaps. |
+| 1.6 Evaluation | Run paired behavioral checks and evidence-based reviews; keep text-similarity and sentiment proxies supplementary.  | Evaluate with BLEU: `from nltk.translate.bleu_score import corpus_bleu` → Compare model responses vs. reference empathetic replies | Rough sense of quality; identify language‑specific gaps. |
 | 1.7 Export LoRA weights | Save only adapter files (`adapter_config.json`, `adapter_model.bin`).                                  | Save adapter: `model.save_pretrained("/content/lora_adapter")` | Small artifact (~30 MB) ready for the next phase. |
 
 ### What you learn in this phase
@@ -158,7 +158,7 @@ trainer.save_model("/output/final_lora")
 ### 2.6 Post‑training Evaluation
 
 - **Quantitative** – Compute BLEU/Rouge on a held‑out multilingual test set (≈ 10 k samples).
-- **Sentiment Alignment** – Use `transformers.pipeline("sentiment-analysis", model="nlptown/bert-base-multilingual-uncased-sentiment")` to verify that the model’s replies are **positive/empathetic** (> 70 % of cases).
+- **Sentiment proxy** – Product-review star classification is supplementary; it does not measure empathy or establish safety. Use [behavioral checks and evidence-based review](evaluation/behavior.md) for acceptance evidence. No positivity threshold or combined quality score is used for release decisions.
 - **Human Rating** – Have 3‑4 native speakers per language rate 100 random dialogues on a 1‑5 empathy scale. Aim for an average ≥ 3.8.
 
 ### 2.7 Export for Production
@@ -183,7 +183,7 @@ Now the folder `/output/merged` contains a **stand‑alone** model ready for the
 | 2 | Colab prototype: 8‑bit + LoRA fine‑tune (2 epochs); quick evaluation; export LoRA weights. |
 | 3 | Set up vast.ai VM, Docker image, and persistent storage. |
 | 4‑5 | Full training on vast.ai (5 epochs, checkpoint every 500 steps). |
-| 6 | Comprehensive evaluation (BLEU, Rouge‑L, sentiment alignment, human rating). |
+| 6 | Comprehensive evaluation (BLEU, Rouge‑L, sentiment proxy, human rating). |
 | 7 | Merge adapters, convert to production format, push to model bucket (S3/GCS). |
 | 8 | Integrate with the Hono inference service; run end‑to‑end tests. |
 
