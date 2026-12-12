@@ -22,11 +22,13 @@ class JourneyButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+  final IconData? icon;
   const JourneyButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.primary = true,
+    this.icon,
   });
 
   @override
@@ -68,7 +70,14 @@ class JourneyButton extends StatelessWidget {
               : Colors.white,
         ),
       ),
-      child: Text(label, textAlign: TextAlign.center),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppDimensions.spacing4,
+        children: [
+          if (icon != null) Icon(icon),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
     );
   }
 }

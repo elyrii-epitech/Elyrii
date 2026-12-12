@@ -21,6 +21,7 @@ Future<void> showJournalEditor(
   required JournalProvider provider,
   JournalEntry? entry,
   String? initialPrompt,
+  String? draftKey,
   MoodType? initialMood,
 }) => Navigator.of(context, rootNavigator: true).push<void>(
   AppSheetRoute(
@@ -29,6 +30,7 @@ Future<void> showJournalEditor(
       provider: provider,
       entry: entry,
       initialPrompt: initialPrompt,
+      draftKey: draftKey,
       initialMood: initialMood,
     ),
   ),

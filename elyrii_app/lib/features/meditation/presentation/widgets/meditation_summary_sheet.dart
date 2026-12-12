@@ -45,20 +45,22 @@ class MeditationSummarySheet extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: _stat(context, duration, 'Temps total')),
-                    VerticalDivider(
-                      width: AppDimensions.spacing32,
-                      thickness: .5,
-                      color: dark
-                          ? AppColors.dividerDark
-                          : AppColors.dividerLight,
-                    ),
-                    Expanded(
-                      child: _stat(
-                        context,
-                        '${controller.completedCycles}',
-                        'Cycles complets',
+                    if (controller.selectedBreathingType != null) ...[
+                      VerticalDivider(
+                        width: AppDimensions.spacing32,
+                        thickness: .5,
+                        color: dark
+                            ? AppColors.dividerDark
+                            : AppColors.dividerLight,
                       ),
-                    ),
+                      Expanded(
+                        child: _stat(
+                          context,
+                          '${controller.completedCycles}',
+                          'Cycles complets',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

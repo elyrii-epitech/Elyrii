@@ -391,6 +391,21 @@ class JournalStore {
     );
   }
 
+  // Inserts replace existing rows. The most recent new note has the largest rowid.
+  Future<String?> latestNewDraft(String owner) async {
+    await _writes;
+    if (_removedOwners.contains(owner)) return null;
+    final rows = await (await _db).query(
+      'drafts',
+      columns: ['id'],
+      where: "owner = ? AND (id = 'new' OR id LIKE 'new:%')",
+      whereArgs: [owner],
+      orderBy: 'rowid DESC',
+      limit: 1,
+    );
+    return rows.firstOrNull?['id'] as String?;
+  }
+
   Future<List<Map<String, dynamic>>> exportDrafts(String owner) async {
     await _writes;
     if (_removedOwners.contains(owner)) return const [];

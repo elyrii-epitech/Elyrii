@@ -154,8 +154,9 @@ void main() {
   ) async {
     await open(tester);
     final challenges = tester.getRect(find.byType(ChallengeCollection));
-    final today = tester.getRect(find.text("Aujourd'hui"));
+    final today = tester.getRect(find.text('Activités terminées aujourd’hui'));
     final monthly = tester.getRect(find.byType(MonthlyGarden));
+    expect(find.text('Respirer · 2 min'), findsOneWidget);
     expect(challenges.bottom, lessThanOrEqualTo(today.top));
     expect(today.bottom, lessThanOrEqualTo(monthly.top));
     expect(find.text('Prochaines récompenses'), findsNothing);

@@ -176,7 +176,7 @@ void main() {
     await tester.tap(find.text('Terminer la séance'));
     await tester.pumpAndSettle();
     expect(find.text('12 s'), findsOneWidget);
-    expect(find.text('0'), findsOneWidget);
+    expect(find.text('Cycles complets'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Bien'));
     await tester.pump();
     expect(controller.selectedMoodIndex, MoodType.happy.index);

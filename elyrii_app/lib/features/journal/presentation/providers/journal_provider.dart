@@ -59,6 +59,28 @@ class JournalProvider extends ChangeNotifier {
     resetSession();
   }
 
+  String? _latestDraft;
+  String? get latestDraft => _latestDraft;
+  int _draftVersion = 0;
+
+  Future<void> _refreshDraft() async {
+    final session = _sessionVersion;
+    final version = ++_draftVersion;
+    try {
+      final owner = _owner ?? await _repository.currentOwner;
+      if (owner == null || session != _sessionVersion) return;
+      final key = await _repository.store.latestNewDraft(owner);
+      if (session == _sessionVersion &&
+          version == _draftVersion &&
+          _latestDraft != key) {
+        _latestDraft = key;
+        notifyListeners();
+      }
+    } catch (_) {
+      // A local draft lookup must not block the remote journal feed.
+    }
+  }
+
   Future<Map<String, dynamic>?> readDraft(String key) async {
     final owner = _owner ?? await _repository.currentOwner;
     return owner == null ? null : _repository.store.readDraft(owner, key);
@@ -69,11 +91,25 @@ class JournalProvider extends ChangeNotifier {
     final owner = _owner ?? await _repository.currentOwner;
     if (owner == null || _disposed || revision != _sessionVersion) return;
     await _repository.store.saveDraft(owner, key, value);
+    if (revision == _sessionVersion &&
+        (key == 'new' || key.startsWith('new:'))) {
+      _draftVersion++;
+      if (_latestDraft != key) {
+        _latestDraft = key;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> deleteDraft(String key) async {
+    final session = _sessionVersion;
     final owner = _owner ?? await _repository.currentOwner;
-    if (owner != null) await _repository.store.deleteDraft(owner, key);
+    if (owner == null || session != _sessionVersion || _disposed) return;
+    await _repository.store.deleteDraft(owner, key);
+    if (session == _sessionVersion &&
+        (key == 'new' || key.startsWith('new:'))) {
+      await _refreshDraft();
+    }
   }
 
   Future<List<Map<String, dynamic>>> exportDrafts() async {
@@ -97,6 +133,7 @@ class JournalProvider extends ChangeNotifier {
   void resetSession() {
     _sessionVersion++;
     _loadVersion++;
+    _latestDraft = null;
     _loads.clear();
     _entries = [];
     _sortedEntries = const [];
@@ -112,6 +149,7 @@ class JournalProvider extends ChangeNotifier {
     final key = (startDate, endDate);
     final existing = _loads[key];
     if (existing != null) return existing;
+    unawaited(_refreshDraft());
     late final Future<void> request;
     request = _loadEntries(startDate: startDate, endDate: endDate).whenComplete(
       () {

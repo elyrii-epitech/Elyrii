@@ -1,4 +1,6 @@
 import '../../dashboard/domain/civil_day.dart';
+import '../../dashboard/domain/accueil_content.dart'
+    show positiveMomentQuestion;
 import '../../dashboard/presentation/mood_presentation.dart';
 import '../data/models/journal_entry_model.dart';
 
@@ -7,6 +9,7 @@ const journalQuestions = [
   'Comment s’est passée ta journée ?',
   'Qu’est-ce qui t’a marqué aujourd’hui ?',
   'Qu’est-ce qui te préoccupe en ce moment ?',
+  positiveMomentQuestion,
 ];
 
 /// Writing prompts of the first day and of the editor's prompt sheet.

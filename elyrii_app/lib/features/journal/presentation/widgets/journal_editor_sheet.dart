@@ -14,7 +14,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart'
-    show gratitudePrompt, positiveDayPrompt;
+    show gratitudePrompt, positiveDayPrompt, positiveMomentQuestion;
 import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../../domain/journal_feed.dart';
@@ -39,6 +39,7 @@ InputDecoration _bare(String hint, TextStyle hintStyle) => InputDecoration(
 class JournalEditorSheet extends StatefulWidget {
   final JournalProvider provider;
   final JournalEntry? entry;
+  final String? draftKey;
 
   /// The writing prompt shown above the page of a new entry.
   final String? initialPrompt;
@@ -51,6 +52,7 @@ class JournalEditorSheet extends StatefulWidget {
     super.key,
     required this.provider,
     this.entry,
+    this.draftKey,
     this.initialPrompt,
     this.initialMood,
     this.onClose,
@@ -77,7 +79,13 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   late String? _prompt = widget.initialPrompt;
   MoodType? _mood;
   bool _moodResolved = false;
-  String get _draftKey => widget.entry?.id ?? 'new';
+  late final String _draftKey =
+      widget.entry?.id ?? widget.draftKey ?? 'new:${const Uuid().v4()}';
+  final _bodyFocus = FocusNode();
+  bool _needsContent = false;
+  bool get _saved =>
+      !_hasChanges && (widget.entry != null || _createdEntryId != null);
+  String get _doneLabel => _saved ? 'Terminé' : 'Enregistrer';
   late final String? _draftOwner;
   bool get _sameAccount => widget.provider.owner == _draftOwner;
   bool get _isNew => widget.entry == null;
@@ -95,6 +103,12 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   Future<void> _persistDraft() async {
     if (!_sameAccount) return;
     try {
+      if (_isNew &&
+          _titleController.text.trim().isEmpty &&
+          _contentController.text.trim().isEmpty) {
+        await widget.provider.deleteDraft(_draftKey);
+        return;
+      }
       await widget.provider.saveDraft(_draftKey, {
         'title': _titleController.text,
         'content': _contentController.text,
@@ -115,7 +129,10 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       final title = draft['title'] as String? ?? '';
       final content = draft['content'] as String? ?? '';
       if (title.isEmpty && content.isEmpty) return;
+      // Restoring both controllers must not itself trigger an autosave.
+      _lastTitle = title;
       _titleController.text = title;
+      _lastContent = content;
       _contentController.text = content;
       _createdEntryId = draft['entryId'] as String?;
       _clientRequestId =
@@ -139,7 +156,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     _lastContent = _contentController.text;
     _titleController.addListener(_onTextChanged);
     _contentController.addListener(_onTextChanged);
-    unawaited(_restoreDraft());
+    if (!_isNew || widget.draftKey != null) unawaited(_restoreDraft());
   }
 
   @override
@@ -158,6 +175,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     _autoSaveTimer?.cancel();
     _draftTimer?.cancel();
     if (_hasChanges) unawaited(_persistDraft());
+    _bodyFocus.dispose();
     _titleController.dispose();
     _contentController.dispose();
     super.dispose();
@@ -167,6 +185,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     final title = _titleController.text;
     final content = _contentController.text;
     if (title == _lastTitle && content == _lastContent) return;
+    if (_needsContent && content.trim().isNotEmpty) {
+      setState(() => _needsContent = false);
+    }
     _lastTitle = title;
     _lastContent = content;
     _onChanged();
@@ -215,7 +236,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       );
     } else {
       final complete =
-          _prompt == gratitudePrompt || _prompt == positiveDayPrompt
+          _prompt == gratitudePrompt ||
+              _prompt == positiveMomentQuestion ||
+              _prompt == positiveDayPrompt
           ? context.read<AccueilActivities?>()?.completionFor(
               AccueilRitual.gratitude,
             )
@@ -237,6 +260,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         }
         return;
       }
+      if (!_sameAccount) return;
       final created = await widget.provider.createEntry(
         clientRequestId: _clientRequestId,
         title: title,
@@ -331,6 +355,11 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   Future<void> _done() async {
     ElyriiHaptics.light();
     if (_contentController.text.trim().isEmpty) {
+      if (_titleController.text.trim().isNotEmpty || !_isNew) {
+        setState(() => _needsContent = true);
+        _bodyFocus.requestFocus();
+        return;
+      }
       _leave();
       return;
     }
@@ -408,7 +437,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               _toolbar(dark),
               _status(dark),
               JournalButton(
-                label: 'Enregistrer',
+                label: _doneLabel,
                 background: AppColors.primaryText(dark),
                 foreground: AppColors.onTint(dark),
                 onPressed: _isSaving ? null : _done,
@@ -518,7 +547,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
           foregroundColor: AppColors.primaryText(dark),
           textStyle: AppTextStyles.buttonSmall(),
         ),
-        child: const Text('Enregistrer'),
+        child: Text(_doneLabel),
       ),
     ],
   );
@@ -572,6 +601,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
           label: 'Titre optionnel',
           child: TextField(
             controller: _titleController,
+            maxLines: null,
             textCapitalization: TextCapitalization.sentences,
             style: AppTextStyles.titleLarge(color: context.textPrimary),
             cursorColor: _inline
@@ -592,7 +622,8 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
             label: 'Ta note',
             child: TextField(
               controller: _contentController,
-              autofocus: _isNew,
+              focusNode: _bodyFocus,
+              autofocus: true,
               maxLines: null,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
@@ -677,19 +708,19 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
 
   Widget _status(bool dark) {
     final warning = widget.provider.storageWarning;
-    final saved =
-        !_hasChanges && (widget.entry != null || _createdEntryId != null);
-    final text =
-        warning ??
-        (_isSaving
-            ? 'Enregistrement…'
-            : _hasChanges && _saveFailed
-            ? 'Enregistrement impossible. Réessaie.'
-            : _hasChanges
-            ? 'Modifications non enregistrées'
-            : saved
-            ? 'Enregistré automatiquement'
-            : '');
+    final saved = _saved;
+    final text = _needsContent
+        ? 'Ajoute quelques mots pour enregistrer ta note.'
+        : warning ??
+              (_isSaving
+                  ? 'Enregistrement…'
+                  : _hasChanges && _saveFailed
+                  ? 'Enregistrement impossible. Réessaie.'
+                  : _hasChanges
+                  ? 'Modifications non enregistrées'
+                  : saved
+                  ? 'Enregistré automatiquement'
+                  : '');
     return Semantics(
       liveRegion: true,
       child: Row(

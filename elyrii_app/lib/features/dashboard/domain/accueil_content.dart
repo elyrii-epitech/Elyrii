@@ -249,6 +249,7 @@ class AccueilRitualInfo {
 }
 
 const gratitudePrompt = 'Un bon moment de ma journée';
+const positiveMomentQuestion = 'Quel bon moment veux-tu garder ?';
 const positiveDayPrompt = 'Ce qui va bien aujourd’hui';
 const breathingRitualDuration = Duration(minutes: 2);
 

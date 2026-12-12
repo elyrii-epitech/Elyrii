@@ -187,6 +187,10 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     expect(
+      find.bySemanticsLabel('Refaire · Respirer 2 minutes'),
+      findsOneWidget,
+    );
+    expect(
       find.bySemanticsLabel('Décocher Respirer 2 minutes'),
       findsOneWidget,
     );

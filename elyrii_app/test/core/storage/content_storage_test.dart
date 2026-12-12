@@ -184,6 +184,15 @@ void main() {
       'PRIVATE_DRAFT_SENTINEL',
     );
     final db = await databaseFactoryFfi.openDatabase(path);
+    expect(await reopened.latestNewDraft('alice'), 'new');
+    await reopened.saveDraft('alice', 'new:gratitude', {
+      'content': 'note guidée',
+    });
+    await reopened.saveDraft('alice', 'entry-123', {'content': 'modification'});
+    expect(await reopened.latestNewDraft('alice'), 'new:gratitude');
+    expect(await reopened.latestNewDraft('bob'), 'new');
+    await reopened.deleteDraft('alice', 'new:gratitude');
+    expect(await reopened.latestNewDraft('alice'), 'new');
     final rows = await db.query('drafts');
     expect(
       rows.map((row) => row['data']).join(),

@@ -182,6 +182,32 @@ void main() {
     );
   });
 
+  testWidgets('a title alone stays open and requests the body', (tester) async {
+    final repo = _Repository([]);
+    await _mount(tester, [], repository: repo);
+    await tester.tap(find.text('Écrire'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Mon titre');
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Ajoute quelques mots pour enregistrer ta note.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).focusNode!.hasFocus,
+      isTrue,
+    );
+    expect(repo.createdContents, isEmpty);
+    await tester.enterText(find.byType(TextField).last, 'Le corps de la note.');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Terminé'), findsOneWidget);
+    expect(repo.createdContents, ['Le corps de la note.']);
+  });
+
   testWidgets('pencil opens the populated editor directly', (tester) async {
     await _mount(tester, [_entry('table', 'Une place', 'Au soleil.', now)]);
     await tester.ensureVisible(find.byTooltip('Modifier la note'));
@@ -360,9 +386,9 @@ void main() {
       expect(tester.state(find.byType(JournalEditorSheet)), same(editor));
       expect(find.text('Ma première note'), findsWidgets);
       expect(repository.createdContents, ['Ma première note']);
-      await tester.ensureVisible(find.text('Enregistrer'));
+      await tester.ensureVisible(find.text('Terminé'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Enregistrer'));
+      await tester.tap(find.text('Terminé'));
       await tester.pumpAndSettle();
       expect(find.byType(JournalEditorSheet), findsNothing);
       expect(find.text('Ma première note'), findsOneWidget);

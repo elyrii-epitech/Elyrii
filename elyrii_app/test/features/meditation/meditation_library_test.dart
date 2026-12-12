@@ -90,6 +90,22 @@ void main() {
     expect(tester.widget<MeditationDurationCapsule>(capsule).selected, 15);
   });
 
+  testWidgets('lecture directe avec la durée choisie sans ouvrir la fiche', (
+    tester,
+  ) async {
+    final controller = MeditationController();
+    addTearDown(controller.dispose);
+    await pumpLibrary(tester, controller);
+    await tester.tap(
+      find.byTooltip('Démarrer Cohérence cardiaque · 5 min').first,
+    );
+    await tester.pump();
+    expect(controller.isRunning, isTrue);
+    expect(controller.selectedDuration, const Duration(minutes: 5));
+    expect(find.byType(MeditationPracticePreview), findsNothing);
+    controller.pauseSession();
+  });
+
   testWidgets('la durée filtre les pratiques et la mise en avant', (
     tester,
   ) async {

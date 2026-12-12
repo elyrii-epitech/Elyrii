@@ -340,6 +340,7 @@ class _MoodPicker extends StatelessWidget {
             ];
             return large
                 ? Wrap(
+                    alignment: WrapAlignment.center,
                     spacing: AppDimensions.spacing16,
                     runSpacing: AppDimensions.spacing12,
                     children: items,
@@ -560,20 +561,20 @@ class _RitualRow extends StatelessWidget {
       label,
       style: AppTextStyles.titleSmall(color: context.textPrimary),
     );
-    final stacked =
+    final compact =
         MediaQuery.textScalerOf(context).scale(14) > 17 ||
-        MediaQuery.sizeOf(context).width < 360;
-    final action = doneAt != null
-        ? null
-        : switch (ritual.ritual) {
-            AccueilRitual.breathe => const Breathe(breathingRitualDuration),
-            AccueilRitual.gratitude => const WriteJournal(gratitudePrompt),
-            _ => null,
-          };
+        MediaQuery.sizeOf(context).width < 370;
+    final action = switch (ritual.ritual) {
+      AccueilRitual.breathe => const Breathe(breathingRitualDuration),
+      AccueilRitual.gratitude => const WriteJournal(gratitudePrompt),
+      _ => null,
+    };
     final toggleLabel =
         '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}';
     final row = AccessibleAction(
-      label: action == null ? toggleLabel : 'Commencer · ${ritual.title}',
+      label: action == null
+          ? toggleLabel
+          : '${doneAt == null ? 'Commencer' : 'Refaire'} · ${ritual.title}',
       onPressed: action == null ? onChanged : () => onAction(action),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 55),
@@ -586,15 +587,44 @@ class _RitualRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                   vertical: AppDimensions.spacing8,
                 ),
-                child: stacked
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title, detail],
-                      )
-                    : title,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, detail],
+                ),
               ),
             ),
-            if (!stacked) detail,
+            if (action != null && doneAt != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.primaryText(dark).withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(AppDimensions.spacing24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppDimensions.spacing8),
+                  child: Row(
+                    spacing: AppDimensions.spacing4,
+                    children: [
+                      Icon(
+                        Icons.replay_rounded,
+                        size: AppDimensions.iconSm,
+                        color: AppColors.primaryText(dark),
+                      ),
+                      if (!compact)
+                        Text(
+                          'Refaire',
+                          style: AppTextStyles.buttonSmall(
+                            color: AppColors.primaryText(dark),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            else if (action != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.primaryText(dark),
+              ),
             if (action == null)
               SizedBox(
                 width: AppDimensions.spacing48,
@@ -612,9 +642,9 @@ class _RitualRow extends StatelessWidget {
         AccessibleAction(
           label: toggleLabel,
           onPressed: onChanged,
-          child: const SizedBox.square(
+          child: SizedBox.square(
             dimension: AppDimensions.spacing48,
-            child: Center(child: _RitualCheck(done: false)),
+            child: Center(child: _RitualCheck(done: doneAt != null)),
           ),
         ),
       ],

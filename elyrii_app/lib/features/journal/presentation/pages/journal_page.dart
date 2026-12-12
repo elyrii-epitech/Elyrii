@@ -39,6 +39,7 @@ class _JournalPageState extends State<JournalPage> {
   bool _revealPending = false;
   String? _writingOwner;
   String? _prompt;
+  String? _draftKey;
   MoodType? _mood;
 
   @override
@@ -68,13 +69,14 @@ class _JournalPageState extends State<JournalPage> {
   JournalProvider get _provider => context.read<JournalProvider>();
   bool get _isWriting => _writing && _writingOwner == _provider.owner;
 
-  void _write({String? prompt, MoodType? mood}) {
+  void _write({String? prompt, MoodType? mood, String? draftKey}) {
     if (_writing && _writingOwner == _provider.owner) return;
     setState(() {
       _writing = true;
       _revealPending = true;
       _writingOwner = _provider.owner;
       _prompt = prompt;
+      _draftKey = draftKey;
       _mood = mood;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealComposer());
@@ -150,6 +152,7 @@ class _JournalPageState extends State<JournalPage> {
                             bottomPadding: AppShell.bottomClearanceOf(context),
                             child:
                                 entries.isEmpty &&
+                                    provider.latestDraft == null &&
                                     !_isWriting &&
                                     (provider.isLoading ||
                                         provider.error != null)
@@ -228,6 +231,7 @@ class _JournalPageState extends State<JournalPage> {
                   key: _editor,
                   provider: provider,
                   initialPrompt: _prompt,
+                  draftKey: _draftKey,
                   initialMood: _mood,
                   onClose: _collapse,
                 )
@@ -245,6 +249,24 @@ class _JournalPageState extends State<JournalPage> {
             if (mood != null && mounted) _write(prompt: question, mood: mood);
           },
         ),
+        if (!_isWriting && provider.latestDraft != null)
+          Material(
+            color: AppColors.primaryText(dark).withValues(alpha: .09),
+            borderRadius: BorderRadius.circular(AppDimensions.radius14),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              iconColor: AppColors.primaryText(dark),
+              leading: const Icon(Icons.edit_note_rounded),
+              title: Text(
+                'Reprendre mon brouillon',
+                style: AppTextStyles.titleSmall(
+                  color: AppColors.primaryText(dark),
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _write(draftKey: provider.latestDraft),
+            ),
+          ),
         if (provider.entries.isEmpty && !_isWriting)
           _WritingIdeas(
             question: question,
@@ -374,7 +396,7 @@ class _Composer extends StatelessWidget {
                         color: context.textSecondary,
                       ),
                     ),
-                    for (var line = 0; line < 3; line++)
+                    for (var line = 0; line < 2; line++)
                       Divider(
                         height: AppDimensions.spacing24,
                         color: AppColors.primaryText(dark)

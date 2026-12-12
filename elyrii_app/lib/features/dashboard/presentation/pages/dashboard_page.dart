@@ -13,7 +13,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/router/app_shell.dart';
 import '../../../../core/config/mascot_themes.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -33,9 +32,7 @@ import '../../../mascot/data/models/mascot_accessory.dart';
 import '../../../mascot/data/models/mascot_appearance.dart';
 import '../../../mascot/data/models/mascot_model.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
-import '../../../meditation/data/repositories/meditation_repository.dart';
-import '../../../meditation/domain/models/breath_phase.dart';
-import '../../../meditation/presentation/controllers/meditation_controller.dart';
+import '../../../meditation/presentation/launch_session.dart';
 import '../../../settings/providers/settings_provider.dart';
 import '../../data/accueil_activities.dart';
 import '../../domain/accueil_content.dart';
@@ -155,22 +152,17 @@ class _DashboardPageState extends State<DashboardPage>
       case OpenChat():
         context.go(AppRoutes.chatbot);
       case Breathe(:final duration):
-        final controller =
-            MeditationController(
-                repository: MeditationRepository(
-                  client: context.read<ApiClient>(),
-                ),
-              )
-              ..setBreathingType(BreathingType.coherence)
-              ..setSessionDuration(duration);
-        unawaited(controller.startSession());
-        await context.push(AppRoutes.meditationSession, extra: controller);
-        controller.dispose();
+        await launchBreathing(context, duration);
       case WriteJournal(:final initialPrompt):
         await showJournalEditor(
           context,
           provider: context.read<JournalProvider>(),
           initialPrompt: initialPrompt,
+          draftKey: switch (initialPrompt) {
+            gratitudePrompt => 'new:gratitude',
+            positiveDayPrompt => 'new:positive',
+            _ => 'new:concern',
+          },
         );
       case ContactSomeone():
         final box = context.findRenderObject() as RenderBox?;

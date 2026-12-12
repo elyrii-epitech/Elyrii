@@ -59,10 +59,31 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
       ),
     );
     if (!mounted || start != true) return;
+    await _start(practice, duration);
+  }
+
+  Future<void> _start(MeditationPractice practice, int duration) async {
+    if (widget.controller.isRunning) return;
     widget.controller.setExercise(practice.exercise);
     widget.controller.setDuration(duration);
     await widget.controller.startSession();
   }
+
+  Widget _play(MeditationPractice practice, {bool featured = false}) =>
+      IconButton(
+        onPressed: () => _start(practice, _duration),
+        tooltip: 'Démarrer ${practice.title} · $_duration min',
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(AppDimensions.spacing48),
+          backgroundColor: featured ? Colors.white : null,
+          foregroundColor: featured
+              ? AppColors.meditationPlay
+              : AppColors.primaryText(
+                  Theme.of(context).brightness == Brightness.dark,
+                ),
+        ),
+        icon: const Icon(Symbols.play_arrow_rounded, fill: 1),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -286,17 +307,7 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
                     ],
                   ),
                 ),
-                Semantics(
-                  label: 'Voir la séance',
-                  child: const CircleAvatar(
-                    radius: 25,
-                    backgroundColor: Colors.white,
-                    child: Icon(
-                      Symbols.arrow_forward_rounded,
-                      color: AppColors.meditationPlay,
-                    ),
-                  ),
-                ),
+                _play(practice, featured: true),
               ],
             ),
           ),
@@ -372,10 +383,7 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
                     ],
                   ),
                 ),
-                Icon(
-                  Symbols.chevron_right_rounded,
-                  color: AppColors.primaryText(dark),
-                ),
+                _play(practice),
               ],
             ),
           ),

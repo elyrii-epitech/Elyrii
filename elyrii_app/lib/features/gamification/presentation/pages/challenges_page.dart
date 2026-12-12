@@ -14,6 +14,7 @@ import '../../../../core/widgets/section_sky_header.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart';
 import '../../../dashboard/domain/civil_day.dart';
+import '../../../meditation/presentation/launch_session.dart';
 import '../providers/gamification_provider.dart';
 import '../widgets/challenge_collection.dart';
 import '../widgets/monthly_garden.dart';
@@ -358,7 +359,7 @@ class _ChallengesPageState extends State<ChallengesPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          "Aujourd'hui",
+          "Activités terminées aujourd’hui",
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
         const SizedBox(height: AppDimensions.spacing12),
@@ -387,11 +388,22 @@ class _ChallengesPageState extends State<ChallengesPage>
             child: done.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(AppDimensions.spacing16),
-                    child: Text(
-                      "Tes activités de l’accueil apparaîtront ici.",
-                      style: AppTextStyles.bodyMedium(
-                        color: context.textSecondary,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Retrouve ici les activités terminées depuis l’accueil.",
+                          style: AppTextStyles.bodyMedium(
+                            color: context.textSecondary,
+                          ),
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.air_rounded),
+                          onPressed: () =>
+                              launchBreathing(context, breathingRitualDuration),
+                          label: const Text('Respirer · 2 min'),
+                        ),
+                      ],
                     ),
                   )
                 : Column(
