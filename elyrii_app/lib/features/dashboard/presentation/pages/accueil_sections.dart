@@ -83,7 +83,7 @@ class _AccueilSections extends StatelessWidget {
           index: 2,
           child: activities.isLoading
               ? const Center(child: CircularProgressIndicator())
-              : _Rituals(today: today, store: store),
+              : _Rituals(today: today, store: store, onAction: onAction),
         ),
       if (thread != null)
         _Rise(
@@ -477,7 +477,12 @@ class _AnswerCard extends StatelessWidget {
 class _Rituals extends StatelessWidget {
   final CivilDay today;
   final AccueilActivities store;
-  const _Rituals({required this.today, required this.store});
+  final Future<void> Function(AccueilAction) onAction;
+  const _Rituals({
+    required this.today,
+    required this.store,
+    required this.onAction,
+  });
   @override
   Widget build(BuildContext context) {
     final snapshot = store.snapshot;
@@ -506,6 +511,7 @@ class _Rituals extends StatelessWidget {
         for (final (index, ritual) in accueilRituals.indexed) ...[
           if (index > 0) const Divider(height: 1),
           _RitualRow(
+            onAction: onAction,
             ritual: ritual,
             doneAt: done[ritual.ritual],
             onChanged: snapshot.isWriting || snapshot.error != null
@@ -526,7 +532,9 @@ class _Rituals extends StatelessWidget {
 }
 
 class _RitualRow extends StatelessWidget {
+  final Future<void> Function(AccueilAction) onAction;
   const _RitualRow({
+    required this.onAction,
     required this.ritual,
     required this.doneAt,
     required this.onChanged,
@@ -555,9 +563,18 @@ class _RitualRow extends StatelessWidget {
     final stacked =
         MediaQuery.textScalerOf(context).scale(14) > 17 ||
         MediaQuery.sizeOf(context).width < 360;
-    return AccessibleAction(
-      label: '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}',
-      onPressed: onChanged,
+    final action = doneAt != null
+        ? null
+        : switch (ritual.ritual) {
+            AccueilRitual.breathe => const Breathe(breathingRitualDuration),
+            AccueilRitual.gratitude => const WriteJournal(gratitudePrompt),
+            _ => null,
+          };
+    final toggleLabel =
+        '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}';
+    final row = AccessibleAction(
+      label: action == null ? toggleLabel : 'Commencer · ${ritual.title}',
+      onPressed: action == null ? onChanged : () => onAction(action),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 55),
         child: Row(
@@ -578,10 +595,29 @@ class _RitualRow extends StatelessWidget {
               ),
             ),
             if (!stacked) detail,
-            _RitualCheck(done: doneAt != null),
+            if (action == null)
+              SizedBox(
+                width: AppDimensions.spacing48,
+                child: Center(child: _RitualCheck(done: doneAt != null)),
+              ),
           ],
         ),
       ),
+    );
+    if (action == null) return row;
+    return Row(
+      children: [
+        Expanded(child: row),
+        const SizedBox(width: AppDimensions.spacing12),
+        AccessibleAction(
+          label: toggleLabel,
+          onPressed: onChanged,
+          child: const SizedBox.square(
+            dimension: AppDimensions.spacing48,
+            child: Center(child: _RitualCheck(done: false)),
+          ),
+        ),
+      ],
     );
   }
 }

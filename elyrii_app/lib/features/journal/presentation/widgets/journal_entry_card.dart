@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -42,12 +43,35 @@ class JournalEntryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppDimensions.spacing8,
             children: [
-              Text.rich(
-                _marked(
-                  entry.title,
-                  AppTextStyles.titleSmall(color: context.textPrimary),
-                  dark,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      _marked(
+                        entry.title,
+                        AppTextStyles.titleSmall(color: context.textPrimary),
+                        dark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Modifier la note',
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: AppDimensions.iconSm,
+                    ),
+                    color: AppColors.journalAccent(dark),
+                    constraints: const BoxConstraints.tightFor(
+                      width: AppDimensions.spacing48,
+                      height: AppDimensions.spacing48,
+                    ),
+                    onPressed: () => showJournalEditor(
+                      context,
+                      provider: context.read<JournalProvider>(),
+                      entry: entry,
+                    ),
+                  ),
+                ],
               ),
               if ((entry.content ?? '').trim().isNotEmpty)
                 Text.rich(

@@ -163,7 +163,7 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         actions: [
           AccueilAnswerAction(
             label: 'Noter un bon moment',
-            action: WriteJournal('Un bon moment de ma journée'),
+            action: WriteJournal(gratitudePrompt),
             filled: true,
             icon: Symbols.edit_rounded,
           ),
@@ -188,7 +188,7 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
           ),
           AccueilAnswerAction(
             label: 'Écrire une note',
-            action: WriteJournal('Ce qui va bien aujourd’hui'),
+            action: WriteJournal(positiveDayPrompt),
             filled: false,
             icon: Symbols.edit_rounded,
           ),
@@ -247,6 +247,10 @@ class AccueilRitualInfo {
     required this.color,
   });
 }
+
+const gratitudePrompt = 'Un bon moment de ma journée';
+const positiveDayPrompt = 'Ce qui va bien aujourd’hui';
+const breathingRitualDuration = Duration(minutes: 2);
 
 const ritualsTitle = 'Activités du jour';
 

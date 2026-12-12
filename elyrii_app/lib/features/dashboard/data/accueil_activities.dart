@@ -192,6 +192,7 @@ class AccueilActivities extends ChangeNotifier {
 
   String _scope = 'guest';
   int _revision = 0;
+  int _session = 0;
   bool _disposed = false;
   AccueilActivitySnapshot _snapshot = AccueilActivitySnapshot(isLoading: true);
   Future<void> _writes = Future.value();
@@ -222,6 +223,7 @@ class AccueilActivities extends ChangeNotifier {
   /// Switches accounts: invalidates the old read before the first `await` and
   /// starts the new snapshot in a loading state.
   void onUserChanged({String? userId, bool isDemo = false}) {
+    _session++;
     _revision++;
     _scope = isDemo ? 'demo' : userId ?? 'guest';
     _remoteOwner = client != null && !isDemo ? userId : null;
@@ -493,6 +495,20 @@ class AccueilActivities extends ChangeNotifier {
     final index = raw['index'];
     if (day == null || index is! int || index < 0) return null;
     return JournalQuestionPick(day: day, index: index);
+  }
+
+  /// Bind a delayed completion to the current session, even if the user
+  /// changes accounts while the activity is open or a write is pending.
+  Future<bool> Function() completionFor(AccueilRitual ritual) {
+    final session = _session;
+    return () async {
+      final day = CivilDay.fromLocal(now());
+      await flushed;
+      if (_disposed || session != _session || _snapshot.error != null) {
+        return false;
+      }
+      return setRitualDone(day: day, ritual: ritual, done: true);
+    };
   }
 
   /// Desired ritual state. Checking twice keeps the first time; unchecking and

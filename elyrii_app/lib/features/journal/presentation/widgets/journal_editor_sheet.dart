@@ -12,6 +12,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../dashboard/data/accueil_activities.dart';
+import '../../../dashboard/domain/accueil_content.dart'
+    show gratitudePrompt, positiveDayPrompt;
 import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../../domain/journal_feed.dart';
@@ -211,6 +214,12 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         mood: mood,
       );
     } else {
+      final complete =
+          _prompt == gratitudePrompt || _prompt == positiveDayPrompt
+          ? context.read<AccueilActivities?>()?.completionFor(
+              AccueilRitual.gratitude,
+            )
+          : null;
       try {
         await widget.provider.saveDraft(_draftKey, {
           'title': _titleController.text,
@@ -244,7 +253,10 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               created.mood != mood)) {
         _revision++;
       }
-      if (created != null && mounted) {
+      if (created != null && _sameAccount && complete != null) {
+        unawaited(complete());
+      }
+      if (created != null && mounted && _sameAccount) {
         // The first save is a small victory the Accueil mascot can play even
         // after the sheet closes.
         context.read<MascotProvider>().react(MascotAnimations.cozy);

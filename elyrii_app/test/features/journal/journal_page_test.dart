@@ -6,6 +6,9 @@ import 'package:elyrii_app/core/storage/content_cipher.dart';
 import 'package:elyrii_app/core/theme/app_theme.dart';
 import 'package:elyrii_app/features/dashboard/data/accueil_activities.dart';
 import 'package:elyrii_app/features/dashboard/domain/civil_day.dart';
+import 'package:elyrii_app/features/dashboard/domain/accueil_content.dart'
+    show gratitudePrompt;
+import 'package:elyrii_app/features/journal/presentation/widgets/journal_sheets.dart';
 import 'package:elyrii_app/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:elyrii_app/features/journal/data/models/journal_entry_model.dart';
 import 'package:elyrii_app/features/journal/data/repositories/journal_repository.dart';
@@ -177,6 +180,51 @@ void main() {
       find.text('Ça paraît petit, mais pour moi ça compte.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('pencil opens the populated editor directly', (tester) async {
+    await _mount(tester, [_entry('table', 'Une place', 'Au soleil.', now)]);
+    await tester.ensureVisible(find.byTooltip('Modifier la note'));
+    await tester.tap(find.byTooltip('Modifier la note'));
+    await tester.pumpAndSettle();
+    final editor = tester.widget<JournalEditorSheet>(
+      find.byType(JournalEditorSheet),
+    );
+    expect(editor.entry?.id, 'table');
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller?.text,
+      'Au soleil.',
+    );
+  });
+
+  testWidgets('gratitude counts only when the new note is saved', (
+    tester,
+  ) async {
+    final repository = _Repository([])..failCreation = true;
+    final activities = await _mount(tester, [], repository: repository);
+    final context = tester.element(find.byType(JournalPage));
+    unawaited(
+      showJournalEditor(
+        context,
+        provider: context.read<JournalProvider>(),
+        initialPrompt: gratitudePrompt,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Au soleil.');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(activities.snapshot.rituals, isEmpty);
+    repository.failCreation = false;
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    await activities.flushed;
+    expect(
+      activities.snapshot.rituals[today]?.isDone(AccueilRitual.gratitude),
+      isTrue,
+    );
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('deleting from the reading page removes the entry', (

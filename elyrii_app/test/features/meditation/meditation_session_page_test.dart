@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:elyrii_app/core/network/api_client.dart';
+import 'package:elyrii_app/features/dashboard/data/accueil_activities.dart';
+import 'package:elyrii_app/core/storage/content_cipher.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/features/meditation/data/models/meditation_session_model.dart';
 import 'package:elyrii_app/features/meditation/data/repositories/meditation_repository.dart';
@@ -46,9 +48,11 @@ Future<void> openSession(
   WidgetTester tester,
   MeditationController controller, {
   bool nested = false,
+  AccueilActivities? activities,
 }) async {
   SharedPreferences.setMockInitialValues({});
   FlutterSecureStorage.setMockInitialValues({});
+  activities?.onUserChanged(userId: 'alice');
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -70,8 +74,11 @@ Future<void> openSession(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => MascotProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => MascotProvider()),
+        if (activities != null) ChangeNotifierProvider.value(value: activities),
+      ],
       child: MaterialApp.router(
         routerConfig: router,
         theme: AppTheme.darkTheme,
@@ -89,6 +96,36 @@ Future<void> openSession(
 }
 
 void main() {
+  for (final seconds in [119, 120]) {
+    testWidgets('breathing completion after $seconds active seconds', (
+      tester,
+    ) async {
+      final store = AccueilActivities(
+        cipher: ContentCipher(SecureStorageService()),
+      );
+      addTearDown(store.dispose);
+      final controller = MeditationController()
+        ..setBreathingType(BreathingType.coherence)
+        ..setDuration(2);
+      addTearDown(controller.dispose);
+      await openSession(tester, controller, activities: store);
+      for (var i = 0; i < seconds; i++) {
+        controller.tick();
+      }
+      if (!controller.isFinished) await controller.stopSession(finished: true);
+      await tester.pumpAndSettle();
+      await store.flushed;
+      expect(store.snapshot.error, isNull);
+      expect(controller.remainingSeconds, 120 - seconds);
+      expect(
+        store.snapshot.rituals.values.any(
+          (day) => day.isDone(AccueilRitual.breathe),
+        ),
+        seconds == 120,
+      );
+    });
+  }
+
   testWidgets('an interrupted save returns to its launcher exactly once', (
     tester,
   ) async {
