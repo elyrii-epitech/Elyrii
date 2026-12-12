@@ -1,12 +1,15 @@
 import { db } from "../config/db.config";
-import { challengesTable, userChallengesTable, type Challenge, type NewChallenge, type UserChallenge, type NewUserChallenge } from "../config/db/quest.table";
+import { challengesTable, generationRequestsTable, userChallengesTable, type Challenge, type NewChallenge, type UserChallenge, type NewUserChallenge } from "../config/db/quest.table";
 import { eq, and, notInArray, sql, lt, or, desc } from "drizzle-orm";
 import {userTable} from "../config/db/user.table";
 import {pointsLedgerTable} from "../config/db/reward.table";
 import {notificationsTable} from "../config/db/notification.table";
-import {initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
+import {generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
 import type {z} from "zod";
 import type {ChallengeProgress} from "../modules/quest/quest.types";
+
+type Proposal = z.infer<typeof proposalSchema>;
+type CreatedProposal = {template: Challenge; userChallenge: UserChallenge};
 
 class QuestRepository {
     async getUserChallengePage(userId: string, status: string | undefined, limit: number, cursor?: {date: Date; id: string}) {
@@ -75,10 +78,32 @@ class QuestRepository {
         return {...row.assignment, challenge: row.challenge};
     }
 
-    async createProposal(userId: string, input: z.infer<typeof proposalSchema>) {
+    async registerGenerationRequest(userId: string, requestId: string = crypto.randomUUID()) {
+        const request = generationRequestSchema.parse({version: 1, requestId, userId});
+        const inserted = await db.insert(generationRequestsTable).values({requestId, userId})
+            .onConflictDoNothing().returning({id: generationRequestsTable.requestId});
+        if (!inserted.length) {
+            const [existing] = await db.select({id: generationRequestsTable.requestId}).from(generationRequestsTable)
+                .where(and(eq(generationRequestsTable.requestId, requestId), eq(generationRequestsTable.userId, userId)));
+            if (!existing) throw new QuestRequestError("Generation request belongs to another account", 409);
+        }
+        return request;
+    }
+
+    async createProposal(userId: string, input: Proposal): Promise<CreatedProposal>;
+    async createProposal(userId: string, input: Proposal, requestId: string): Promise<CreatedProposal | null>;
+    async createProposal(userId: string, input: Proposal, requestId?: string) {
         return db.transaction(async tx => {
             const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
             if (!owner) throw new QuestRequestError("Account not found", 404);
+            if (requestId !== undefined) {
+                const binding = and(eq(generationRequestsTable.requestId, requestId), eq(generationRequestsTable.userId, userId));
+                const [request] = await tx.select({fulfilled: generationRequestsTable.fulfilled})
+                    .from(generationRequestsTable).where(binding);
+                if (!request) throw new QuestRequestError("Unknown generation request for account", 404);
+                if (request.fulfilled) return null;
+                await tx.update(generationRequestsTable).set({fulfilled: true}).where(binding);
+            }
             const [template] = await tx.insert(challengesTable).values({...input, source: "AI", constraints: input.constraints ?? null}).returning();
             const [assignment] = await tx.insert(userChallengesTable).values({userId, challengeId: template!.id, status: "PENDING", progress: {}}).returning();
             return {template: template!, userChallenge: assignment!};

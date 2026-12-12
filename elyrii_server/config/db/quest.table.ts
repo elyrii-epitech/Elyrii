@@ -1,4 +1,11 @@
-import { pgTable, uuid, text, timestamp, jsonb, index, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, jsonb, index, integer, boolean } from "drizzle-orm/pg-core";
+import { userTable } from "./user.table";
+
+export const generationRequestsTable = pgTable("quest_generation_requests", {
+    requestId: uuid("request_id").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => userTable.id, {onDelete: "cascade"}),
+    fulfilled: boolean("fulfilled").notNull().default(false),
+}, table => [index("quest_generation_requests_user_idx").on(table.userId)]);
 
 export const challengesTable = pgTable("challenges", {
     id: uuid("id").primaryKey().defaultRandom(),
