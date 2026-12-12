@@ -1,6 +1,8 @@
 import 'package:elyrii_app/app/router/app_router.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
+import 'package:elyrii_app/core/widgets/atmosphere.dart';
+import 'package:elyrii_app/core/widgets/mascot_contact_shadow.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/password_reset_page.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/register_page.dart';
@@ -50,12 +52,58 @@ void main() {
     await tester.pump();
   }
 
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 844),
+    Size(844, 390),
+    Size(768, 1024),
+  ]) {
+    testWidgets(
+      'the mascot stays on the grass on both login screens at $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(host(const LoginPage()));
+        void checkGround() {
+          final meadow = tester.getRect(find.byType(Atmosphere));
+          final shadow = tester.getCenter(find.byType(MascotContactShadow));
+          expect(shadow.dx, closeTo(meadow.center.dx, 1));
+          expect(
+            (shadow.dy - meadow.top) / meadow.height,
+            inInclusiveRange(.80, .86),
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        checkGround();
+        final button = find.text('Se connecter');
+        expect(find.text('Explorer sans compte').hitTestable(), findsOneWidget);
+        expect(
+          tester
+              .getRect(button)
+              .overlaps(tester.getRect(find.byType(MascotContactShadow))),
+          isFalse,
+        );
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        checkGround();
+        expect(
+          tester.getTopLeft(find.text('Content de te revoir.')).dy,
+          greaterThan(
+            tester.getBottomLeft(find.byType(MascotContactShadow)).dy,
+          ),
+        );
+      },
+    );
+  }
+
   testWidgets('welcome enters login and empty login never sends credentials', (
     tester,
   ) async {
     await tester.pumpWidget(host(const LoginPage()));
     expect(find.byType(TextFormField), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Commencer'));
+    await tester.tap(find.bySemanticsLabel('Se connecter'));
     await tester.pump();
     await tap(tester, 'Se connecter');
     expect(find.text('Entre une adresse email valide.'), findsOneWidget);
@@ -75,6 +123,13 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(2), 'court');
       await tap(tester, 'Créer mon compte');
       expect(find.text('Utilise au moins 8 caractères.'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).at(2))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
       expect(
         find.text(
           'Lis les informations sur Elyrii et tes données avant de créer ton compte.',
@@ -131,7 +186,7 @@ void main() {
       withServices(MaterialApp.router(routerConfig: router)),
     );
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Commencer'));
+    await tester.tap(find.bySemanticsLabel('Se connecter'));
     await tester.pump();
     await tester.enterText(
       find.byType(TextFormField).first,

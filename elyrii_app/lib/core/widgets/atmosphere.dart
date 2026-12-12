@@ -17,7 +17,14 @@ enum Landscape {
 /// Non-interactive background, independent of the scrolling foreground and
 /// the live mascot. Decode once per size class, including during transitions.
 class Atmosphere extends StatelessWidget {
-  const Atmosphere(this.scene, {super.key, this.thumbnail = false});
+  const Atmosphere(
+    this.scene, {
+    super.key,
+    this.thumbnail = false,
+    this.alignment,
+  });
+
+  final Alignment? alignment;
 
   final Landscape scene;
   final bool thumbnail;
@@ -37,9 +44,11 @@ class Atmosphere extends StatelessWidget {
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
-          alignment: scene == Landscape.window
-              ? Alignment.bottomCenter
-              : Alignment.center,
+          alignment:
+              alignment ??
+              (scene == Landscape.window
+                  ? Alignment.bottomCenter
+                  : Alignment.center),
           excludeFromSemantics: true,
           gaplessPlayback: true,
           color: dark ? const Color(0x96110C38) : null,

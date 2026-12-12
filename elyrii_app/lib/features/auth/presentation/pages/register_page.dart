@@ -34,11 +34,15 @@ class _RegisterPageState extends State<RegisterPage> {
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   final _form = GlobalKey<FormState>();
+  final _focus = List.generate(4, (_) => FocusNode());
   bool _submitted = false;
   bool _consent = false;
   String? _message;
   @override
   void dispose() {
+    for (final node in _focus) {
+      node.dispose();
+    }
     _name.dispose();
     _email.dispose();
     _password.dispose();
@@ -50,13 +54,26 @@ class _RegisterPageState extends State<RegisterPage> {
     final auth = context.read<AuthProvider>();
     if (auth.isLoading) return;
     setState(() => _submitted = true);
-    final valid = _form.currentState!.validate();
+    final invalid = _form.currentState!.validateGranularly();
     if (!_consent) {
       setState(
         () => _message = 'Lis les informations sur Elyrii et tes données avant de créer ton compte.',
       );
     }
-    if (!valid || !_consent) return;
+    if (invalid.isNotEmpty) {
+      final first = invalid.first;
+      first.context
+          .findAncestorWidgetOfExactType<ArrivalField>()
+          ?.focusNode
+          ?.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (first.mounted) {
+          Scrollable.ensureVisible(first.context, alignment: .25);
+        }
+      });
+      return;
+    }
+    if (!_consent) return;
     setState(() => _message = null);
     final user = context.read<UserProvider>();
     final name = _name.text.trim();
@@ -117,6 +134,7 @@ class _RegisterPageState extends State<RegisterPage> {
             children: [
               ArrivalField(
                 controller: _name,
+                focusNode: _focus[0],
                 label: 'Prénom',
                 icon: Icons.person_outline_rounded,
                 enabled: !busy,
@@ -128,6 +146,7 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _email,
+                focusNode: _focus[1],
                 label: 'Email',
                 icon: Icons.mail_outline_rounded,
                 enabled: !busy,
@@ -141,6 +160,7 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _password,
+                focusNode: _focus[2],
                 label: 'Mot de passe',
                 icon: Icons.lock_outline_rounded,
                 password: true,
@@ -183,6 +203,7 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _confirmation,
+                focusNode: _focus[3],
                 label: 'Confirmer le mot de passe',
                 icon: matches
                     ? Icons.check_circle_outline_rounded

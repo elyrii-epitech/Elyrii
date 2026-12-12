@@ -83,7 +83,14 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     }
   }
 
-  Future<void> _next({bool skip = false}) async {
+  Future<void> _finish() async {
+    await context.read<SecureStorageService>().setProfileSetupCompleted();
+    if (!mounted) return;
+    context.read<ValueNotifier<bool>>().value = true;
+    context.go(AppRoutes.home);
+  }
+
+  Future<void> _next({bool skip = false, bool skipAll = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -92,6 +99,10 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     final user = context.read<UserProvider>();
     final dashboard = context.read<DashboardProvider>();
     try {
+      if (skipAll) {
+        await _finish();
+        return;
+      }
       if (!skip && (_step == _Step.name || _step == _Step.goal)) {
         final name = _name.text.trim();
         if ((_step == _Step.name && name.isNotEmpty) ||
@@ -129,7 +140,6 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       if (_step == _Step.look) {
         final mascot = context.read<MascotProvider>();
         final store = context.read<AccueilActivities>();
-        final storage = context.read<SecureStorageService>();
         final saved = await mascot.saveCustomization(
           _draft,
           completedChallenges: 0,
@@ -154,10 +164,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           }
           return;
         }
-        await storage.setProfileSetupCompleted();
-        if (!mounted) return;
-        context.read<ValueNotifier<bool>>().value = true;
-        context.go(AppRoutes.home);
+        await _finish();
       } else {
         setState(() => _step = _Step.values[_step.index + 1]);
       }
@@ -269,9 +276,19 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               onPressed: _next,
             ),
             if (_step != _Step.look)
-              TextButton(
-                onPressed: _busy ? null : () => _next(skip: true),
-                child: const Text('Passer'),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: AppDimensions.spacing12,
+                children: [
+                  TextButton(
+                    onPressed: _busy ? null : () => _next(skip: true),
+                    child: const Text('Passer'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _next(skipAll: true),
+                    child: const Text('Tout passer'),
+                  ),
+                ],
               ),
             const SizedBox(height: AppDimensions.spacing12),
             if (_step != _Step.goal)

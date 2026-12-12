@@ -63,8 +63,14 @@ class _LoginPageState extends State<LoginPage> {
     if (auth.isLoading) return;
     await auth.startDemoSession();
     if (!mounted) return;
-    context.read<ValueNotifier<bool>>().value = false;
-    context.go(AppRoutes.profileSetup);
+    if (!auth.isDemoSession) {
+      setState(
+        () => _error = auth.error ?? 'La démo est indisponible. Réessaie.',
+      );
+      return;
+    }
+    context.read<ValueNotifier<bool>>().value = true;
+    context.go(AppRoutes.home);
   }
 
   @override
@@ -73,30 +79,68 @@ class _LoginPageState extends State<LoginPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     if (_welcome) {
       return Scaffold(
-        backgroundColor: dark
-            ? AppColors.scaffoldDark
-            : AppColors.scaffoldLight,
+        backgroundColor: AppColors.sectionBody(dark),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               maxWidth: AppDimensions.maxContentWidth,
             ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ArrivalScene(launch: true),
-                Positioned(
-                  left: AppDimensions.pageHorizontalPadding,
-                  right: AppDimensions.pageHorizontalPadding,
-                  bottom:
-                      MediaQuery.paddingOf(context).bottom +
-                      AppDimensions.spacing32,
-                  child: ArrivalButton(
-                    label: 'Commencer',
-                    onPressed: () => setState(() => _welcome = false),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final actions = SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.fromLTRB(
+                    AppDimensions.pageHorizontalPadding,
+                    AppDimensions.spacing16,
+                    AppDimensions.pageHorizontalPadding,
+                    AppDimensions.spacing32,
                   ),
-                ),
-              ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppDimensions.spacing12,
+                      children: [
+                        if (_error != null) ArrivalFeedback(_error),
+                        ArrivalButton(
+                          label: 'Se connecter',
+                          onPressed: busy
+                              ? null
+                              : () => setState(() {
+                                  _welcome = false;
+                                  _error = null;
+                                }),
+                        ),
+                        ArrivalButton(
+                          label: 'Explorer sans compte',
+                          busy: busy,
+                          secondary: true,
+                          onPressed: _demo,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                const hero = Expanded(child: ArrivalScene(launch: true));
+                if (box.maxWidth > box.maxHeight * 1.25) {
+                  return Row(
+                    children: [
+                      hero,
+                      Expanded(child: actions),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    hero,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .64,
+                      ),
+                      child: actions,
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -104,7 +148,6 @@ class _LoginPageState extends State<LoginPage> {
     }
     return ArrivalFrame(
       title: 'Connexion',
-      bubble: 'Content de te revoir.',
       onBack: () => setState(() => _welcome = true),
       onInfo: () => showArrivalInfo(
         context,
@@ -118,7 +161,7 @@ class _LoginPageState extends State<LoginPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Se connecter',
+                'Content de te revoir.',
                 style: AppTextStyles.titleLarge(color: context.textPrimary),
               ),
               const SizedBox(height: AppDimensions.spacing20),

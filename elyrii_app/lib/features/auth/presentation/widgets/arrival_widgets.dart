@@ -67,19 +67,127 @@ class ArrivalScene extends StatelessWidget {
     final compact =
         MediaQuery.textScalerOf(context).scale(17) > 20 ||
         MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth;
-    final size = launch
-        ? AppDimensions.arrivalLaunchHero
-        : AppDimensions.arrivalHeroSize -
-              (compact ? AppDimensions.spacing48 : 0);
-    final character = SizedBox.square(
+    if (launch) {
+      return LayoutBuilder(
+        builder: (context, box) {
+          // Keep the sun in the frame on tall displays. Extend only the sky.
+          final height = box.maxHeight.clamp(0.0, box.maxWidth * 1.36);
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          final sky = AppColors.sectionSky(dark);
+          final ground = AppColors.sectionBody(dark);
+          final size = (height * .7).clamp(
+            0.0,
+            AppDimensions.arrivalLaunchHero,
+          );
+          final feet = height * (1 - _meadowLine);
+          final head = feet + size * .7;
+          return ColoredBox(
+            color: sky,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: height,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const Atmosphere(
+                        Landscape.meadow,
+                        alignment: _meadowAlignment,
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, .19, .86, 1],
+                            colors: [
+                              sky,
+                              sky.withValues(alpha: 0),
+                              ground.withValues(alpha: 0),
+                              ground,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (size > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: feet - size * _footInset,
+                    child: Center(child: _character(context, size)),
+                  ),
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top,
+                  left: AppDimensions.spacing24,
+                  right: AppDimensions.spacing24,
+                  bottom: head + AppDimensions.spacing12,
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'elyrii',
+                        style: AppTextStyles.wordmark(
+                          color: context.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    final size =
+        AppDimensions.arrivalHeroSize - (compact ? AppDimensions.spacing48 : 0);
+    final meadow = decor == MascotDecor.arches;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (meadow)
+          const Atmosphere(Landscape.meadow, alignment: _meadowAlignment)
+        else
+          AccueilScene(decor: decor),
+        Positioned(
+          top: meadow
+              ? AppDimensions.arrivalSceneHeight * _meadowLine -
+                    size * (1 - _footInset)
+              : AppDimensions.arrivalSheetTop - size,
+          left: 0,
+          right: 0,
+          child: Center(child: _character(context, size)),
+        ),
+      ],
+    );
+  }
+
+  // The meadow begins below the lake. Align the same point in the source
+  // image and in its viewport, even when BoxFit.cover crops a wide display.
+  static const _meadowLine = .83;
+  static const _meadowAlignment = Alignment(0, 2 * _meadowLine - 1);
+  // Transparent space underneath the feet in the square mascot viewport.
+  static const _footInset = .115;
+
+  Widget _character(BuildContext context, double size) {
+    final shadowWidth = size * .48;
+    return SizedBox.square(
       dimension: size,
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
           Positioned(
-            bottom: size * .065,
+            // Center the ellipse on the contact point.
+            bottom: size * _footInset - shadowWidth * .09,
             child: MascotContactShadow(
-              width: size * .48,
+              width: shadowWidth,
               elevation: -hop / AppDimensions.accueilHopDistance,
               isDark: Theme.of(context).brightness == Brightness.dark,
             ),
@@ -99,44 +207,6 @@ class ArrivalScene extends StatelessWidget {
           ),
         ],
       ),
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AccueilScene(decor: decor),
-        if (launch)
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.only(
-                bottom: AppDimensions.spacing48 + AppDimensions.spacing32,
-              ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      character,
-                      Text(
-                        'elyrii',
-                        style: AppTextStyles.wordmark(
-                          color: context.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          )
-        else
-          Positioned(
-            top: AppDimensions.arrivalSheetTop - size,
-            left: 0,
-            right: 0,
-            child: Center(child: character),
-          ),
-      ],
     );
   }
 }
@@ -392,6 +462,7 @@ class ArrivalField extends StatefulWidget {
   final bool password;
   final bool enabled;
   final String? helperText;
+  final FocusNode? focusNode;
   final String? Function(String?)? validator;
   final List<String>? autofillHints;
   final TextInputType? keyboardType;
@@ -406,6 +477,7 @@ class ArrivalField extends StatefulWidget {
     this.password = false,
     this.enabled = true,
     this.helperText,
+    this.focusNode,
     this.validator,
     this.autofillHints,
     this.keyboardType,
@@ -427,6 +499,7 @@ class _ArrivalFieldState extends State<ArrivalField> {
       borderSide: BorderSide.none,
     );
     return TextFormField(
+      focusNode: widget.focusNode,
       controller: widget.controller,
       enabled: widget.enabled,
       obscureText: widget.password && !_visible,

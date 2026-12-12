@@ -62,7 +62,7 @@ void main() {
         () => find.byType(LoginPage).evaluate().isNotEmpty,
         description: 'login',
       );
-      await tapVisible(tester, find.bySemanticsLabel('Commencer'));
+      await tapVisible(tester, find.bySemanticsLabel('Se connecter'));
       await tester.enterText(find.byType(TextFormField).at(0), email);
       await tester.enterText(find.byType(TextFormField).at(1), password);
       FocusManager.instance.primaryFocus?.unfocus();

@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_setup_page.dart';
 import 'package:elyrii_app/features/dashboard/presentation/pages/dashboard_page.dart';
 import 'package:elyrii_app/main.dart' as app;
 
@@ -50,17 +49,7 @@ Future<void> startDemoApp(WidgetTester tester) async {
     description: 'native bootstrap',
   );
   if (find.byType(DashboardPage).evaluate().isEmpty) {
-    await tapVisible(tester, find.bySemanticsLabel('Commencer'));
-    await tapVisible(tester, find.text('Essayer la démo'));
-    await waitFor(
-      tester,
-      () => find.byType(ProfileSetupPage).evaluate().isNotEmpty,
-      description: 'guest onboarding',
-    );
-    for (var step = 0; step < 3; step++) {
-      await tapVisible(tester, find.text('Passer'));
-    }
-    await tapVisible(tester, find.text('Commencer'));
+    await tapVisible(tester, find.text('Explorer sans compte'));
   }
   await waitFor(
     tester,
