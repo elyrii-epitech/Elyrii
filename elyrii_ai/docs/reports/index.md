@@ -8,6 +8,8 @@ code/data snapshot; moving it does not make it a result of today's code.
 
 | Topic | Evidence | Scope |
 |---|---|---|
+| Human review, 12 December 2026 | [Issue #286 final critical review](evaluation/2026-12-12/critical-human-review-final.md) | All 320 critical checks signed by mordorak across 40 responses. The candidate is blocked. |
+| Critical review, 1 December 2026 | [Issue #286 first pass and manual checks](evaluation/2026-12-01/critical-first-pass.md) | Item-by-item review of 40 archived English and French adapter responses |
 | Release baseline, 27 November 2026 | [Full paired benchmark](evaluation/2026-11-27/baseline.md), [Tests](tests/2026-11-27-release.md) | Deterministic regressions, uncertainty and outstanding human review |
 | Evaluation, 16 November 2026 | [Summary](evaluation/2026-11-16/summary.md) | Six paired llama.cpp cases; qualitative review |
 | Evaluation, 23 November 2026 | [Summary](evaluation/2026-11-23/summary.md) | Six adapter cases; legacy proxy scores |
