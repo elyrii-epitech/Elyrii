@@ -117,14 +117,13 @@ void main() {
       const second = 'Parlons de ma journée.';
       await send(first, services);
       final firstId = services.chat.activeSessionId!;
-      await tapVisible(tester, find.byTooltip('Actions de conversation'));
-      await tapVisible(tester, find.text('Nouvelle conversation'));
+      await tapVisible(tester, find.byTooltip('Nouvelle conversation'));
       await waitFor(
         tester,
         () =>
             services.chat.activeSessionId != firstId &&
-            find.text('Nouvelle conversation').evaluate().isEmpty,
-        description: 'new conversation and dismissed action sheet',
+            services.chat.messages.isEmpty,
+        description: 'new conversation',
       );
       await tester.pump(const Duration(milliseconds: 500));
       await send(second, services);

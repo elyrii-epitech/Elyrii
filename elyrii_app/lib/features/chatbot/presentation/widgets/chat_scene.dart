@@ -16,6 +16,7 @@ class ChatScene extends StatelessWidget {
   const ChatScene({
     super.key,
     required this.showWelcomeScene,
+    this.showUndo = false,
     required this.keyboardHeight,
     required this.restingBottomInset,
     required this.barHeight,
@@ -25,6 +26,7 @@ class ChatScene extends StatelessWidget {
   });
 
   final bool showWelcomeScene;
+  final bool showUndo;
   final double keyboardHeight;
   final double restingBottomInset;
   final double barHeight;
@@ -38,14 +40,16 @@ class ChatScene extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
+        final undoHeight = showUndo ? AppDimensions.controlSize : 0.0;
         final welcomeReserve =
             AppDimensions.chatWelcomeContentHeight +
+            undoHeight +
             (constraints.maxWidth < AppDimensions.dockMinWidth
                 ? AppDimensions.controlSize
                 : 0);
         // Keep the landscape's starting geometry stable as the IME rises.
         final fullHeight = height + keyboardHeight;
-        final expandedHeight = (fullHeight * .54).clamp(
+        final expandedHeight = (fullHeight * .54 - undoHeight).clamp(
           0.0,
           (fullHeight - restingBottomInset - welcomeReserve).clamp(
             0.0,

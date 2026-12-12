@@ -76,9 +76,7 @@ void main() {
         ]);
         expect(freshSession, isNot(anyOf(history.first.id, history.second.id)));
         await tester.enterText(find.byType(TextField), 'Brouillon conservé');
-        await tester.tap(find.byTooltip('Actions de conversation'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Historique des conversations'));
+        await tester.tap(find.byTooltip('Historique des conversations'));
         await tester.pumpAndSettle();
         history.gate = Completer<void>();
         history.fail = fail;

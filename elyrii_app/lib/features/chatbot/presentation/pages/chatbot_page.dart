@@ -6,8 +6,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../providers/chatbot_provider.dart';
 import '../widgets/chat_composer.dart';
@@ -35,6 +35,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
   bool _hasText = false;
   final _submitting = <String?>{};
   int _draftRevision = 0;
+  ({String? previous, String session, TextEditingValue draft})? _undo;
   bool _showCrisisBanner = false;
   bool _keyboardWasOpen = false;
   double _restingBottomInset = 0;
@@ -54,6 +55,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     if (text == _previousText) return;
     _previousText = text;
     _draftRevision++;
+    _undo = null;
     final hasText = text.trim().isNotEmpty;
     final showCrisisBanner = _showCrisisBanner || containsCrisisKeyword(text);
     if (_hasText != hasText || _showCrisisBanner != showCrisisBanner) {
@@ -135,49 +137,54 @@ class _ChatbotPageState extends State<ChatbotPage> {
     _focusNode.requestFocus();
   }
 
-  void _startNewConversation() {
+  Future<void> _startNewConversation() async {
     _focusNode.unfocus();
+    final provider = context.read<ChatbotProvider>();
+    final previous = provider.activeSessionId;
+    final hasHistory = provider.messages.isNotEmpty;
+    final draft = _textController.value;
+    final revision = _draftRevision;
+    await provider.startNewConversation();
+    if (!mounted ||
+        previous == provider.activeSessionId ||
+        revision != _draftRevision) {
+      return;
+    }
+    final session = provider.activeSessionId;
     _textController.clear();
-    setState(() => _showCrisisBanner = false);
-    context.read<ChatbotProvider>().startNewConversation();
+    setState(() {
+      _showCrisisBanner = false;
+      _undo = session != null && draft.text.trim().isNotEmpty
+          ? (
+              previous: hasHistory ? previous : null,
+              session: session,
+              draft: draft,
+            )
+          : null;
+    });
+  }
+
+  Future<void> _undoNewConversation() async {
+    final undo = _undo;
+    final provider = context.read<ChatbotProvider>();
+    if (undo == null || provider.activeSessionId != undo.session) return;
+    if (undo.previous case final previous?) {
+      await provider.loadSession(previous);
+      if (!mounted ||
+          _undo != undo ||
+          provider != context.read<ChatbotProvider>() ||
+          (provider.activeSessionId != previous &&
+              provider.activeSessionId != undo.session)) {
+        return;
+      }
+    }
+    _textController.value = undo.draft;
+    _focusNode.requestFocus();
   }
 
   void _showHistory() {
     _focusNode.unfocus();
     ChatHistorySheet.show(context, onNewConversation: _startNewConversation);
-  }
-
-  void _showActions() {
-    _focusNode.unfocus();
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppSheetRoute<void>(
-        reduced: MediaQuery.disableAnimationsOf(context),
-        builder: (sheetContext) => AppSheetPanel(
-          title: 'Conversation',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_square),
-                title: const Text('Nouvelle conversation'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _startNewConversation();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: const Text('Historique des conversations'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _showHistory();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -232,6 +239,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 780),
             child: ChatScene(
+              showUndo: _undo != null && _undo!.session == sessionId,
               showWelcomeScene: showWelcomeScene,
               keyboardHeight: keyboardHeight,
               restingBottomInset: _restingBottomInset,
@@ -245,7 +253,14 @@ class _ChatbotPageState extends State<ChatbotPage> {
                   icon: Icons.menu_rounded,
                   onPressed: _showHistory,
                 ),
-                actions: const [EmergencyResourcesButton(compact: true)],
+                actions: [
+                  LiquidGlassIconButton(
+                    tooltip: 'Nouvelle conversation',
+                    icon: Icons.edit_square,
+                    onPressed: _startNewConversation,
+                  ),
+                  const EmergencyResourcesButton(compact: true),
+                ],
               ),
               child: _buildChatBody(
                 isDark,
@@ -329,6 +344,28 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                   ),
                                 ),
                         ),
+                        if (_undo != null && _undo!.session == sessionId)
+                          Semantics(
+                            liveRegion: true,
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Nouvelle conversation ouverte.',
+                                  style: AppTextStyles.bodySmall(
+                                    color: context.textSecondary,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: loadingSession
+                                      ? null
+                                      : _undoNewConversation,
+                                  child: const Text('Annuler'),
+                                ),
+                              ],
+                            ),
+                          ),
                         CrisisDetectionBanner(
                           visible: _showCrisisBanner,
                           onDismiss: () =>
@@ -345,7 +382,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
         ChatComposer(
           controller: _textController,
           focusNode: _focusNode,
-          onShowActions: _showActions,
           onSend:
               _hasText && !_submitting.contains(sessionId) && !loadingSession
               ? _sendMessage

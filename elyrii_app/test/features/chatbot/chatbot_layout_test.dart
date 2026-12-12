@@ -218,6 +218,37 @@ void main() {
     );
   }
 
+  testWidgets(
+    'undo new chat restores unsent text without replacing a newer draft',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      await _showChat(tester, provider, const Size(390, 844));
+      final input = find.byType(TextField);
+      for (final replacement in ['', 'Plus récent']) {
+        await tester.enterText(input, 'Brouillon');
+        await tester.tap(find.byTooltip('Nouvelle conversation'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+        if (replacement.isNotEmpty) await tester.enterText(input, replacement);
+        if (replacement.isEmpty) {
+          await tester.tap(find.text('Annuler'));
+        } else {
+          await tester.pump();
+          expect(find.text('Annuler'), findsNothing);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          replacement.isEmpty ? 'Brouillon' : replacement,
+        );
+      }
+    },
+  );
+
   testWidgets('a multiline composer stays above the landscape keyboard', (
     tester,
   ) async {
@@ -262,9 +293,7 @@ void main() {
       await tester.tap(send);
       await tester.pump();
       final oldId = provider.activeSessionId;
-      await tester.tap(find.byTooltip('Actions de conversation'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Nouvelle conversation'));
+      await tester.tap(find.byTooltip('Nouvelle conversation'));
       await tester.pumpAndSettle();
 
       await tester.enterText(input, 'Bonjour');

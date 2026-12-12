@@ -9,7 +9,6 @@ class ChatComposer extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
-    required this.onShowActions,
     required this.onSend,
     required this.bottomClearance,
     required this.availableHeight,
@@ -18,7 +17,6 @@ class ChatComposer extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final VoidCallback onShowActions;
   final VoidCallback? onSend;
   final double bottomClearance;
   final double availableHeight;
@@ -63,15 +61,7 @@ class ChatComposer extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            IconButton(
-              onPressed: onShowActions,
-              tooltip: 'Actions de conversation',
-              style: IconButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                foregroundColor: foreground,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 28),
-            ),
+            const SizedBox(width: AppDimensions.spacing12),
             Expanded(
               child: Semantics(
                 label: 'Message à l’assistant IA',
