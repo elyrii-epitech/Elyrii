@@ -15,9 +15,14 @@ import '../../data/entities/chat_session.dart';
 import '../providers/chatbot_provider.dart';
 
 class ChatHistorySheet extends StatelessWidget {
-  const ChatHistorySheet({super.key});
+  const ChatHistorySheet({super.key, this.onNewConversation});
 
-  static Future<void> show(BuildContext context) {
+  final VoidCallback? onNewConversation;
+
+  static Future<void> show(
+    BuildContext context, {
+    required VoidCallback onNewConversation,
+  }) {
     unawaited(context.read<ChatbotProvider>().refreshHistory());
     return Navigator.of(context, rootNavigator: true).push<void>(
       AppSheetRoute<void>(
@@ -27,7 +32,7 @@ class ChatHistorySheet extends StatelessWidget {
           scrollable: false,
           child: SizedBox(
             height: MediaQuery.sizeOf(context).height * .7,
-            child: const ChatHistorySheet(),
+            child: ChatHistorySheet(onNewConversation: onNewConversation),
           ),
         ),
       ),
@@ -46,49 +51,36 @@ class ChatHistorySheet extends StatelessWidget {
         return CustomScrollView(
           physics: const ClampingScrollPhysics(),
           slivers: [
-            if (provider.loadingSession)
+            if (provider.loadingSession || provider.loadingHistory)
               const SliverToBoxAdapter(child: LinearProgressIndicator()),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppDimensions.spacing20,
-                  AppDimensions.spacing8,
-                  AppDimensions.spacing20,
-                  0,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
+            if (sessions.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spacing20,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () {
+                        ElyriiHaptics.medium();
+                        (onNewConversation ?? provider.startNewConversation)();
+                        Navigator.pop(context);
+                      },
                       child: Text(
-                        'Historique',
-                        style: AppTextStyles.titleLarge(
-                          color: context.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (sessions.isNotEmpty)
-                      TextButton(
-                        onPressed: () {
-                          ElyriiHaptics.medium();
-                          provider.startNewConversation();
-                          Navigator.pop(context);
-                        },
-                        child: Text(
-                          'Nouvelle conversation',
-                          style: AppTextStyles.titleSmall(
-                            color: AppColors.readableAccent(
-                              AppColors.primary,
-                              isDark:
-                                  Theme.of(context).brightness ==
-                                  Brightness.dark,
-                            ),
+                        'Nouvelle conversation',
+                        style: AppTextStyles.titleSmall(
+                          color: AppColors.readableAccent(
+                            AppColors.primary,
+                            isDark:
+                                Theme.of(context).brightness == Brightness.dark,
                           ),
                         ),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
-            ),
             if (provider.error != null)
               SliverToBoxAdapter(
                 child: Padding(
@@ -104,9 +96,11 @@ class ChatHistorySheet extends StatelessWidget {
                   onPressed: () => _importLegacy(context, provider),
                 ),
               ),
-            if (sessions.isEmpty)
-              SliverToBoxAdapter(child: _buildEmptyState(context))
-            else
+            if (sessions.isEmpty &&
+                !provider.loadingHistory &&
+                provider.error == null)
+              SliverToBoxAdapter(child: _buildEmptyState(context)),
+            if (sessions.isNotEmpty)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
                   AppDimensions.spacing20,

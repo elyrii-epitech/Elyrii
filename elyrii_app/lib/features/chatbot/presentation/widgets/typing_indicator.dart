@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
-import 'chat_message_bubble.dart' show ChatBubbleStyles;
+import 'chat_message_bubble.dart' show ChatBubbleStyles, ChatMascotAvatar;
 
 class TypingIndicator extends StatefulWidget {
   const TypingIndicator({super.key});
@@ -88,22 +88,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(
-                    alpha: isDark ? 0.18 : 0.10,
-                  ),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const ImageIcon(
-                  AssetImage('assets/brand/navbar_app_icon.png'),
-                  size: 20,
-                  color: AppColors.primary,
-                ),
-              ),
+              const ChatMascotAvatar(),
               const SizedBox(width: AppDimensions.spacing12),
               Container(
                 padding: const EdgeInsets.symmetric(

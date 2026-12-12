@@ -28,8 +28,8 @@ class ChatbotProvider extends ChangeNotifier {
        _ownsHistory = history == null,
        _connector = connector ?? openChatConnection {
     ready = initialOwner == null
-        ? synchronizeAccount()
-        : _synchronizeAccount(ownerOverride: initialOwner);
+        ? synchronizeAccount(openLatest: false)
+        : onUserChanged(initialOwner, openLatest: false);
   }
   final SecureStorageService _storage;
   final ChatHistoryService _history;
@@ -58,11 +58,16 @@ class ChatbotProvider extends ChangeNotifier {
   bool _hasMoreSessions = false;
   bool _hasLegacyHistory = false;
   String? _error;
+  String? _connectionError;
   ChatConnection? _socket;
   Future<void>? _connecting;
   int _connectionRevision = 0;
   Future<void> _writes = Future.value();
-  Future<void> _accountSync = Future.value();
+  int _ownerRequest = 0;
+  Future<void> _accountBinding = Future.value();
+  Future<void>? _ownerLookup;
+  bool _loadingInitialHistory = false;
+  Future<void>? _historyRefresh;
   late Future<void> ready;
 
   List<ChatMessage> get messages => _messageView;
@@ -78,30 +83,57 @@ class ChatbotProvider extends ChangeNotifier {
   bool get loadingOlder => _loadingOlder;
   bool get hasLegacyHistory => _hasLegacyHistory;
   String? get error => _error;
+  bool get loadingHistory => _loadingInitialHistory || _historyRefresh != null;
   Future<void> get flushed => _writes;
 
   void _notify() {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> synchronizeAccount() =>
-      ready = _accountSync = _accountSync.then((_) => _synchronizeAccount());
-
-  Future<void> onUserChanged(String? owner) {
-    return ready = _synchronizeAccount(ownerOverride: owner ?? 'local-guest');
+  Future<void> synchronizeAccount({bool openLatest = true}) {
+    final request = ++_ownerRequest;
+    late final Future<void> lookup;
+    lookup = _storage
+        .getUserId()
+        .then<void>((owner) {
+          if (_disposed || request != _ownerRequest) return;
+          unawaited(
+            _bindAccount(owner ?? 'local-guest', openLatest: openLatest),
+          );
+        })
+        .whenComplete(() {
+          if (identical(_ownerLookup, lookup)) _ownerLookup = null;
+        });
+    _ownerLookup = lookup;
+    return ready = lookup.then((_) => _accountBinding);
   }
 
-  Future<void> _synchronizeAccount({String? ownerOverride}) async {
-    final owner = ownerOverride ?? await _storage.getUserId() ?? 'local-guest';
-    if (_disposed || owner == _owner) return;
+  Future<void> onUserChanged(String? owner, {bool openLatest = true}) {
+    ++_ownerRequest;
+    _ownerLookup = null;
+    return ready = _bindAccount(owner ?? 'local-guest', openLatest: openLatest);
+  }
+
+  Future<void> _bindAccount(String owner, {required bool openLatest}) {
+    if (_disposed || owner == _owner) return _accountBinding;
+    return _accountBinding = _synchronizeAccount(owner, openLatest: openLatest);
+  }
+
+  Future<void> _synchronizeAccount(
+    String owner, {
+    required bool openLatest,
+  }) async {
     final generation = ++_generation;
-    _selection++;
+    final selection = ++_selection;
+    _loadingInitialHistory = true;
+    _historyRefresh = null;
     _loadingSession = false;
     _owner = owner;
     _messages.clear();
     _sessions.clear();
     _clearPending();
     _deleted.clear();
+    _hasLegacyHistory = false;
     _activeSession = ChatSession.create();
     _hasMoreMessages = false;
     _hasMoreSessions = false;
@@ -110,21 +142,40 @@ class ChatbotProvider extends ChangeNotifier {
     await disconnect();
     try {
       await _writes;
+      if (_disposed || generation != _generation) return;
       final sessions = await _history.sessions(owner);
+      if (_disposed || generation != _generation) return;
       final legacy = await _history.hasLegacyHistory();
       if (_disposed || generation != _generation) return;
-      _sessions.addAll(sessions);
+      // A new conversation can receive messages while the initial list is in flight.
+      final currentIds = _sessions.map((session) => session.id).toSet();
+      _sessions.addAll(
+        sessions.where(
+          (session) =>
+              !currentIds.contains(session.id) &&
+              !_deleted.contains(session.id),
+        ),
+      );
       _sessionCursor = sessions.lastOrNull;
       _hasMoreSessions = sessions.length == ChatHistoryService.pageSize;
       _hasLegacyHistory = legacy;
-      if (sessions.isNotEmpty) await _selectSession(sessions.first);
+      if (openLatest &&
+          selection == _selection &&
+          _messages.isEmpty &&
+          _sessions.isNotEmpty) {
+        await _selectSession(_sessions.first);
+      }
     } catch (e) {
       if (generation == _generation) {
         _error = 'Impossible de charger l’historique local.';
       }
       AppDiagnostics.record('chat_history_load_failed', e);
+    } finally {
+      if (generation == _generation) {
+        _loadingInitialHistory = false;
+        _notify();
+      }
     }
-    _notify();
   }
 
   Future<void> loadMoreSessions() async {
@@ -222,7 +273,7 @@ class ChatbotProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> connect() {
+  Future<void> _ensureConnected() {
     if (_connecting != null) return _connecting!;
     late final Future<void> request;
     final revision = ++_connectionRevision;
@@ -232,8 +283,7 @@ class ChatbotProvider extends ChangeNotifier {
           onTimeout: () {
             if (!_disposed && revision == _connectionRevision) {
               _connectionRevision++;
-              _error = 'La connexion au chat a expiré. Réessaie.';
-              _notify();
+              _connectionError = 'La connexion au chat a expiré. Réessaie.';
             }
           },
         )
@@ -246,6 +296,7 @@ class ChatbotProvider extends ChangeNotifier {
   Future<void> _connect(int revision) async {
     if (_isConnected || _disposed) return;
     final generation = _generation;
+    _connectionError = null;
     try {
       await authorizeConnection?.call();
       final token = await _storage.getAccessToken();
@@ -330,6 +381,7 @@ class ChatbotProvider extends ChangeNotifier {
                   pending.session.id,
                   messageIds: [pending.message.id, id],
                 ),
+                sessionId: pending.session.id,
               );
             }
           }
@@ -346,11 +398,10 @@ class ChatbotProvider extends ChangeNotifier {
       if (!_disposed &&
           generation == _generation &&
           revision == _connectionRevision) {
-        _error = error is ChatTransportException
+        _connectionError = error is ChatTransportException
             ? error.message
             : 'Impossible de se connecter au chat. Tu peux réessayer.';
         _isConnected = false;
-        _notify();
       }
     }
   }
@@ -365,12 +416,20 @@ class ChatbotProvider extends ChangeNotifier {
   void _setDelivery(
     ChatMessage message,
     ChatSession session,
-    MessageDelivery delivery,
-  ) {
-    final index = _messages.indexWhere((value) => value.id == message.id);
-    if (index >= 0) _messages[index] = message.withDelivery(delivery);
+    MessageDelivery delivery, {
+    String? reason,
+  }) {
+    if (session.id == activeSessionId) {
+      final index = _messages.indexWhere((value) => value.id == message.id);
+      if (index >= 0) {
+        _messages[index] = message.withDelivery(delivery, error: reason);
+      }
+    }
     final owner = _owner!;
-    _queue(() => _history.updateDelivery(owner, message.id, delivery));
+    _queue(
+      () => _history.updateDelivery(owner, message.id, delivery),
+      sessionId: session.id,
+    );
   }
 
   void _fail(String requestId, String reason) {
@@ -378,9 +437,13 @@ class ChatbotProvider extends ChangeNotifier {
     if (pending == null) return;
     pending.timer.cancel();
     if (!_deleted.contains(pending.session.id)) {
-      _setDelivery(pending.message, pending.session, MessageDelivery.failed);
+      _setDelivery(
+        pending.message,
+        pending.session,
+        MessageDelivery.failed,
+        reason: reason,
+      );
     }
-    _error = reason;
     _notify();
   }
 
@@ -388,7 +451,6 @@ class ChatbotProvider extends ChangeNotifier {
     for (final id in _pendingReplies.keys.toList()) {
       _fail(id, reason);
     }
-    _error = reason;
     _notify();
   }
 
@@ -401,15 +463,19 @@ class ChatbotProvider extends ChangeNotifier {
   /// True means accepted into the local conversation, not answered by the AI.
   /// Delivery state on the bubble distinguishes pending, delivered and failed.
   Future<bool> sendMessage(String content) async {
-    if (_loadingSession) return false;
-    final generation = _generation;
-    await ready;
+    if (_disposed || _loadingSession || content.trim().isEmpty) return false;
+    final originBeforeLookup = activeSessionId;
+    final ownerRequest = _ownerRequest;
+    final lookup = _ownerLookup;
+    if (lookup != null) await lookup;
     if (_disposed ||
-        generation != _generation ||
+        _owner == null ||
+        ownerRequest != _ownerRequest ||
         _loadingSession ||
-        content.trim().isEmpty) {
+        (originBeforeLookup != null && originBeforeLookup != activeSessionId)) {
       return false;
     }
+    final generation = _generation;
     _error = null;
     final message = ChatMessage.user(content.trim());
     final origin = _appendMessage(
@@ -424,7 +490,7 @@ class ChatbotProvider extends ChangeNotifier {
         final index = _sessions.indexWhere((value) => value.id == origin.id);
         if (index >= 0) {
           final reverted = _sessions[index].copyWith(
-            messageCount: origin.messageCount - 1,
+            messageCount: _sessions[index].messageCount - 1,
           );
           _sessions[index] = reverted;
           if (activeSessionId == origin.id) _activeSession = reverted;
@@ -433,7 +499,11 @@ class ChatbotProvider extends ChangeNotifier {
       }
       return false;
     }
-    if (_disposed || generation != _generation) return true;
+    if (_disposed ||
+        generation != _generation ||
+        _deleted.contains(origin.id)) {
+      return true;
+    }
     await _dispatch(message, origin, message.id, generation);
     return true;
   }
@@ -471,7 +541,7 @@ class ChatbotProvider extends ChangeNotifier {
     });
     _pendingReplies[requestId] = _PendingReply(message, session, timer);
     _notify();
-    await connect();
+    await _ensureConnected();
     if (_disposed ||
         generation != _generation ||
         !_pendingReplies.containsKey(requestId)) {
@@ -481,7 +551,7 @@ class ChatbotProvider extends ChangeNotifier {
       if (_socket == null || !_isConnected) {
         _fail(
           requestId,
-          _error ?? 'Impossible de se connecter au chat. Réessaie.',
+          _connectionError ?? 'Impossible de se connecter au chat. Réessaie.',
         );
         return;
       }
@@ -518,7 +588,10 @@ class ChatbotProvider extends ChangeNotifier {
     _sessions.removeWhere((s) => s.id == session.id);
     _sessions.insert(0, session);
     final owner = _owner!;
-    _lastMessageWrite = _queue(() => _history.append(owner, session, message));
+    _lastMessageWrite = _queue(
+      () => _history.append(owner, session, message),
+      sessionId: session.id,
+    );
     return session;
   }
 
@@ -527,7 +600,10 @@ class ChatbotProvider extends ChangeNotifier {
     return clean.length <= 42 ? clean : '${clean.substring(0, 42)}…';
   }
 
-  Future<bool> _queue(Future<void> Function() write) {
+  Future<bool> _queue(
+    Future<void> Function() write, {
+    required String sessionId,
+  }) {
     final generation = _generation;
     final task = _writes
         .then((_) => write())
@@ -535,9 +611,11 @@ class ChatbotProvider extends ChangeNotifier {
           (_) => true,
           onError: (Object error) {
             if (!_disposed && generation == _generation) {
-              _error = 'La sauvegarde locale a échoué. Garde cette conversation ouverte.';
               AppDiagnostics.record('chat_history_save_failed', error);
-              _notify();
+              if (sessionId == activeSessionId) {
+                _error = 'La sauvegarde locale a échoué. Garde cette conversation ouverte.';
+                _notify();
+              }
             }
             return false;
           },
@@ -547,27 +625,51 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> startNewConversation() async {
-    await ready;
-    if (_disposed) return;
+    final lookup = _ownerLookup;
+    if (lookup != null) await lookup;
+    if (_disposed || _owner == null) return;
     _selection++;
     _loadingSession = false;
     _activeSession = ChatSession.create();
     _messages.clear();
     _hasMoreMessages = false;
+    _error = null;
     _notify();
   }
 
   Future<void> refreshHistory() async {
-    await ready;
+    final lookup = _ownerLookup;
+    if (lookup != null) await lookup;
+    if (_disposed || _owner == null) return;
+    if (_loadingInitialHistory) return _accountBinding;
+    final inFlight = _historyRefresh;
+    if (inFlight != null) return inFlight;
+    late final Future<void> request;
+    request = _refreshHistory().whenComplete(() {
+      if (identical(_historyRefresh, request)) {
+        _historyRefresh = null;
+        _notify();
+      }
+    });
+    _historyRefresh = request;
+    _notify();
+    return request;
+  }
+
+  Future<void> _refreshHistory() async {
     final generation = _generation;
     final selection = _selection;
     if (_disposed || _pendingReplies.isNotEmpty) return;
     try {
-      await _writes;
-      final sessions = await _history.sessions(_owner!);
+      final owner = _owner!;
+      final writes = _writes;
+      await writes;
+      if (_disposed || generation != _generation) return;
+      final sessions = await _history.sessions(owner);
       if (_disposed ||
           generation != _generation ||
           selection != _selection ||
+          !identical(writes, _writes) ||
           _pendingReplies.isNotEmpty) {
         return;
       }

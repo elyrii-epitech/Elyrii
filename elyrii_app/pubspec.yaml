@@ -65,6 +65,8 @@ flutter:
     - assets/optimized/mascot.glb
     - assets/optimized/mascot_wardrobe.glb
     - assets/optimized/mascot_poster.png
+    - assets/optimized/chat_horizon.webp
+    - assets/optimized/chat_shore.webp
     - assets/accessory_portraits/
     - assets/brand/logo_monochrome.png
     - assets/brand/navbar_app_icon.png

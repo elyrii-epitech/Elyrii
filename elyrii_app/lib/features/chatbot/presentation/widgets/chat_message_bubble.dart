@@ -14,18 +14,39 @@ abstract final class ChatBubbleStyles {
   );
 
   static BoxDecoration assistant(bool isDark) => BoxDecoration(
-    color: isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.045),
+    color: isDark ? AppColors.cardDark : const Color(0xFFF7F0EA),
     borderRadius: BorderRadius.circular(AppDimensions.radius16),
+  );
+}
+
+class ChatMascotAvatar extends StatelessWidget {
+  const ChatMascotAvatar({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: AppDimensions.spacing32,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: .10),
+        shape: BoxShape.circle,
+      ),
+      child: const Center(
+        child: Image(
+          image: AssetImage('assets/brand/mascot_nav.png'),
+          width: AppDimensions.spacing24,
+          height: AppDimensions.spacing24,
+          excludeFromSemantics: true,
+        ),
+      ),
+    ),
   );
 }
 
 class ChatMessageBubble extends StatelessWidget {
   final String message;
   final bool isUser;
-  final DateTime timestamp;
   final MessageDelivery delivery;
+  final String? deliveryError;
   final VoidCallback? onRetry;
   final VoidCallback? onReport;
 
@@ -33,8 +54,8 @@ class ChatMessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     required this.isUser,
-    required this.timestamp,
     this.delivery = MessageDelivery.delivered,
+    this.deliveryError,
     this.onRetry,
     this.onReport,
   });
@@ -88,7 +109,7 @@ class ChatMessageBubble extends StatelessWidget {
                 child: Text(
                   delivery == MessageDelivery.pending
                       ? 'En attente de réponse…'
-                      : 'Réponse non reçue',
+                      : deliveryError ?? 'Réponse non reçue',
                   style: AppTextStyles.bodySmall(
                     color: delivery == MessageDelivery.failed
                         ? Theme.of(context).colorScheme.error
@@ -109,20 +130,7 @@ class ChatMessageBubble extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.10),
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const ImageIcon(
-            AssetImage('assets/brand/navbar_app_icon.png'),
-            size: 20,
-            color: AppColors.primary,
-          ),
-        ),
+        const ChatMascotAvatar(),
         const SizedBox(width: AppDimensions.spacing12),
         Expanded(
           child: Padding(
@@ -138,11 +146,20 @@ class ChatMessageBubble extends StatelessWidget {
                   style: AppTextStyles.overline(color: context.textSecondary),
                 ),
                 const SizedBox(height: AppDimensions.spacing4),
-                Semantics(
-                  label: 'Réponse de l’assistant IA',
-                  child: SelectableText(
-                    message,
-                    style: AppTextStyles.bodyLarge(color: context.textPrimary),
+                Container(
+                  decoration: ChatBubbleStyles.assistant(isDark),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spacing16,
+                    vertical: AppDimensions.spacing12,
+                  ),
+                  child: Semantics(
+                    label: 'Réponse de l’assistant IA',
+                    child: SelectableText(
+                      message,
+                      style: AppTextStyles.bodyLarge(
+                        color: context.textPrimary,
+                      ),
+                    ),
                   ),
                 ),
                 if (onReport != null)

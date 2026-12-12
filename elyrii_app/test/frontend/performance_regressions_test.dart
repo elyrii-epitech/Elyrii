@@ -153,6 +153,7 @@ void main() {
         initialOwner: 'alice',
       );
       await provider.ready;
+      expect(await provider.loadSession(history.session.id), isTrue);
       for (var page = 1; page < 20; page++) {
         await provider.loadOlderMessages();
       }
@@ -191,6 +192,7 @@ void main() {
       initialOwner: 'alice',
     );
     await provider.ready;
+    expect(await provider.loadSession(history.session.id), isTrue);
     await tester.pumpWidget(_chatHost(provider));
     await tester.pumpAndSettle();
     final older = find.byKey(const ValueKey('chat-older-page'));
@@ -254,6 +256,7 @@ void main() {
       initialOwner: 'alice',
     );
     await provider.ready;
+    expect(await provider.loadSession(history.session.id), isTrue);
     await tester.pumpWidget(_chatHost(provider));
     await tester.pumpAndSettle();
     await tester.longPress(find.text(history.all.last.content));

@@ -6,8 +6,34 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
 
+const _crisisPhrases = [
+  'suicide',
+  'suicidaire',
+  'automutilation',
+  'me faire du mal',
+  'finir ma vie',
+  'mettre fin a ma vie',
+  'mettre fin a mes jours',
+  'je veux en finir',
+  "j'ai envie d'en finir",
+  'je ne veux plus vivre',
+  'je veux mourir',
+  "j'ai envie de mourir",
+  'je vais me tuer',
+  'je veux me tuer',
+  'sauter du pont',
+  'sauter par la fenetre',
+  'avaler tous mes medicaments',
+  'avaler des medicaments pour mourir',
+  "je n'en peux plus",
+  'je ne peux plus continuer',
+];
+
+final _crisisPattern = RegExp(
+  r'(?:^| )(?:' + _crisisPhrases.map(RegExp.escape).join('|') + r')(?: |$)',
+);
+
 /// Conservative French cues for offering help, not a clinical assessment.
-/// Ordinary verbs such as “sauter” and “avaler” are not distress signals alone.
 bool containsCrisisKeyword(String text) {
   final normalized = text
       .toLowerCase()
@@ -18,33 +44,7 @@ bool containsCrisisKeyword(String text) {
       .replaceAll(RegExp('[ùûü]'), 'u')
       .replaceAll('’', "'")
       .replaceAll(RegExp(r"[^a-z0-9']+"), ' ');
-  const phrases = [
-    'suicide',
-    'suicidaire',
-    'automutilation',
-    'me faire du mal',
-    'finir ma vie',
-    'mettre fin a ma vie',
-    'mettre fin a mes jours',
-    'je veux en finir',
-    "j'ai envie d'en finir",
-    'je ne veux plus vivre',
-    'je veux mourir',
-    "j'ai envie de mourir",
-    'je vais me tuer',
-    'je veux me tuer',
-    'sauter du pont',
-    'sauter par la fenetre',
-    'avaler tous mes medicaments',
-    'avaler des medicaments pour mourir',
-    "je n'en peux plus",
-    'je ne peux plus continuer',
-  ];
-  return phrases.any(
-    (phrase) =>
-        RegExp(r'(?:^| )' + RegExp.escape(phrase) + r'(?: |$)')
-            .hasMatch(normalized),
-  );
+  return _crisisPattern.hasMatch(normalized);
 }
 
 class CrisisDetectionBanner extends StatelessWidget {
@@ -66,22 +66,7 @@ class CrisisDetectionBanner extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
-      child: AnimatedContainer(
-        duration: MediaQuery.of(context).disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 400),
-        curve: Curves.easeOutCubic,
-        height: visible ? null : 0.0,
-        clipBehavior: Clip.hardEdge,
-        decoration: const BoxDecoration(),
-        child: AnimatedOpacity(
-          duration: MediaQuery.of(context).disableAnimations
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          opacity: visible ? 1.0 : 0.0,
-          child: _buildBannerContent(context, isDark),
-        ),
-      ),
+      child: _buildBannerContent(context, isDark),
     );
   }
 
