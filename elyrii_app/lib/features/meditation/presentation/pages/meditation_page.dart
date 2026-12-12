@@ -7,6 +7,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/repositories/meditation_repository.dart';
 import '../controllers/meditation_controller.dart';
+import '../controllers/meditation_sound.dart';
 import '../widgets/meditation_library.dart';
 
 export '../../domain/models/breath_phase.dart';
@@ -28,7 +29,10 @@ class _MeditationPageState extends State<MeditationPage> {
     super.initState();
     final client = context.read<ApiClient>();
     final repository = MeditationRepository(client: client);
-    _controller = MeditationController(repository: repository);
+    _controller = MeditationController(
+      repository: repository,
+      sound: AudioMeditationSoundPlayer(),
+    );
     _controller.addListener(_onControllerChanged);
   }
 

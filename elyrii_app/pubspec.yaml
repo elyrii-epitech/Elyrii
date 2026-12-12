@@ -1,7 +1,7 @@
 name: elyrii_app
 description: "Elyrii wellness companion."
 publish_to: 'none'
-version: 1.0.0+1
+version: 3.0.0+1
 
 environment:
   sdk: ">=3.13.3 <4.0.0"
@@ -47,6 +47,7 @@ dependencies:
   package_info_plus: ^10.2.2
   share_plus: ^13.3.1
   path_provider: ^2.1.6
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   sqflite_common_ffi: ^2.3.6
@@ -71,6 +72,7 @@ flutter:
     - assets/brand/logo_monochrome.png
     - assets/brand/navbar_app_icon.png
     - assets/brand/mascot_nav.png
+    - assets/sounds/
   fonts:
     - family: Poppins
       fonts:

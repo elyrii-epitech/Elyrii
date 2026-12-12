@@ -2,6 +2,57 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:elyrii_app/features/meditation/domain/models/breath_phase.dart';
 import 'package:elyrii_app/features/meditation/domain/models/meditation_exercises.dart';
 import 'package:elyrii_app/features/meditation/presentation/controllers/meditation_controller.dart';
+import 'package:elyrii_app/features/meditation/presentation/controllers/meditation_sound.dart';
+
+class _FakeMeditationSoundPlayer implements MeditationSoundPlayer {
+  @override
+  bool enabled = true;
+  bool disposed = false;
+  final List<String> events = [];
+  final List<bool> setEnabledCalls = [];
+
+  @override
+  Future<void> setEnabled(bool value) async {
+    enabled = value;
+    setEnabledCalls.add(value);
+    events.add('enabled:$value');
+  }
+
+  @override
+  Future<void> playBell() async {
+    if (enabled) events.add('bell');
+  }
+
+  @override
+  Future<void> startAmbient({bool subtle = false}) async {
+    events.add(subtle ? 'ambient:subtle' : 'ambient:full');
+  }
+
+  @override
+  Future<void> playBreathPhase(BreathAction action, int durationSeconds) async {
+    events.add('breath:${action.name}:$durationSeconds');
+  }
+
+  @override
+  Future<void> pause() async {
+    events.add('pause');
+  }
+
+  @override
+  Future<void> resume() async {
+    events.add('resume');
+  }
+
+  @override
+  Future<void> stop() async {
+    events.add('stop');
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -279,6 +330,213 @@ void main() {
       await controller.stopSession(finished: true);
 
       expect(controller.isFinished, isTrue);
+    });
+  });
+
+  group('MeditationController sound cues', () {
+    late _FakeMeditationSoundPlayer sound;
+    late MeditationController controller;
+
+    setUp(() {
+      sound = _FakeMeditationSoundPlayer();
+      controller = MeditationController(sound: sound);
+    });
+
+    tearDown(() {
+      controller.dispose();
+    });
+
+    test(
+      'breathing start plays bell, subtle ambient and initial inhale wave',
+      () async {
+        controller.setBreathingType(BreathingType.coherence);
+        await controller.startSession();
+
+        expect(
+          sound.events,
+          equals(['bell', 'ambient:subtle', 'breath:expand:5']),
+        );
+      },
+    );
+
+    test('breathing transitions emit synchronized breath phase waves and completion stops then plays bell', () async {
+      controller
+        ..setBreathingType(BreathingType.carree)
+        ..setDuration(1);
+      await controller.startSession();
+      expect(
+        sound.events,
+        equals(['bell', 'ambient:subtle', 'breath:expand:4']),
+      );
+
+      sound.events.clear();
+      // 4s expand -> 4s hold -> 4s contract -> 4s hold -> 4s expand (1 full 16s cycle)
+      for (var i = 0; i < 4; i++) {
+        controller.tick();
+      }
+      expect(sound.events, equals(['breath:hold:4']));
+
+      for (var i = 0; i < 4; i++) {
+        controller.tick();
+      }
+      expect(sound.events, equals(['breath:hold:4', 'breath:contract:4']));
+
+      for (var i = 0; i < 4; i++) {
+        controller.tick();
+      }
+      expect(
+        sound.events,
+        equals(['breath:hold:4', 'breath:contract:4', 'breath:hold:4']),
+      );
+
+      for (var i = 0; i < 4; i++) {
+        controller.tick();
+      }
+      expect(
+        sound.events,
+        equals([
+          'breath:hold:4',
+          'breath:contract:4',
+          'breath:hold:4',
+          'breath:expand:4',
+        ]),
+      );
+
+      // Advance to 1 second remaining (43 more ticks; total 59 elapsed)
+      for (var i = 0; i < 43; i++) {
+        controller.tick();
+      }
+      expect(controller.remainingSeconds, equals(1));
+
+      sound.events.clear();
+      // 60th second finishes the session: stop audio, then ring ending bell (no extra breath phase).
+      controller.tick();
+      expect(controller.isFinished, isTrue);
+      expect(sound.events, equals(['stop', 'bell']));
+    });
+
+    test('entering 4-7-8 recovery silences breath wave and raises ambient ocean bed to full', () async {
+      controller
+        ..setBreathingType(BreathingType.relaxation478)
+        ..setDuration(7);
+      await controller.startSession();
+      expect(
+        sound.events,
+        equals(['bell', 'ambient:subtle', 'breath:expand:4']),
+      );
+
+      // 4 cycles of 4-7-8 = 4 * 19 = 76 seconds; stop 1 second before recovery.
+      for (var i = 0; i < 75; i++) {
+        controller.tick();
+      }
+      expect(controller.isBreathingRecovery, isFalse);
+      sound.events.clear();
+
+      // 76th tick enters recovery.
+      controller.tick();
+      expect(controller.isBreathingRecovery, isTrue);
+      expect(sound.events, equals(['breath:hold:0', 'ambient:full']));
+
+      // Further ticks in recovery emit no additional audio cues.
+      sound.events.clear();
+      for (var i = 0; i < 20; i++) {
+        controller.tick();
+      }
+      expect(sound.events, isEmpty);
+    });
+
+    test('guided practice starts bell and full ambient with no breath phase calls during steps', () async {
+      final exercise = MeditationExercises.all.firstWhere(
+        (e) => e.id == 'body-scan',
+      );
+      controller
+        ..setExercise(exercise)
+        ..setDuration(1);
+      await controller.startSession();
+      expect(sound.events, equals(['bell', 'ambient:full']));
+
+      final initialStep = controller.currentGuidanceStepIndex;
+      while (controller.currentGuidanceStepIndex == initialStep &&
+          controller.remainingSeconds > 1) {
+        controller.tick();
+      }
+
+      expect(controller.currentGuidanceStepIndex, greaterThan(initialStep));
+      expect(sound.events, equals(['bell', 'ambient:full']));
+    });
+
+    test('pause and resume control playback', () async {
+      controller.setBreathingType(BreathingType.coherence);
+      await controller.startSession();
+      sound.events.clear();
+
+      controller.pauseSession();
+      expect(sound.events, equals(['pause']));
+
+      controller.resumeSession();
+      expect(sound.events, equals(['pause', 'resume']));
+    });
+
+    test('stopSession(finished: true) stops audio then plays bell', () async {
+      controller.setBreathingType(BreathingType.coherence);
+      await controller.startSession();
+      sound.events.clear();
+
+      await controller.stopSession(finished: true);
+
+      expect(sound.events, equals(['stop', 'bell']));
+    });
+
+    test('stopSession(finished: false) stops audio without bell', () async {
+      controller.setBreathingType(BreathingType.coherence);
+      await controller.startSession();
+      sound.events.clear();
+
+      await controller.stopSession(finished: false);
+
+      expect(sound.events, equals(['stop']));
+    });
+
+    test('toggleSound toggles soundEnabled and forwards setEnabled', () async {
+      controller
+        ..setBreathingType(BreathingType.coherence)
+        ..setDuration(1);
+      await controller.startSession();
+      sound.events.clear();
+      expect(controller.soundEnabled, isTrue);
+
+      await controller.toggleSound();
+      expect(controller.soundEnabled, isFalse);
+      expect(sound.setEnabledCalls, equals([false]));
+      expect(sound.events, equals(['enabled:false']));
+
+      await controller.toggleSound();
+      expect(controller.soundEnabled, isTrue);
+      expect(sound.setEnabledCalls, equals([false, true]));
+      expect(sound.events, equals(['enabled:false', 'enabled:true']));
+    });
+
+    test('resetToSetup stops audio', () async {
+      controller.setBreathingType(BreathingType.coherence);
+      await controller.startSession();
+      sound.events.clear();
+
+      controller.resetToSetup();
+
+      expect(sound.events, equals(['stop']));
+    });
+
+    test('dispose stops audio and disposes player', () async {
+      final localSound = _FakeMeditationSoundPlayer();
+      final localController = MeditationController(sound: localSound)
+        ..setBreathingType(BreathingType.coherence);
+      await localController.startSession();
+      localSound.events.clear();
+
+      localController.dispose();
+
+      expect(localSound.events, equals(['stop']));
+      expect(localSound.disposed, isTrue);
     });
   });
 }

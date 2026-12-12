@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -79,12 +81,24 @@ class MeditationSessionView extends StatelessWidget {
                           MeditationPractice.forId(exercise.id)?.title ??
                               exercise.title,
                           textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.titleSmall(
                             color: context.textPrimary,
                           ),
                         ),
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
+                      MeditationGlassControl(
+                        label: controller.soundEnabled
+                            ? 'Couper le son'
+                            : 'Activer le son',
+                        icon: controller.soundEnabled
+                            ? Symbols.volume_up_rounded
+                            : Symbols.volume_off_rounded,
+                        onPressed: () => unawaited(controller.toggleSound()),
+                      ),
+                      const SizedBox(width: AppDimensions.spacing8),
                       MeditationGlassControl(
                         label: controller.isFinished
                             ? 'Voir le résumé'
