@@ -26,6 +26,7 @@ class QuestRoutes {
         // Défis en cours et terminés
         this.router.get("/list", ...this.questController.listChallenges);
         this.router.get("/active", ...this.questController.getActiveChallenges);
+        this.router.post("/active/:userChallengeId/complete", ...this.questController.completeChallenge);
         this.router.get("/completed", ...this.questController.getCompletedChallenges);
 
         // Propositions IA (PENDING)
