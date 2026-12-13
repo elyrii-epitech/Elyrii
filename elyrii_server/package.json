@@ -21,7 +21,8 @@
     "test:settings": "MOBILE_TEST_SCOPE=settings bash scripts/test-auth-profile-mood.sh",
     "test:home": "MOBILE_TEST_SCOPE=home bash scripts/test-auth-profile-mood.sh",
     "docs:build": "cd scripts && ./generate-docs.sh build",
-    "docs:serve": "cd scripts && ./generate-docs.sh serve"
+    "docs:serve": "cd scripts && ./generate-docs.sh serve",
+    "test:google-oauth": "bash scripts/test-auth-backend.sh modules/auth/google-oauth.integration.test.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
