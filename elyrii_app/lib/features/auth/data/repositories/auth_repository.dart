@@ -90,15 +90,18 @@ class AuthRepository {
     required String email,
     required String password,
     required String firstName,
-    required String lastName,
+    String? lastName,
     int? age,
   }) async {
+    final trimmedLastName = lastName?.trim();
     final body = <String, dynamic>{
       'email': email,
       'password': password,
       'firstName': firstName,
-      'lastName': lastName,
     };
+    if (trimmedLastName != null && trimmedLastName.isNotEmpty) {
+      body['lastName'] = trimmedLastName;
+    }
     if (age != null) body['age'] = age;
     final response = await _client.post(
       ApiConfig.registerUrl,
@@ -107,14 +110,14 @@ class AuthRepository {
     );
     return decodeResponse(
       response,
-      (data) => _registrationResult(data, firstName, lastName),
+      (data) => _registrationResult(data, firstName, trimmedLastName),
     );
   }
 
   AuthResult _registrationResult(
     Map<String, dynamic> response,
     String firstName,
-    String lastName,
+    String? lastName,
   ) {
     final bool emailVerificationRequired =
         response['emailVerificationRequired'] == true;

@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
@@ -69,8 +70,8 @@ class MeditationSessionView extends StatelessWidget {
                   height: AppDimensions.accueilBarHeight,
                   child: Row(
                     children: [
-                      MeditationGlassControl(
-                        label: 'Fermer la séance',
+                      GlassBarButton(
+                        tooltip: 'Fermer la séance',
                         icon: Symbols.close_rounded,
                         onPressed: onExit,
                       ),
@@ -79,6 +80,8 @@ class MeditationSessionView extends StatelessWidget {
                         child: Text(
                           MeditationPractice.forId(exercise.id)?.title ??
                               exercise.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTextStyles.titleSmall(
                             color: context.textPrimary,
@@ -86,8 +89,11 @@ class MeditationSessionView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
-                      MeditationGlassControl(
-                        label: controller.isFinished
+                      MeditationSound(controller: controller),
+                      if (!controller.isFinished)
+                        const SizedBox(width: AppDimensions.spacing8),
+                      GlassBarButton(
+                        tooltip: controller.isFinished
                             ? 'Voir le résumé'
                             : paused
                             ? 'Reprendre'
@@ -152,11 +158,6 @@ class MeditationSessionView extends StatelessWidget {
                                     color: AppColors.meditationCount(dark),
                                   ),
                                 ),
-                                if (!controller.isFinished)
-                                  const SizedBox(
-                                    height: AppDimensions.spacing16,
-                                  ),
-                                MeditationSound(controller: controller),
                                 if (controller.isGuidedPractice) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,
@@ -244,35 +245,6 @@ class MeditationSessionView extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class MeditationGlassControl extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  const MeditationGlassControl({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return IconButton(
-      tooltip: label,
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(AppDimensions.controlSize),
-        backgroundColor: dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
-        foregroundColor: context.textPrimary,
-      ),
-      icon: Icon(icon, fill: 1, size: AppDimensions.iconMd),
     );
   }
 }

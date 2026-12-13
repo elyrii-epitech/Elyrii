@@ -204,6 +204,7 @@ void main() {
         () => find.byType(JournalPage).evaluate().isNotEmpty,
         description: 'Journal question picker',
       );
+      await tap(find.text('Une idée ?'));
       await tap(find.byTooltip('Changer la question'));
       await saved();
       final pick = services.accueilActivities.snapshot.journalQuestion;

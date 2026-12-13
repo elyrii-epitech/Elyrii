@@ -19,11 +19,11 @@ class DailyReminder {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   final _plugin = FlutterLocalNotificationsPlugin();
-  Future<void> _pending = Future.value();
+  Future<void>? _pending;
   bool _ready = false;
 
   Future<T> _run<T>(Future<T> Function() operation) {
-    final result = _pending.then((_) async {
+    final result = (_pending ?? Future<void>.value()).then((_) async {
       if (!_ready) {
         final initialized = await _plugin.initialize(
           settings: const InitializationSettings(
@@ -43,7 +43,11 @@ class DailyReminder {
       }
       return operation();
     });
-    _pending = result.then<void>((_) {}, onError: (Object _) {});
+    late final Future<void> tail;
+    tail = result.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_pending, tail)) _pending = null;
+    });
+    _pending = tail;
     return result;
   }
 

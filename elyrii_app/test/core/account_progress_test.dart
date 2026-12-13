@@ -18,7 +18,6 @@ import 'package:elyrii_app/features/dashboard/presentation/providers/dashboard_p
 import 'package:elyrii_app/features/gamification/data/models/gamification_models.dart';
 import 'package:elyrii_app/features/gamification/data/repositories/gamification_repository.dart';
 import 'package:elyrii_app/features/gamification/presentation/providers/gamification_provider.dart';
-import 'package:elyrii_app/features/mascot/data/models/mascot_accessory.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -186,37 +185,30 @@ void main() {
     await app.auth.startDemoSession();
     await app.gamification.loadAll();
     await app.chat.ready;
-    expect(
-      app.gamification.completedChallenges.map((item) => item.userId).toSet(),
-      {DevSession.userId},
-    );
+    expect(app.gamification.completedChallenges, isEmpty);
+    expect(app.gamification.availableChallenges, hasLength(4));
     await app.auth.clearLocalSession();
     expect(app.gamification.completedChallenges, isEmpty);
     await app.chat.ready;
   });
 
-  test('la démo débloque la collection localement et un vrai compte garde sa progression', () async {
-    final repository = _Challenges();
-    final provider = GamificationProvider(repository: repository);
-    addTearDown(provider.dispose);
-    provider.onUserChanged(userId: DevSession.userId, isDemo: true);
-    await provider.loadAll();
-    expect(
-      provider.completedChallenges,
-      hasLength(DevSession.completedChallengeCount),
-    );
-    expect(
-      MascotAccessories.all.every(
-        (piece) => piece.isUnlocked(provider.completedChallenges.length),
-      ),
-      isTrue,
-    );
-    expect(repository.calls, 0);
-    provider.onUserChanged(userId: 'bob');
-    await provider.loadAll();
-    expect(provider.completedChallenges, isEmpty);
-    expect(repository.calls, 4);
-  });
+  test(
+    'la démo démarre vierge localement et un vrai compte garde sa progression',
+    () async {
+      final repository = _Challenges();
+      final provider = GamificationProvider(repository: repository);
+      addTearDown(provider.dispose);
+      provider.onUserChanged(userId: DevSession.userId, isDemo: true);
+      await provider.loadAll();
+      expect(provider.completedChallenges, isEmpty);
+      expect(provider.availableChallenges, hasLength(4));
+      expect(repository.calls, 0);
+      provider.onUserChanged(userId: 'bob');
+      await provider.loadAll();
+      expect(provider.completedChallenges, isEmpty);
+      expect(repository.calls, 4);
+    },
+  );
 
   test(
     'un défi en attente ne relance pas le chargement du compte suivant',
@@ -252,12 +244,105 @@ void main() {
     await provider.loadAll();
     stale.complete([]);
     await loading;
-    expect(
-      provider.completedChallenges,
-      hasLength(DevSession.completedChallengeCount),
-    );
+    expect(provider.completedChallenges, isEmpty);
+    expect(provider.availableChallenges, hasLength(4));
     expect(provider.isLoading, isFalse);
   });
+
+  test('les défis de démonstration progressent localement avec les humeurs puis se valident', () async {
+    final challengesRepo = _Challenges();
+    final dashboardRepo = _Dashboard();
+    late final GamificationProvider gamification;
+    final dashboard = DashboardProvider(
+      repository: dashboardRepo,
+      isDemoSession: () => true,
+      onMoodSaved: () => unawaited(gamification.refreshAfterActivity()),
+    );
+    gamification = GamificationProvider(
+      repository: challengesRepo,
+      isDemoSession: () => true,
+      demoMoodCount: () => dashboard.demoMoodCount,
+    );
+    addTearDown(dashboard.dispose);
+    addTearDown(gamification.dispose);
+
+    dashboard.onUserChanged(userId: DevSession.userId, isDemo: true);
+    gamification.onUserChanged(userId: DevSession.userId, isDemo: true);
+    await gamification.loadAll();
+    expect(gamification.availableChallenges, hasLength(4));
+    expect(gamification.activeChallenges, isEmpty);
+    expect(gamification.completedChallenges, isEmpty);
+
+    expect(await gamification.startChallenge('demo-tpl-mood-1'), isTrue);
+    expect(gamification.availableChallenges, hasLength(3));
+    expect(gamification.activeChallenges, hasLength(1));
+    final activeId = gamification.activeChallenges.single.id;
+    expect(gamification.activeChallenges.single.isReadyToComplete, isFalse);
+    expect(await gamification.completeChallenge(activeId), isFalse);
+
+    expect(await dashboard.selectMood(MoodType.happy), isTrue);
+    await gamification.refreshAfterActivity();
+    expect(gamification.activeChallenges, hasLength(1));
+    expect(gamification.activeChallenges.single.status, 'ACTIVE');
+    expect(gamification.activeChallenges.single.isReadyToComplete, isTrue);
+    expect(gamification.completedChallenges, isEmpty);
+
+    expect(await gamification.completeChallenge(activeId), isTrue);
+    expect(gamification.activeChallenges, isEmpty);
+    expect(gamification.completedChallenges, hasLength(1));
+    expect(gamification.completedChallenges.single.isCompleted, isTrue);
+    expect(challengesRepo.calls, 0);
+    expect(dashboardRepo.moodWrites, 0);
+  });
+
+  test(
+    'un défi démo démarre à zéro même si une humeur a été enregistrée avant',
+    () async {
+      final challengesRepo = _Challenges();
+      final dashboardRepo = _Dashboard();
+      late final GamificationProvider gamification;
+      final dashboard = DashboardProvider(
+        repository: dashboardRepo,
+        isDemoSession: () => true,
+        onMoodSaved: () => unawaited(gamification.refreshAfterActivity()),
+      );
+      gamification = GamificationProvider(
+        repository: challengesRepo,
+        isDemoSession: () => true,
+        demoMoodCount: () => dashboard.demoMoodCount,
+      );
+      addTearDown(dashboard.dispose);
+      addTearDown(gamification.dispose);
+
+      dashboard.onUserChanged(userId: DevSession.userId, isDemo: true);
+      gamification.onUserChanged(userId: DevSession.userId, isDemo: true);
+      await gamification.loadAll();
+
+      expect(await dashboard.selectMood(MoodType.happy), isTrue);
+      expect(dashboard.demoMoodCount, 1);
+
+      expect(await gamification.startChallenge('demo-tpl-mood-1'), isTrue);
+      expect(gamification.activeChallenges, hasLength(1));
+      final started = gamification.activeChallenges.single;
+      expect(started.progressText, '0 / 1');
+      expect(started.progressFraction, 0.0);
+      expect(started.isReadyToComplete, isFalse);
+      expect(await gamification.completeChallenge(started.id), isFalse);
+
+      expect(await dashboard.selectMood(MoodType.neutral), isTrue);
+      await gamification.refreshAfterActivity();
+      expect(gamification.activeChallenges, hasLength(1));
+      final updated = gamification.activeChallenges.single;
+      expect(updated.progressText, '1 / 1');
+      expect(updated.progressFraction, 1.0);
+      expect(updated.isReadyToComplete, isTrue);
+
+      expect(await gamification.completeChallenge(updated.id), isTrue);
+      expect(gamification.activeChallenges, isEmpty);
+      expect(gamification.completedChallenges, hasLength(1));
+      expect(gamification.completedChallenges.single.isCompleted, isTrue);
+    },
+  );
 
   test(
     'le dashboard de démonstration reste local, cohérent et réinitialisable',
@@ -271,15 +356,20 @@ void main() {
       addTearDown(provider.dispose);
       provider.onUserChanged(userId: DevSession.userId, isDemo: true);
       await provider.loadDashboardData();
-      expect(provider.currentStreak, DevSession.streakDays);
+      expect(provider.currentStreak, 0);
+      expect(provider.history, isEmpty);
       expect(await provider.selectMood(MoodType.happy), isTrue);
       expect(provider.selectedMood, MoodType.happy);
+      expect(provider.demoMoodCount, 1);
+      expect(provider.currentStreak, 1);
+      expect(provider.history, isNotEmpty);
       expect(provider.isSavingMood, isFalse);
       expect(repository.reads, 0);
       expect(repository.moodWrites, 0);
       demo = false;
       provider.onUserChanged(userId: 'bob');
       expect(provider.selectedMood, isNull);
+      expect(provider.demoMoodCount, 0);
       expect(provider.currentStreak, 0);
       await provider.loadDashboardData();
       expect(repository.reads, 1);
@@ -311,7 +401,7 @@ void main() {
         }),
       );
       await loading;
-      expect(provider.currentStreak, DevSession.streakDays);
+      expect(provider.currentStreak, 0);
       expect(provider.selectedMood, isNull);
       expect(provider.isLoading, isFalse);
     },

@@ -13,11 +13,16 @@ abstract final class NewPassword {
   static const hint = '12 à 128 caractères, une majuscule et un chiffre.';
   static final _uppercase = RegExp(r'[A-Z]');
   static final _digit = RegExp(r'[0-9]');
-  static List<String> issues(String password) => [
-    if (password.length < 12) 'Utilise au moins 12 caractères.',
-    if (password.length > 128) 'Utilise au maximum 128 caractères.',
-    if (!_uppercase.hasMatch(password)) 'Ajoute une majuscule.',
-    if (!_digit.hasMatch(password)) 'Ajoute au moins un chiffre.',
-  ];
-  static String? validate(String? value) => issues(value ?? '').firstOrNull;
+  static bool validLength(String value) =>
+      value.length >= 12 && value.length <= 128;
+  static bool hasUppercase(String value) => _uppercase.hasMatch(value);
+  static bool hasDigit(String value) => _digit.hasMatch(value);
+  static String? validate(String? value) {
+    final password = value ?? '';
+    if (password.length < 12) return 'Utilise au moins 12 caractères.';
+    if (password.length > 128) return 'Utilise au maximum 128 caractères.';
+    if (!hasUppercase(password)) return 'Ajoute une majuscule.';
+    if (!hasDigit(password)) return 'Ajoute au moins un chiffre.';
+    return null;
+  }
 }

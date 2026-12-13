@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_dimensions.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
+import '../../../../core/widgets/glass_bar_button.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
 
@@ -29,6 +30,8 @@ class _MeditationSoundState extends State<MeditationSound> {
     iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
   );
 
+  static const _preference = 'meditation_sound_enabled';
+  bool _changedByUser = false;
   AudioPlayer? _ambient;
   AudioPlayer? _cue;
   BreathAction? _phase;
@@ -41,6 +44,35 @@ class _MeditationSoundState extends State<MeditationSound> {
   void initState() {
     super.initState();
     widget.controller.addListener(_sync);
+    unawaited(_restorePreference());
+  }
+
+  Future<void> _restorePreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || _changedByUser || widget.controller.isFinished) return;
+      if (prefs.getBool(_preference) == true) {
+        setState(() => _enabled = true);
+        _sync();
+      }
+    } catch (error) {
+      AppDiagnostics.record('meditation_sound_preference_read_failed', error);
+    }
+  }
+
+  Future<void> _toggle() async {
+    _changedByUser = true;
+    final value = !_enabled;
+    setState(() => _enabled = value);
+    _sync();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_enabled == value && !await prefs.setBool(_preference, value)) {
+        throw StateError('Preference write refused');
+      }
+    } catch (error) {
+      AppDiagnostics.record('meditation_sound_preference_write_failed', error);
+    }
   }
 
   @override
@@ -49,7 +81,10 @@ class _MeditationSoundState extends State<MeditationSound> {
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller.removeListener(_sync);
       widget.controller.addListener(_sync);
-      _enabled = false;
+      _pending = _pending.then((_) => _release());
+      _phase = null;
+      _finished = false;
+      _playing = false;
       _sync();
     }
   }
@@ -149,30 +184,10 @@ class _MeditationSoundState extends State<MeditationSound> {
   @override
   Widget build(BuildContext context) {
     if (widget.controller.isFinished) return const SizedBox.shrink();
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return TextButton.icon(
-      style: TextButton.styleFrom(
-        foregroundColor: context.textPrimary,
-        backgroundColor: (dark ? AppColors.cardDark : AppColors.cardLight)
-            .withValues(alpha: .78),
-        minimumSize: const Size(
-          AppDimensions.spacing48,
-          AppDimensions.spacing48,
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacing16,
-        ),
-        textStyle: AppTextStyles.buttonSmall(),
-      ),
-      icon: Icon(
-        _enabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-        size: AppDimensions.iconSm,
-      ),
-      label: Text(_enabled ? 'Zen · Couper le son' : 'Zen · Activer le son'),
-      onPressed: () {
-        setState(() => _enabled = !_enabled);
-        _sync();
-      },
+    return GlassBarButton(
+      tooltip: _enabled ? 'Couper le son' : 'Activer le son',
+      icon: _enabled ? Symbols.volume_up_rounded : Symbols.volume_off_rounded,
+      onPressed: _toggle,
     );
   }
 }

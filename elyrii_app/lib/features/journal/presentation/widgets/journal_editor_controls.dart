@@ -68,7 +68,6 @@ extension _JournalEditorControls on _JournalEditorSheetState {
         ),
         child: Row(
           spacing: AppDimensions.spacing8,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
               Symbols.lightbulb_rounded,
@@ -79,13 +78,18 @@ extension _JournalEditorControls on _JournalEditorSheetState {
             ),
             Expanded(
               child: Text(
-                _prompt ?? journalFreePrompt,
+                _prompt ?? 'Besoin d’une idée ?',
                 style: AppTextStyles.promptChip(
                   color: _inline
                       ? context.textPrimary
                       : AppColors.journalAccent(dark),
                 ),
               ),
+            ),
+            Icon(
+              Icons.expand_more_rounded,
+              size: AppDimensions.iconSm,
+              color: context.textSecondary,
             ),
           ],
         ),

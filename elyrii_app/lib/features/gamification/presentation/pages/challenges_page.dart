@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_shell.dart';
+import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
@@ -63,6 +64,8 @@ class _ChallengesPageState extends State<ChallengesPage>
     with WidgetsBindingObserver {
   static const _collapsedCount = 3;
   final _scroll = ScrollController();
+  final _gardenKey = GlobalKey();
+  String? _pendingFlower;
   late CivilDay _today;
   late CivilMonth _month;
   Timer? _midnight;
@@ -123,6 +126,39 @@ class _ChallengesPageState extends State<ChallengesPage>
     _showAllCompleted = false;
   });
 
+  Future<bool> _claim(String id) async {
+    final garden = context.read<GamificationProvider>();
+    final session = garden.sessionRevision;
+    bool current() =>
+        mounted &&
+        session == garden.sessionRevision &&
+        identical(context.read<GamificationProvider>(), garden);
+    _pendingFlower = id;
+    try {
+      final saved = await garden.completeChallenge(id);
+      if (!saved || !current()) return false;
+      if (_month != _today.civilMonth) _selectMonth(_today.civilMonth);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !current()) return false;
+      final target = _gardenKey.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: .25,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppMotion.gardenTodayScroll,
+          curve: AppMotion.accueilRise,
+        );
+      }
+      if (!current()) return false;
+      ElyriiHaptics.success();
+      return true;
+    } finally {
+      if (mounted) setState(() => _pendingFlower = null);
+    }
+  }
+
   void _openFlower(WeekFlower flower) {
     Navigator.of(context, rootNavigator: true).push<void>(
       AppSheetRoute<void>(
@@ -182,7 +218,10 @@ class _ChallengesPageState extends State<ChallengesPage>
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 spacing: AppDimensions.spacing16,
                                 children: [
-                                  ChallengeCollection(provider: garden),
+                                  ChallengeCollection(
+                                    provider: garden,
+                                    onClaim: _claim,
+                                  ),
                                   _recordedGestures(snapshot, dark),
                                   const Divider(
                                     height: AppDimensions.spacing32,
@@ -262,18 +301,26 @@ class _ChallengesPageState extends State<ChallengesPage>
       spacing: AppDimensions.spacing16,
       children: [
         MonthlyGarden(
+          key: _gardenKey,
           month: _month,
           today: _today,
-          flowers: flowers,
+          flowers: _pendingFlower == null
+              ? flowers
+              : flowers
+                    .where((flower) => flower.challengeId != _pendingFlower)
+                    .toList(growable: false),
           onMonth: _selectMonth,
           onFlower: _openFlower,
         ),
         if (garden.celebration case final rewards?)
-          _ChallengeFeedback(
-            key: ValueKey(rewards),
-            before: rewards.before,
-            after: rewards.after,
-            onClose: garden.dismissCelebration,
+          Visibility.maintain(
+            visible: _pendingFlower == null,
+            child: _ChallengeFeedback(
+              key: ValueKey(rewards),
+              before: rewards.before,
+              after: rewards.after,
+              onClose: garden.dismissCelebration,
+            ),
           ),
         _completedList(flowers, dark),
         if (undated > 0)
@@ -516,7 +563,7 @@ class _ChallengeFeedback extends StatelessWidget {
               child: Text(
                 unlocked.isEmpty
                     ? message
-                    : "$message\nTu peux maintenant choisir ${unlocked.join(' · ')}.",
+                    : "$message\n${unlocked.length == 1 ? 'Nouvel élément débloqué' : 'Nouveaux éléments débloqués'} · ${unlocked.join(' · ')}",
                 style: AppTextStyles.bodyMedium(color: context.textPrimary),
               ),
             ),

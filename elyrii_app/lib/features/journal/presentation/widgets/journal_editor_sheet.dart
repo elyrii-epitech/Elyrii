@@ -444,8 +444,16 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   }
 
   Future<void> _pickPrompt() async {
-    final prompt = await showJournalPromptPicker(context);
-    if (prompt != null && mounted) setState(() => _prompt = prompt);
+    final prompt = await showJournalPromptPicker(
+      context,
+      canRemove: _prompt != null,
+    );
+    if (!_sameAccount || prompt == null || prompt == _prompt) return;
+    setState(() => _prompt = prompt.isEmpty ? null : prompt);
+    if (_contentController.text.trim().isNotEmpty ||
+        _titleController.text.trim().isNotEmpty) {
+      _onChanged();
+    }
   }
 
   @override

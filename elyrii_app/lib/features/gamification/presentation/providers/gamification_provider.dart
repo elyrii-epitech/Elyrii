@@ -1,17 +1,21 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../../core/config/dev_session.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
-import '../../../../core/diagnostics/app_diagnostics.dart';
+import '../../data/demo_challenges.dart';
 import '../../data/models/gamification_models.dart';
 import '../../data/repositories/gamification_repository.dart';
 
-enum _ChallengeAction { start, accept, reject }
+enum _ChallengeAction { start, accept, reject, complete }
 
 class GamificationProvider extends ChangeNotifier {
   final GamificationRepository _repository;
   final bool Function()? _isDemoSession;
+  final int Function()? _demoMoodCount;
+  final int Function()? _demoJournalCount;
+  DemoChallenges? _demoChallenges;
+  int get sessionRevision => _sessionRevision;
   String? _userId;
   bool _demo = false;
   int _sessionRevision = 0;
@@ -54,6 +58,8 @@ class GamificationProvider extends ChangeNotifier {
     GamificationRepository? repository,
     ApiClient? client,
     this._isDemoSession,
+    this._demoMoodCount,
+    this._demoJournalCount,
     DateTime Function()? now,
   }) : assert(
          repository != null || client != null,
@@ -80,6 +86,7 @@ class GamificationProvider extends ChangeNotifier {
     _rejectedProposalIds.clear();
     _userId = null;
     _demo = false;
+    _demoChallenges = null;
     _availableChallenges = const [];
     _activeChallenges = const [];
     _completedChallenges = const [];
@@ -89,29 +96,28 @@ class GamificationProvider extends ChangeNotifier {
     _notify();
   }
 
-  @visibleForTesting
-  void applyDevProgress() {
-    final now = _now();
-    _completedChallenges = List.unmodifiable(
-      List.generate(DevSession.completedChallengeCount, (index) {
-        final completedAt = DevSession.challengeCompletedAt(index, now);
-        return UserChallenge(
-          id: 'demo-completed-$index',
-          userId: DevSession.userId,
-          challengeId: 'demo-challenge-$index',
-          status: 'COMPLETED',
-          createdAt: completedAt,
-          updatedAt: completedAt,
-          completedAt: completedAt,
-        );
-      }),
-    );
-    _availableChallenges = const [];
-    _activeChallenges = const [];
-    _proposals = const [];
-    _isLoading = false;
-    _loadedAt = now;
-    _error = null;
+  DemoChallenges get _local => _demoChallenges ??= DemoChallenges(
+    now: _now,
+    moods: _demoMoodCount,
+    notes: _demoJournalCount,
+  );
+
+  void _updateCelebration(int count) {
+    final previous = _previousCount;
+    if (previous != null && count > previous) {
+      _celebration = (before: _celebration?.before ?? previous, after: count);
+    } else if (previous != null && count < previous) {
+      _celebration = null;
+    }
+    _previousCount = count;
+  }
+
+  void _loadDemo() {
+    _availableChallenges = _local.available;
+    _activeChallenges = _local.active;
+    _completedChallenges = _local.completed;
+    _updateCelebration(_completedChallenges.length);
+    _loadedAt = _now();
     _notify();
   }
 
@@ -158,7 +164,7 @@ class GamificationProvider extends ChangeNotifier {
 
   Future<void> _loadAll() async {
     if (_isDemo) {
-      applyDevProgress();
+      _loadDemo();
       return;
     }
     final session = _sessionRevision;
@@ -193,14 +199,7 @@ class GamificationProvider extends ChangeNotifier {
           (proposal) => !_rejectedProposalIds.contains(proposal.id),
         ),
       );
-      final previous = _previousCount;
-      final count = completedIds.length;
-      if (previous != null && count > previous) {
-        _celebration = (before: _celebration?.before ?? previous, after: count);
-      } else if (previous != null && count < previous) {
-        _celebration = null;
-      }
-      _previousCount = count;
+      _updateCelebration(completedIds.length);
       _loadedAt = _now();
     } catch (e) {
       if (_isCurrent(session) && request == _loadRevision) {
@@ -220,17 +219,43 @@ class GamificationProvider extends ChangeNotifier {
   Future<bool> acceptChallenge(String id) =>
       _runCommand(id, _ChallengeAction.accept);
 
+  Future<bool> completeChallenge(String id) async {
+    if (!_activeChallenges.any(
+      (item) => item.id == id && item.isReadyToComplete,
+    )) {
+      return false;
+    }
+    final session = _sessionRevision;
+    final saved = await _runCommand(id, _ChallengeAction.complete);
+    if (!saved || !_isCurrent(session) || _error != null) return false;
+    if (_completedChallenges.any((item) => item.id == id && item.isCompleted)) {
+      return true;
+    }
+    _error = 'Ton jardin n’est pas encore à jour. Actualise-le pour vérifier ce défi.';
+    _notify();
+    return false;
+  }
+
   Future<bool> rejectChallenge(String id) =>
       _runCommand(id, _ChallengeAction.reject);
 
   Future<bool> _runCommand(String id, _ChallengeAction action) async {
     if (_disposed) return false;
-    if (_isDemo) return true;
+    if (_isDemo) {
+      final changed = switch (action) {
+        _ChallengeAction.start => _local.start(id),
+        _ChallengeAction.complete => _local.complete(id),
+        _ChallengeAction.accept || _ChallengeAction.reject => false,
+      };
+      if (changed) _loadDemo();
+      return changed;
+    }
     if (!_commands.add(id)) return false;
     final session = _sessionRevision;
     try {
       final execute = switch (action) {
         _ChallengeAction.start => _repository.startChallenge,
+        _ChallengeAction.complete => _repository.completeChallenge,
         _ChallengeAction.accept => _repository.acceptChallenge,
         _ChallengeAction.reject => _repository.rejectChallenge,
       };

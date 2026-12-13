@@ -87,8 +87,8 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     super.didChangeDependencies();
     final profile = context.watch<UserProvider>().profile;
     if (_started || _busy || profile == null) return;
-    if (_name.text.isEmpty) _name.text = profile.firstName ?? '';
-    _goal ??= profile.wellnessGoal;
+    if (profile.firstName != null) _name.text = profile.firstName!;
+    _goal = profile.wellnessGoal;
     _steps = _remainingSteps();
   }
 
@@ -322,6 +322,15 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                 ],
               ),
             const SizedBox(height: AppDimensions.spacing12),
+            if (_position == 0 &&
+                _step != _Step.name &&
+                context.watch<UserProvider>().profile != null)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => context.push(AppRoutes.editProfile),
+                child: const Text('Compléter mon profil (facultatif)'),
+              ),
             if (_step != _Step.goal)
               Text(
                 switch (_step) {

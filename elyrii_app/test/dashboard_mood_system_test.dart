@@ -340,7 +340,7 @@ void main() {
       );
       expect(tester.hasRunningAnimations, isFalse);
       await tap(tester, 'Ouvrir la série');
-      expect(find.text('7 jours'), findsOneWidget);
+      expect(find.text('0 jours'), findsOneWidget);
       expect(tester.hasRunningAnimations, isFalse);
       await tester.tap(find.byTooltip('Fermer'));
       await tester.pump();

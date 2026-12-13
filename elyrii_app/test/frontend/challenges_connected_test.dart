@@ -43,6 +43,18 @@ void main() {
       activityRefresh = garden.refreshAfterActivity();
     }
 
+    Future<void> finishActivity() async {
+      await activityRefresh;
+      if (garden.activeChallenges.isEmpty) return;
+      final ready = garden.activeChallenges.single;
+      expect(ready.isReadyToComplete, isTrue);
+      expect(
+        await garden.completeChallenge(ready.id),
+        isTrue,
+        reason: garden.error,
+      );
+    }
+
     final dashboard = DashboardProvider(
       apiClient: api,
       onMoodSaved: activitySaved,
@@ -94,7 +106,7 @@ void main() {
       isTrue,
       reason: dashboard.error,
     );
-    await activityRefresh;
+    await finishActivity();
     expect(garden.completedChallenges.single.template?.title, 'Premier pas');
     expect(garden.completedChallenges.single.progressFraction, 1);
     expect(garden.activeChallenges, isEmpty);
@@ -111,7 +123,7 @@ void main() {
       isNotNull,
       reason: journal.error,
     );
-    await activityRefresh;
+    await finishActivity();
     expect(garden.completedChallenges, hasLength(2));
     expect(garden.activeChallenges, isEmpty);
 

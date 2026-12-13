@@ -354,7 +354,8 @@ void main() {
     expect(find.text('Une place à table'), findsNothing);
     expect(repository.items, isEmpty);
     expect(find.text('Note supprimée de ton journal.'), findsOneWidget);
-    expect(find.text('Pour commencer'), findsOneWidget);
+    expect(find.text('Écrire librement'), findsOneWidget);
+    expect(find.text('Une idée ?'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('Note supprimée de ton journal.'), findsNothing);
   });
@@ -404,6 +405,9 @@ void main() {
       today,
       journalQuestions.length,
     );
+    expect(find.text(journalQuestions[shown]), findsNothing);
+    await tester.tap(find.text('Une idée ?'));
+    await tester.pumpAndSettle();
     expect(find.text(journalQuestions[shown]), findsOneWidget);
 
     await tester.tap(find.byTooltip('Changer la question'));
@@ -411,12 +415,27 @@ void main() {
     final next = (shown + 1) % journalQuestions.length;
     expect(find.text(journalQuestions[next]), findsOneWidget);
     expect(activities.snapshot.journalQuestion?.day, today);
+    await tester.tap(find.text('Écrire'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<JournalEditorSheet>(find.byType(JournalEditorSheet))
+          .initialPrompt,
+      journalQuestions[next],
+    );
+    await tester.tap(find.text(journalQuestions[next]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirer l’idée'));
+    await tester.pumpAndSettle();
+    expect(find.text('Besoin d’une idée ?'), findsOneWidget);
   });
 
   testWidgets('the active question is never duplicated among suggestions', (
     tester,
   ) async {
     await _mount(tester, []);
+    await tester.tap(find.text('Une idée ?'));
+    await tester.pumpAndSettle();
     for (var i = 0; i < journalQuestions.length; i++) {
       for (final prompt in journalPrompts) {
         expect(find.text(prompt), findsOneWidget);
@@ -435,7 +454,8 @@ void main() {
     final collapsed = tester.getSize(card).height;
     final originalCard = tester.element(card);
     expect(find.byType(MascotWithAccessories), findsNothing);
-    expect(find.text('Pour commencer'), findsOneWidget);
+    expect(find.text('Écrire librement'), findsOneWidget);
+    expect(find.text('Une idée ?'), findsOneWidget);
     final routes = observer.pushes;
     await tester.tap(find.text('Écrire'));
     await tester.pumpAndSettle();
@@ -444,6 +464,12 @@ void main() {
     expect(observer.pushes, routes);
     expect(find.byType(JournalEditorSheet), findsOneWidget);
     expect(find.text('0 mots'), findsOneWidget);
+    expect(
+      tester
+          .widget<JournalEditorSheet>(find.byType(JournalEditorSheet))
+          .initialPrompt,
+      isNull,
+    );
     await tester.tap(find.byTooltip('Réduire la note'));
     await tester.pumpAndSettle();
     expect(find.byType(JournalEditorSheet), findsNothing);

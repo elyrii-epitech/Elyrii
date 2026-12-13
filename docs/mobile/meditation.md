@@ -7,7 +7,8 @@ and stays pinned beneath the compact title on scroll. It filters the featured
 practice and shelves. The all-practices section is no longer shown. Tapping an
 exercise expands its card toward the center of the screen. This preview shows
 its name, actual rhythm, and advice. Starting uses the capsule's duration.
-Each session starts in silence.
+The first session starts in silence. The device remembers an explicit sound
+choice for later sessions.
 
 The preview is an opaque card with four rounded corners. Tapping outside it,
 using its close button, or swiping down closes it without starting a session.
@@ -23,7 +24,7 @@ stretching the moon. The circle and Elyrii's pose follow practice phases and
 freeze on pause. Elyrii retains the user's outfit without added locked
 accessories. Reduced motion fixes the circle and pose without stopping the timer.
 
-The **Zen** control plays the bundled 30-second ambient loop. Guided breathing
+The sound button in the header plays the bundled 30-second ambient loop. Guided breathing
 adds a chime at the start of each inhale and exhale. Holds are silent apart
 from the ambient track. A bell marks the end of a session when sound is on.
 Pausing or leaving the app silences playback. Exiting releases both players.
@@ -31,8 +32,8 @@ If audio fails, the timer and written instructions remain available.
 
 Closing an active session requires confirmation. Finishing records the end and
 opens a summary with actual elapsed time, complete cycles, and five feeling
-choices. Closing the summary does not restart a recorded session; the summary
-can be reopened. It does not display a daily streak because no fresh confirmation
+choices. The optional feeling stays with the session and leaves the Home mood
+unchanged. The summary can be closed and reopened without restarting a session. It does not display a daily streak because no fresh confirmation
 is available after saving.
 
 The library offers only the capsule's four durations, without custom input.

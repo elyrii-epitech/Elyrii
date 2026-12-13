@@ -37,6 +37,8 @@ class JournalProvider extends ChangeNotifier {
   final Map<(DateTime?, DateTime?), Future<void>> _loads = {};
   int _loadVersion = 0;
   int _mutationVersion = 0;
+  int _createdCount = 0;
+  int get createdCount => _createdCount;
   bool _loadingMore = false;
   bool get loadingMore => _loadingMore;
   bool get hasMore => _repository.hasMore;
@@ -128,6 +130,7 @@ class JournalProvider extends ChangeNotifier {
     _sessionVersion++;
     _loadVersion++;
     _latestDraft = null;
+    _createdCount = 0;
     _loads.clear();
     _entries = [];
     _sortedEntries = const [];
@@ -248,6 +251,7 @@ class JournalProvider extends ChangeNotifier {
       );
       if (session != _sessionVersion) return null;
       _mutationVersion++;
+      if (!_entries.any((existing) => existing.id == entry.id)) _createdCount++;
       _entries.removeWhere((existing) => existing.id == entry.id);
       _entries.add(entry);
       _error = null;

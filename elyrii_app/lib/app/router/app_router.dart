@@ -71,6 +71,7 @@ abstract final class AppRouter {
 
         if (!setupDone &&
             location != AppRoutes.profileSetup &&
+            location != AppRoutes.editProfile &&
             location != AppRoutes.avatarPicker) {
           return AppRoutes.profileSetup;
         }

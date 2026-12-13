@@ -20,10 +20,17 @@ Use public client IDs only. Mail, signing and OAuth secrets belong outside the a
 
 | Dart define | Configuration |
 | --- | --- |
+| `ELYRII_OPTIONAL_LAST_NAME=true` | Allow registration without `lastName` only after deploying a compatible gateway (see `3879433`). The default keeps the field required. |
 | `ELYRII_TERMS_URL` and `ELYRII_PRIVACY_URL` | Approved public HTTPS pages. Check both signup and Settings. Without them the app explains that the full documents are unavailable. |
 | `ELYRII_GOOGLE_SERVER_ID` | Google web client ID matching the gateway audience. Register each Android package and signing certificate with Google. |
 | `ELYRII_GOOGLE_IOS_ID` | Additional iOS client ID for the registered bundle. Configure its reversed URL scheme below. |
 | `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. |
+
+Check the challenge contract when changing gateways. Automatic completion
+should create a flower after synchronization. If the gateway instead leaves
+satisfied challenges active, it must support
+`POST /challenge/active/:userChallengeId/complete`. Confirm that one tap creates
+one flower and that reopening the garden preserves it.
 
 For iOS, create the ignored `ios/Flutter/Identity.xcconfig` at build time.
 For Google set `ELYRII_GOOGLE_REVERSED_CLIENT_ID` to the exact

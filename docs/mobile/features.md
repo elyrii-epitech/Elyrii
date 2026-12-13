@@ -29,11 +29,14 @@ the deployed gateway, mail delivery or moderation.
 
 The arrival flow introduces Elyrii in the Arches scene, then offers login,
 registration, and account-free discovery. Demo sessions open Home directly.
-Account setup skips a known first name and goal. Going back allows editing
-those answers. The first mood uses the same save operation as Home. The scene
+Four demo challenges count moods and journal entries recorded after starting a
+challenge. Their progress and rewards stay within that demo session.
+Account setup skips a known first name and goal. With a known first name,
+**Compléter mon profil (facultatif)** opens the profile form during setup. The first mood uses the same save operation as Home. The scene
 is stored per account after saving the outfit. Avatar selection remains in Profile.
 
-Registration sends separate given and family names. Registration and recovery
+Registration sends separate given and family names. A [build option](release.md)
+allows omitting the family name on compatible gateways. Registration and recovery
 accept matching passwords of 12–128 characters with an uppercase ASCII letter
 and a digit. Existing sign-ins keep their previous credentials. The app submits
 only the first password. The sign-up screen explains how Elyrii uses account
@@ -63,6 +66,10 @@ the challenge list in Programs. Catalogs expand without hiding the monthly
 garden. Only completed challenges produce flowers; journey steps do not.
 
 Challenges (`Défis`) shows challenges to complete, today's actions, then the monthly garden.
+Progress follows confirmed activity. A challenge that remains active with its
+conditions met offers **Faire pousser ma fleur**. A successful refresh must
+confirm completion before the garden shows the reward. Gateways that complete
+challenges automatically need no extra tap.
 Arrows browse past months without entering the future. Each completed challenge
 produces one flower according to its local completion date, without duplicates.
 Challenges without dates remain identified without being assigned to an arbitrary
@@ -80,8 +87,9 @@ save with the positive-moment or positive-day prompt checks the writing activity
 Editing a previous entry does not count. Users can still mark activities done
 outside the app, including walking, using the check circles.
 
-Journal uses a plum color without halos or glass cards. Its title no longer
-shows a private badge; privacy information remains in each entry's menu. Search
+Journal opens with a blank composer. **Une idée ?** offers a question on demand.
+**Retirer l’idée** returns to free writing without deleting the text. Privacy
+information remains in each entry's menu. Search
 covers loaded entries and discloses that limit when more history pages exist.
 The pencil on a note opens the editor directly from the feed or search results.
 Tapping the rest of the card opens the reader.
@@ -117,7 +125,11 @@ Settings. Both screens link to the approved documents when configured.
 The former strict-privacy switch is hidden because no distinct enforcement
 behavior is defined; the stored/API preference is retained for compatibility.
 
-French is the only declared UI language. In Settings, **Rappel quotidien** schedules
+French is the only declared UI language. Settings starts with appearance and
+reminders. Profile editing stays in Profile. Sign-out and confirmed account
+deletion appear at the end, with destructive styling reserved for deletion.
+
+**Rappel quotidien** schedules
 a silent reminder at 20:00 by default. **Heure du rappel** changes the local
 time. The OS request stores the chosen minute of the day in its payload.
 Notifications are off by default. Only enabling this switch requests OS permission.

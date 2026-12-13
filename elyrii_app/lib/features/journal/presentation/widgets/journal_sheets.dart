@@ -54,21 +54,27 @@ Future<MoodType?> showJournalMoodPicker(BuildContext context) =>
       child: const _MoodPicker(),
     );
 
-Future<String?> showJournalPromptPicker(BuildContext context) =>
-    showJournalSheet<String>(
-      context,
-      title: 'Idées pour écrire',
-      child: JournalRowGroup(
-        children: [
-          for (final prompt in journalPrompts)
-            JournalRow(
-              label: prompt,
-              onTap: () =>
-                  Navigator.of(context, rootNavigator: true).pop(prompt),
-            ),
-        ],
-      ),
-    );
+Future<String?> showJournalPromptPicker(
+  BuildContext context, {
+  required bool canRemove,
+}) => showJournalSheet<String>(
+  context,
+  title: 'Idées pour écrire',
+  child: JournalRowGroup(
+    children: [
+      if (canRemove)
+        JournalRow(
+          label: 'Retirer l’idée',
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(''),
+        ),
+      for (final prompt in journalPrompts)
+        JournalRow(
+          label: prompt,
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(prompt),
+        ),
+    ],
+  ),
+);
 
 Future<bool> confirmJournalDelete(BuildContext context) async {
   final dark = Theme.of(context).brightness == Brightness.dark;

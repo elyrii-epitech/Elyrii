@@ -4,6 +4,7 @@ import 'package:elyrii_app/features/meditation/presentation/controllers/meditati
 import 'package:elyrii_app/features/meditation/presentation/widgets/meditation_sound.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends Fake implements AudioPlayer {
   final calls = <String>[];
@@ -36,6 +37,7 @@ class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   late MeditationController controller;
   late List<_Player> players;
 
@@ -59,9 +61,60 @@ void main() {
       ),
     );
     expect(players, isEmpty);
-    await tester.tap(find.text('Zen · Activer le son'));
+    await tester.tap(find.byTooltip('Activer le son'));
     await tester.pump();
   }
+
+  testWidgets('switching to an idle controller releases the previous audio', (
+    tester,
+  ) async {
+    await open(tester, BreathingType.coherence);
+    final next = MeditationController();
+    addTearDown(next.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MeditationSound(controller: next)),
+      ),
+    );
+    await tester.pump();
+    expect(players, hasLength(2));
+    for (final player in players) {
+      expect(player.calls.last, 'dispose');
+    }
+    await controller.stopSession();
+  });
+
+  testWidgets('a new session remembers an explicit sound preference', (
+    tester,
+  ) async {
+    await open(tester, BreathingType.coherence);
+    await controller.stopSession();
+    await tester.pumpWidget(const SizedBox.shrink());
+    final next = MeditationController()
+      ..setBreathingType(BreathingType.coherence);
+    addTearDown(next.dispose);
+    await next.startSession();
+    final player = _Player();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MeditationSound(controller: next, createPlayer: () => player),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byTooltip('Couper le son'), findsOneWidget);
+    expect(player.calls, contains('sounds/ambient_zen.wav'));
+    await tester.tap(find.byTooltip('Couper le son'));
+    await tester.pump();
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        'meditation_sound_enabled',
+      ),
+      isFalse,
+    );
+    await next.stopSession();
+  });
 
   testWidgets(
     'Zen is opt-in, follows pauses and releases both players on exit',
@@ -79,7 +132,7 @@ void main() {
       await tester.pump();
       expect(ambient.calls.last, 'resume');
       expect(cues.calls.last, 'stop');
-      await tester.tap(find.text('Zen · Couper le son'));
+      await tester.tap(find.byTooltip('Couper le son'));
       await tester.pump();
       controller.pauseSession();
       controller.resumeSession();

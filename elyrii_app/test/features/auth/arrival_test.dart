@@ -138,7 +138,9 @@ void main() {
   testWidgets(
     'registration preserves names and handles localized verification responses',
     (tester) async {
-      await tester.pumpWidget(host(const RegisterPage()));
+      await tester.pumpWidget(
+        host(const RegisterPage(optionalLastName: false)),
+      );
       final fields = find.byType(TextFormField);
       final values = [
         'Camille',
@@ -225,7 +227,9 @@ void main() {
   testWidgets(
     'registration validates password and mandatory consent before sending',
     (tester) async {
-      await tester.pumpWidget(host(const RegisterPage()));
+      await tester.pumpWidget(
+        host(const RegisterPage(optionalLastName: false)),
+      );
       await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
       await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
       await tester.enterText(
@@ -257,7 +261,7 @@ void main() {
   testWidgets('confirmation follows edits and rejects overly long passwords', (
     tester,
   ) async {
-    await tester.pumpWidget(host(const RegisterPage()));
+    await tester.pumpWidget(host(const RegisterPage(optionalLastName: false)));
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Camille');
     await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
@@ -348,7 +352,7 @@ void main() {
   testWidgets('password feedback and submission require the same three rules', (
     tester,
   ) async {
-    await tester.pumpWidget(host(const RegisterPage()));
+    await tester.pumpWidget(host(const RegisterPage(optionalLastName: false)));
     await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
     await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
     await tester.enterText(
@@ -369,6 +373,42 @@ void main() {
     expect(
       find.text('Les trois règles du mot de passe sont respectées.'),
       findsOneWidget,
+    );
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('registration requires password confirmation to match', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(const RegisterPage(optionalLastName: true)));
+    await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'camille@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), 'UnSecret1234');
+    final confirmation = find.byType(TextFormField).at(3);
+    await tester.ensureVisible(confirmation);
+    await tester.enterText(confirmation, 'UnSecret9999');
+    final consent = find.byType(Checkbox);
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pump();
+
+    await tap(tester, 'Créer mon compte');
+    expect(
+      find.text('Les mots de passe doivent être identiques.'),
+      findsOneWidget,
+    );
+    expect(requests, isEmpty);
+
+    await tester.ensureVisible(confirmation);
+    await tester.enterText(confirmation, 'UnSecret1234');
+    expect(tester.state<FormState>(find.byType(Form)).validate(), isTrue);
+    await tester.pump();
+    expect(
+      find.text('Les mots de passe doivent être identiques.'),
+      findsNothing,
     );
     expect(requests, isEmpty);
   });
@@ -395,4 +435,31 @@ void main() {
       expect(requests, isEmpty);
     },
   );
+
+  testWidgets('registration submits firstName without duplicating lastName', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(const RegisterPage(optionalLastName: true)));
+    await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'camille@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), 'UnSecret1234');
+    final confirmation = find.byType(TextFormField).at(3);
+    await tester.ensureVisible(confirmation);
+    await tester.enterText(confirmation, 'UnSecret1234');
+    final consent = find.byType(Checkbox);
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pump();
+
+    await tap(tester, 'Créer mon compte');
+    await tester.pump();
+
+    expect(requests, hasLength(1));
+    final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(body['firstName'], 'Camille');
+    expect(body.containsKey('lastName'), isFalse);
+  });
 }

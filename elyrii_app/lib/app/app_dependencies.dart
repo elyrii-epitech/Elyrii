@@ -90,6 +90,8 @@ class AppDependencies {
     );
     gamification = GamificationProvider(
       client: api,
+      demoMoodCount: () => dashboard.demoMoodCount,
+      demoJournalCount: () => journal.createdCount,
       isDemoSession: () => auth.isDemoSession,
     );
     mascot = MascotProvider(client: api);

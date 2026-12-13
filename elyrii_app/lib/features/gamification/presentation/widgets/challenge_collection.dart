@@ -11,7 +11,8 @@ import '../providers/gamification_provider.dart';
 
 class ChallengeCollection extends StatefulWidget {
   final GamificationProvider provider;
-  const ChallengeCollection({super.key, required this.provider});
+  final Future<bool> Function(String id)? onClaim;
+  const ChallengeCollection({super.key, required this.provider, this.onClaim});
 
   @override
   State<ChallengeCollection> createState() => _ChallengeCollectionState();
@@ -29,21 +30,32 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
     });
   }
 
-  Future<void> _perform(Future<bool> Function() command, String success) async {
+  Future<void> _perform(
+    Future<bool> Function() command,
+    String? success,
+  ) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _feedback = null;
     });
-    final saved = await command();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
+    final provider = widget.provider;
+    final session = provider.sessionRevision;
+    try {
+      final saved = await command();
+      if (!mounted ||
+          !identical(provider, widget.provider) ||
+          session != provider.sessionRevision) {
+        return;
+      }
       _feedback = saved
           ? success
-          : widget.provider.error ??
-                'Le changement n’a pas été enregistré. Réessaie.';
-    });
+          : provider.error == null
+          ? 'Le changement n’a pas été enregistré. Réessaie.'
+          : null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -109,6 +121,33 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                   title: challenge.displayTitle,
                   description: challenge.displayDescription,
                   progress: challenge,
+                  action: challenge.isReadyToComplete
+                      ? FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primaryText(dark),
+                            foregroundColor: AppColors.onTint(dark),
+                            minimumSize: const Size(
+                              0,
+                              AppDimensions.controlSize,
+                            ),
+                          ),
+                          icon: const Icon(
+                            Symbols.local_florist_rounded,
+                            size: AppDimensions.iconSm,
+                          ),
+                          label: const Text('Faire pousser ma fleur'),
+                          onPressed: commandsDisabled
+                              ? null
+                              : () => _perform(
+                                  () =>
+                                      (widget.onClaim ??
+                                      provider.completeChallenge)(challenge.id),
+                                  widget.onClaim == null
+                                      ? 'Une nouvelle fleur pousse dans ton jardin.'
+                                      : null,
+                                ),
+                        )
+                      : null,
                 ),
               if (provider.proposals.isNotEmpty)
                 ExpansionTile(

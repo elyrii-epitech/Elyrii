@@ -35,6 +35,7 @@ class _JournalPageState extends State<JournalPage> {
   final _composer = GlobalKey();
   final _editor = GlobalKey();
   bool _writing = false;
+  bool _inspired = false;
   bool _revealPending = false;
   String? _writingOwner;
   String? _prompt;
@@ -72,6 +73,7 @@ class _JournalPageState extends State<JournalPage> {
     if (_writing && _writingOwner == _provider.owner) return;
     setState(() {
       _writing = true;
+      _inspired = false;
       _revealPending = true;
       _writingOwner = _provider.owner;
       _prompt = prompt;
@@ -284,8 +286,9 @@ class _JournalPageState extends State<JournalPage> {
                   onClose: _collapse,
                 )
               : null,
-          question: question,
-          onWrite: () => _write(prompt: question),
+          question: _inspired ? question : null,
+          onInspiration: () => setState(() => _inspired = !_inspired),
+          onWrite: () => _write(prompt: _inspired ? question : null),
           onNextQuestion: activities == null
               ? null
               : () => activities.nextJournalQuestion(
@@ -294,7 +297,9 @@ class _JournalPageState extends State<JournalPage> {
                 ),
           onMood: () async {
             final mood = await showJournalMoodPicker(context);
-            if (mood != null && mounted) _write(prompt: question, mood: mood);
+            if (mood != null && mounted) {
+              _write(prompt: _inspired ? question : null, mood: mood);
+            }
           },
         ),
         if (!_isWriting && provider.latestDraft != null)
@@ -315,7 +320,7 @@ class _JournalPageState extends State<JournalPage> {
               onTap: () => _write(draftKey: provider.latestDraft),
             ),
           ),
-        if (provider.entries.isEmpty && !_isWriting)
+        if (provider.entries.isEmpty && !_isWriting && _inspired)
           _WritingIdeas(
             question: question,
             onWrite: (prompt) => _write(prompt: prompt),
@@ -345,7 +350,8 @@ class _TopBar extends StatelessWidget {
 class _Composer extends StatelessWidget {
   final Widget? editor;
   final VoidCallback onExpanded;
-  final String question;
+  final String? question;
+  final VoidCallback onInspiration;
   final VoidCallback onWrite;
   final VoidCallback? onNextQuestion;
   final VoidCallback onMood;
@@ -354,6 +360,7 @@ class _Composer extends StatelessWidget {
     this.editor,
     required this.onExpanded,
     required this.question,
+    required this.onInspiration,
     required this.onWrite,
     required this.onNextQuestion,
     required this.onMood,
@@ -378,13 +385,13 @@ class _Composer extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        question,
+                        question ?? 'Écrire librement',
                         style: AppTextStyles.titleLarge(
                           color: context.textPrimary,
                         ),
                       ),
                     ),
-                    if (onNextQuestion != null)
+                    if (question != null && onNextQuestion != null)
                       IconButton(
                         tooltip: 'Changer la question',
                         onPressed: onNextQuestion,
@@ -437,6 +444,20 @@ class _Composer extends StatelessWidget {
                         Symbols.sentiment_calm_rounded,
                         size: AppDimensions.iconSm,
                         color: AppColors.primaryText(dark),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: onInspiration,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, AppDimensions.controlSize),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimensions.spacing4,
+                        ),
+                        foregroundColor: AppColors.journalAccent(dark),
+                        textStyle: AppTextStyles.buttonSmall(),
+                      ),
+                      child: Text(
+                        question == null ? 'Une idée ?' : 'Retirer l’idée',
                       ),
                     ),
                     FilledButton.icon(
@@ -696,7 +717,7 @@ class _Memory extends StatelessWidget {
 }
 
 class _WritingIdeas extends StatelessWidget {
-  final ValueChanged<String?> onWrite;
+  final ValueChanged<String> onWrite;
   final String question;
   const _WritingIdeas({required this.onWrite, required this.question});
 
@@ -747,13 +768,6 @@ class _WritingIdeas extends StatelessWidget {
               ),
             ),
           ),
-        TextButton(
-          onPressed: () => onWrite(null),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.journalAccent(dark),
-          ),
-          child: const Text('Écrire librement'),
-        ),
       ],
     );
   }

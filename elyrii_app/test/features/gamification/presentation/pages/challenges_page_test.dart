@@ -132,6 +132,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'claiming a ready flower reveals the garden and its unlock without an overlay',
+    (tester) async {
+      var count = 0;
+      garden.dispose();
+      garden = GamificationProvider(
+        repository: repository,
+        demoMoodCount: () => count,
+      )..onUserChanged(userId: 'demo-user', isDemo: true);
+      await garden.loadAll();
+      await garden.startChallenge('demo-tpl-mood-1');
+      count++;
+      await garden.refreshAfterActivity();
+      await open(tester, height: 568);
+      await tapVisible(tester, find.text('Faire pousser ma fleur'));
+      expect(garden.completedChallenges, hasLength(1));
+      expect(find.textContaining('Chapeau de diplômé'), findsOneWidget);
+      expect(find.text('Super'), findsNothing);
+      expect(find.text('Faire pousser ma fleur'), findsNothing);
+      expect(
+        tester.widget<MonthlyGarden>(find.byType(MonthlyGarden)).flowers,
+        hasLength(1),
+      );
+      expect(
+        tester.getBottomLeft(find.textContaining('Chapeau de diplômé')).dy,
+        lessThanOrEqualTo(tester.getSize(find.byType(Scaffold)).height),
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('only new confirmed completions reveal the matching rewards', (
     tester,
   ) async {

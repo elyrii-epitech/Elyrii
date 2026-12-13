@@ -13,7 +13,13 @@ import '../providers/auth_provider.dart';
 import '../widgets/arrival_widgets.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+  final bool optionalLastName;
+  const RegisterPage({
+    super.key,
+    this.optionalLastName = const bool.fromEnvironment(
+      'ELYRII_OPTIONAL_LAST_NAME',
+    ),
+  });
   @override
   State<RegisterPage> createState() => _RegisterPageState();
 }
@@ -70,7 +76,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final name = _name.text.trim();
     final success = await auth.register(
       firstName: name,
-      lastName: _lastName.text.trim(),
+      lastName: widget.optionalLastName ? null : _lastName.text.trim(),
       email: _email.text.trim(),
       password: _password.text,
     );
@@ -101,9 +107,8 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     final busy = context.watch<AuthProvider>().isLoading;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final password = _password.text;
-    final strength = 3 - NewPassword.issues(password).length;
+
     final matches =
         _confirmation.text.isNotEmpty && _confirmation.text == password;
     return ArrivalFrame(
@@ -137,18 +142,20 @@ class _RegisterPageState extends State<RegisterPage> {
                     : null,
               ),
               const SizedBox(height: AppDimensions.spacing12),
-              ArrivalField(
-                controller: _lastName,
-                focusNode: _focus[1],
-                label: 'Nom de famille',
-                icon: Icons.badge_outlined,
-                enabled: !busy,
-                autofillHints: const [AutofillHints.familyName],
-                validator: (value) => (value?.trim().isEmpty ?? true)
-                    ? 'Entre ton nom de famille.'
-                    : null,
-              ),
-              const SizedBox(height: AppDimensions.spacing12),
+              if (!widget.optionalLastName) ...[
+                ArrivalField(
+                  controller: _lastName,
+                  focusNode: _focus[1],
+                  label: 'Nom de famille',
+                  icon: Icons.badge_outlined,
+                  enabled: !busy,
+                  autofillHints: const [AutofillHints.familyName],
+                  validator: (value) => (value?.trim().isEmpty ?? true)
+                      ? 'Entre ton nom de famille.'
+                      : null,
+                ),
+                const SizedBox(height: AppDimensions.spacing12),
+              ],
               ArrivalField(
                 controller: _email,
                 focusNode: _focus[2],
@@ -175,36 +182,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 validator: NewPassword.validate,
               ),
               const SizedBox(height: AppDimensions.spacing8),
-              Row(
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    Expanded(
-                      child: Container(
-                        height: AppDimensions.arrivalProgressHeight,
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: AppDimensions.spacing2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: i < strength
-                              ? (dark
-                                    ? AppColors.primaryDark
-                                    : AppColors.primary)
-                              : AppColors.track(dark),
-                          borderRadius: BorderRadius.circular(
-                            AppDimensions.radius4,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppDimensions.spacing8),
-              Text(
-                strength == 3
-                    ? 'Les trois règles du mot de passe sont respectées.'
-                    : NewPassword.hint,
-                style: AppTextStyles.bodySmall(color: context.textSecondary),
-              ),
+              _PasswordRules(password),
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _confirmation,
@@ -306,6 +284,59 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PasswordRules extends StatelessWidget {
+  const _PasswordRules(this.password);
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    if (password.isEmpty || NewPassword.validate(password) == null) {
+      return Text(
+        password.isEmpty
+            ? NewPassword.hint
+            : 'Les trois règles du mot de passe sont respectées.',
+        style: AppTextStyles.bodySmall(color: context.textSecondary),
+      );
+    }
+    return Wrap(
+      spacing: AppDimensions.spacing12,
+      runSpacing: AppDimensions.spacing4,
+      children: [
+        for (final (label, valid) in [
+          ('12 à 128 caractères', NewPassword.validLength(password)),
+          ('1 majuscule', NewPassword.hasUppercase(password)),
+          ('1 chiffre', NewPassword.hasDigit(password)),
+        ])
+          Semantics(
+            label: '$label, ${valid ? "validé" : "à compléter"}',
+            excludeSemantics: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  valid
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.circle_outlined,
+                  size: AppDimensions.iconSm,
+                  color: valid ? context.textPrimary : context.textSecondary,
+                ),
+                const SizedBox(width: AppDimensions.spacing4),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: AppTextStyles.bodySmall(
+                      color: context.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

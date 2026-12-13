@@ -187,16 +187,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
-        ProfileGroup(
-          children: [
-            ProfileRow(
-              title: 'Modifier mon profil',
-              icon: Icons.person_outline_rounded,
-              color: AppColors.violet(dark),
-              onTap: () => context.push(AppRoutes.editProfile),
-            ),
-          ],
-        ),
         ProfileSection(
           title: 'Apparence',
           child: ProfileCard(
@@ -266,7 +256,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         ProfileSection(
           title: 'Confidentialité',
-          footer: 'Stockage, export et suppression.',
+          footer: 'Consulte tes informations ou télécharge une copie.',
           child: ProfileGroup(
             children: [
               ProfileRow(
@@ -283,21 +273,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: _exporting
                     ? const CupertinoActivityIndicator()
                     : null,
-              ),
-            ],
-          ),
-        ),
-        ProfileSection(
-          title: 'Compte',
-          child: ProfileGroup(
-            children: [
-              ProfileRow(
-                title: 'Supprimer mon compte',
-                icon: Icons.delete_rounded,
-                color: AppColors.pink(dark),
-                destructive: true,
-                onTap: _deleting ? null : _delete,
-                trailing: _deleting ? const CupertinoActivityIndicator() : null,
               ),
             ],
           ),
@@ -380,22 +355,30 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        ProfileCard(
-          padding: EdgeInsets.zero,
-          child: TextButton(
-            onPressed: _logout,
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(
-                AppDimensions.profileRowHeight,
+        ProfileSection(
+          title: 'Compte',
+          child: ProfileGroup(
+            children: [
+              ProfileRow(
+                title: 'Se déconnecter',
+                icon: Icons.logout_rounded,
+                color: AppColors.violet(dark),
+                onTap: _logout,
               ),
-            ),
-            child: Text(
-              'Se déconnecter',
-              style: AppTextStyles.titleSmall(
-                color: AppColors.profileDanger(dark),
-              ),
-            ),
+            ],
           ),
+        ),
+        ProfileGroup(
+          children: [
+            ProfileRow(
+              title: 'Supprimer mon compte',
+              icon: Icons.delete_rounded,
+              color: AppColors.pink(dark),
+              destructive: true,
+              onTap: _deleting ? null : _delete,
+              trailing: _deleting ? const CupertinoActivityIndicator() : null,
+            ),
+          ],
         ),
         const SizedBox(height: AppDimensions.spacing32),
         Text(
