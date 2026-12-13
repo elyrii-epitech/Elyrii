@@ -243,6 +243,25 @@ void main() {
     );
   }
 
+  testWidgets(
+    'closing a title-only note offers to keep it without publishing it',
+    (tester) async {
+      final repo = _Repository([]);
+      await _mount(tester, [], repository: repo);
+      await tester.tap(find.text('Écrire'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Juste un titre');
+      await tester.tap(find.byTooltip('Réduire la note'));
+      await tester.pumpAndSettle();
+      expect(find.text('Garder le brouillon'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(find.text('Juste un titre'), findsOneWidget);
+      expect(repo.createdContents, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('a title alone stays open and requests the body', (tester) async {
     final repo = _Repository([]);
     await _mount(tester, [], repository: repo);

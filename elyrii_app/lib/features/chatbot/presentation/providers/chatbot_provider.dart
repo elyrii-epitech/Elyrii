@@ -2,18 +2,20 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/network/chat/chat_connection.dart';
-import '../../../../core/diagnostics/app_diagnostics.dart';
-
-import 'package:flutter/foundation.dart';
-
 import '../../../../core/config/api_config.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
+import '../../../../core/network/chat/chat_connection.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../data/entities/chat_message.dart';
 import '../../data/entities/chat_session.dart';
 import '../../data/repositories/chat_history_service.dart';
+
+part 'chat_history.dart';
+part 'chat_messages.dart';
+part 'chat_transport_session.dart';
 
 class ChatbotProvider extends ChangeNotifier {
   ChatbotProvider({
@@ -113,74 +115,6 @@ class ChatbotProvider extends ChangeNotifier {
     return ready = _bindAccount(owner ?? 'local-guest', openLatest: openLatest);
   }
 
-  Future<void> _bindAccount(String owner, {required bool openLatest}) {
-    if (_disposed || owner == _owner) return _accountBinding;
-    return _accountBinding = _synchronizeAccount(owner, openLatest: openLatest);
-  }
-
-  Future<void> _synchronizeAccount(
-    String owner, {
-    required bool openLatest,
-  }) async {
-    final generation = ++_generation;
-    final selection = ++_selection;
-    _loadingInitialHistory = true;
-    _loadingSessions = false;
-    _loadingOlder = false;
-    _historyRefresh = null;
-    _loadingSession = false;
-    _owner = owner;
-    _messages.clear();
-    _sessions.clear();
-    _clearPending();
-    _deleted.clear();
-    _hasLegacyHistory = false;
-    _activeSession = ChatSession.create();
-    _hasMoreMessages = false;
-    _hasMoreSessions = false;
-    _sessionCursor = null;
-    _error = null;
-    await disconnect();
-    try {
-      await _writes;
-      if (_disposed || generation != _generation) return;
-      final sessions = await _history.sessions(owner);
-      if (_disposed || generation != _generation) return;
-      final legacy = await _history.hasLegacyHistory();
-      if (_disposed || generation != _generation) return;
-      final currentIds = _sessions.map((session) => session.id).toSet();
-      _sessions.addAll(
-        sessions.where(
-          (session) =>
-              !currentIds.contains(session.id) &&
-              !_deleted.contains(session.id),
-        ),
-      );
-      _sessionCursor = sessions.lastOrNull;
-      _hasMoreSessions = sessions.length == ChatHistoryService.pageSize;
-      _hasLegacyHistory = legacy;
-      if (openLatest &&
-          selection == _selection &&
-          _messages.isEmpty &&
-          _sessions.isNotEmpty) {
-        await _selectSession(_sessions.first);
-      }
-    } catch (e) {
-      if (generation == _generation) {
-        _error = 'Impossible de charger l’historique local.';
-      }
-      AppDiagnostics.record('chat_history_load_failed', e);
-    } finally {
-      if (generation == _generation) {
-        _loadingInitialHistory = false;
-        _notify();
-      }
-    }
-  }
-
-  bool _isCurrentBinding(Future<void> binding) =>
-      !_disposed && identical(binding, ready) && _owner != null;
-
   Future<void> loadMoreSessions() async {
     final binding = ready;
     await binding;
@@ -208,41 +142,6 @@ class ChatbotProvider extends ChangeNotifier {
     } finally {
       if (generation == _generation) {
         _loadingSessions = false;
-        _notify();
-      }
-    }
-  }
-
-  Future<void> _selectSession(ChatSession session) async {
-    final selection = ++_selection;
-    final generation = _generation;
-    final owner = _owner!;
-    _loadingSession = true;
-    _loadingOlder = false;
-    _error = null;
-    _notify();
-    try {
-      List<ChatMessage> page;
-      while (true) {
-        final writes = _writes;
-        await writes;
-        page = await _history.messages(owner, session.id);
-        if (_disposed || selection != _selection || generation != _generation) {
-          return;
-        }
-        if (identical(writes, _writes)) break;
-      }
-      _activeSession =
-          _sessions.where((s) => s.id == session.id).firstOrNull ?? session;
-      _messages
-        ..clear()
-        ..addAll(page);
-      _hasMoreMessages = page.length < _activeSession!.messageCount;
-    } catch (_) {
-      if (generation == _generation && selection == _selection) rethrow;
-    } finally {
-      if (selection == _selection && generation == _generation) {
-        _loadingSession = false;
         _notify();
       }
     }
@@ -305,195 +204,14 @@ class ChatbotProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _ensureConnected() {
-    if (_connecting != null) return _connecting!;
-    late final Future<void> request;
-    final revision = ++_connectionRevision;
-    request = _connect(revision)
-        .timeout(
-          const Duration(seconds: 15),
-          onTimeout: () {
-            if (!_disposed && revision == _connectionRevision) {
-              _connectionRevision++;
-              _connectionError = 'La connexion au chat a expiré. Réessaie.';
-            }
-          },
-        )
-        .whenComplete(() {
-          if (identical(_connecting, request)) _connecting = null;
-        });
-    return _connecting = request;
-  }
-
-  Future<void> _connect(int revision) async {
-    if (_isConnected || _disposed) return;
-    final generation = _generation;
-    _connectionError = null;
-    try {
-      await authorizeConnection?.call();
-      final token = await _storage.getAccessToken();
-      if (_disposed ||
-          generation != _generation ||
-          revision != _connectionRevision) {
-        return;
-      }
-      final socket = await _connector(
-        Uri.parse(ApiConfig.chatWsUrl()),
-        token: token,
-      );
-      if (_disposed ||
-          generation != _generation ||
-          revision != _connectionRevision) {
-        await socket.close();
-        return;
-      }
-      _socket = socket;
-      _isConnected = true;
-      _notify();
-      socket.frames.listen(
-        (data) {
-          if (_disposed || generation != _generation || _socket != socket) {
-            return;
-          }
-          Object? frame;
-          try {
-            frame = jsonDecode(data.toString());
-          } catch (_) {
-            frame = null;
-          }
-          if (frame is! Map ||
-              (frame['type'] != 'reply' && frame['type'] != 'error') ||
-              frame['requestId'] is! String ||
-              frame['conversationId'] is! String ||
-              frame['message'] is! String) {
-            _failAll('Le chat est temporairement indisponible.');
-            return;
-          }
-          final requestId = frame['requestId'] as String;
-          final pending = _pendingReplies[requestId];
-          if (pending == null ||
-              pending.session.id != frame['conversationId']) {
-            return;
-          }
-          if (frame['type'] == 'error') {
-            _fail(
-              requestId,
-              'La réponse a échoué. Tu peux réessayer ce message.',
-            );
-            return;
-          }
-          _pendingReplies.remove(requestId);
-          pending.timer.cancel();
-          if (!_deleted.contains(pending.session.id)) {
-            _setDelivery(
-              pending.message,
-              pending.session,
-              MessageDelivery.delivered,
-            );
-            final id = frame['messageId'];
-            final timestamp = DateTime.tryParse(
-              frame['createdAt']?.toString() ?? '',
-            );
-            _appendMessage(
-              id is String && timestamp != null
-                  ? ChatMessage(
-                      id: id,
-                      content: frame['message'] as String,
-                      isUser: false,
-                      timestamp: timestamp,
-                    )
-                  : ChatMessage.ai(frame['message'] as String),
-              pending.session,
-            );
-            if (id is String && timestamp != null) {
-              final owner = _owner!;
-              _queue(
-                () => _history.markRemote(
-                  owner,
-                  pending.session.id,
-                  messageIds: [pending.message.id, id],
-                ),
-                sessionId: pending.session.id,
-              );
-            }
-          }
-          _notify();
-        },
-        onError: (Object error) {
-          if (_socket == socket) _connectionEnded();
-        },
-        onDone: () {
-          if (_socket == socket) _connectionEnded();
-        },
-      );
-    } catch (error) {
-      if (!_disposed &&
-          generation == _generation &&
-          revision == _connectionRevision) {
-        _connectionError = error is ChatTransportException
-            ? error.message
-            : 'Impossible de se connecter au chat. Tu peux réessayer.';
-        _isConnected = false;
-      }
-    }
-  }
-
-  void _clearPending() {
-    for (final pending in _pendingReplies.values) {
-      pending.timer.cancel();
-    }
-    _pendingReplies.clear();
-  }
-
-  void _setDelivery(
-    ChatMessage message,
-    ChatSession session,
-    MessageDelivery delivery, {
-    String? reason,
-  }) {
-    if (session.id == activeSessionId) {
-      final index = _messages.indexWhere((value) => value.id == message.id);
-      if (index >= 0) {
-        _messages[index] = message.withDelivery(delivery, error: reason);
-      }
-    }
-    final owner = _owner!;
-    _queue(
-      () => _history.updateDelivery(owner, message.id, delivery),
-      sessionId: session.id,
-    );
-  }
-
-  void _fail(String requestId, String reason) {
-    final pending = _pendingReplies.remove(requestId);
-    if (pending == null) return;
-    pending.timer.cancel();
-    if (!_deleted.contains(pending.session.id)) {
-      _setDelivery(
-        pending.message,
-        pending.session,
-        MessageDelivery.failed,
-        reason: reason,
-      );
-    }
-    _notify();
-  }
-
-  void _failAll(String reason) {
-    for (final id in _pendingReplies.keys.toList()) {
-      _fail(id, reason);
-    }
-    _notify();
-  }
-
-  void _connectionEnded() {
-    _isConnected = false;
-    _socket = null;
-    _failAll('Connexion interrompue. Tu peux réessayer.');
-  }
-
   Future<bool> sendMessage(String content) async {
-    if (_disposed || _loadingSession || content.trim().isEmpty) return false;
+    final text = content.trim();
+    if (_disposed || _loadingSession || text.isEmpty) return false;
+    if (text.length > 16000) {
+      _error = 'Ton message dépasse 16 000 caractères. Envoie-le en plusieurs parties.';
+      _notify();
+      return false;
+    }
     final originBeforeLookup = activeSessionId;
     final ownerRequest = _ownerRequest;
     final lookup = _ownerLookup;
@@ -507,7 +225,7 @@ class ChatbotProvider extends ChangeNotifier {
     }
     final generation = _generation;
     _error = null;
-    final message = ChatMessage.user(content.trim());
+    final message = ChatMessage.user(text);
     final origin = _appendMessage(
       message,
       _activeSession ?? ChatSession.create(),
@@ -554,105 +272,6 @@ class ChatbotProvider extends ChangeNotifier {
     await _dispatch(message, session, const Uuid().v4(), _generation);
   }
 
-  Future<void> _dispatch(
-    ChatMessage message,
-    ChatSession session,
-    String requestId,
-    int generation,
-  ) async {
-    final timer = Timer(_replyTimeout, () {
-      if (!_disposed && generation == _generation) {
-        _fail(
-          requestId,
-          'La réponse prend trop de temps. Tu peux réessayer ce message.',
-        );
-      }
-    });
-    _pendingReplies[requestId] = _PendingReply(message, session, timer);
-    _notify();
-    await _ensureConnected();
-    if (_disposed ||
-        generation != _generation ||
-        !_pendingReplies.containsKey(requestId)) {
-      return;
-    }
-    try {
-      if (_socket == null || !_isConnected) {
-        _fail(
-          requestId,
-          _connectionError ?? 'Impossible de se connecter au chat. Réessaie.',
-        );
-        return;
-      }
-      _socket!.send(
-        jsonEncode({
-          'message': message.content,
-          'requestId': requestId,
-          'messageId': message.id,
-          'conversationId': session.id,
-        }),
-      );
-    } catch (_) {
-      _fail(requestId, 'L’envoi a échoué. Tu peux réessayer.');
-    }
-  }
-
-  ChatSession _appendMessage(ChatMessage message, ChatSession origin) {
-    final current =
-        _sessions.where((s) => s.id == origin.id).firstOrNull ?? origin;
-    final active = _activeSession == null || _activeSession!.id == origin.id;
-    if (active && _messages.any((existing) => existing.id == message.id)) {
-      return current;
-    }
-    if (active) _messages.add(message);
-    final session = current.copyWith(
-      title: message.isUser && current.title == 'Nouvelle conversation'
-          ? _deriveTitle(message.content)
-          : null,
-      updatedAt: DateTime.now(),
-      messageCount: current.messageCount + 1,
-      messages: const [],
-    );
-    if (active) _activeSession = session;
-    _sessions.removeWhere((s) => s.id == session.id);
-    _sessions.insert(0, session);
-    final owner = _owner!;
-    _lastMessageWrite = _queue(
-      () => _history.append(owner, session, message),
-      sessionId: session.id,
-    );
-    return session;
-  }
-
-  String _deriveTitle(String content) {
-    final clean = content.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return clean.length <= 42 ? clean : '${clean.substring(0, 42)}…';
-  }
-
-  Future<bool> _queue(
-    Future<void> Function() write, {
-    required String sessionId,
-  }) {
-    final generation = _generation;
-    final task = _writes
-        .then((_) => write())
-        .then(
-          (_) => true,
-          onError: (Object error) {
-            if (!_disposed && generation == _generation) {
-              AppDiagnostics.record('chat_history_save_failed', error);
-              if (sessionId == activeSessionId) {
-                _error = 'La sauvegarde locale a échoué. Garde cette conversation ouverte.';
-                _notify();
-              }
-            }
-            return false;
-          },
-        );
-    _writes = task.then<void>((_) {});
-    return task;
-  }
-
   Future<void> startNewConversation() async {
     final lookup = _ownerLookup;
     if (lookup != null) await lookup;
@@ -684,38 +303,6 @@ class ChatbotProvider extends ChangeNotifier {
     _historyRefresh = request;
     _notify();
     return request;
-  }
-
-  Future<void> _refreshHistory() async {
-    final generation = _generation;
-    final selection = _selection;
-    if (_disposed || _pendingReplies.isNotEmpty) return;
-    try {
-      final owner = _owner!;
-      final writes = _writes;
-      await writes;
-      if (_disposed || generation != _generation) return;
-      final sessions = await _history.sessions(owner);
-      if (_disposed ||
-          generation != _generation ||
-          selection != _selection ||
-          !identical(writes, _writes) ||
-          _pendingReplies.isNotEmpty) {
-        return;
-      }
-      _sessions
-        ..clear()
-        ..addAll(sessions);
-      _sessionCursor = sessions.lastOrNull;
-      _hasMoreSessions = sessions.length == ChatHistoryService.pageSize;
-      _error = null;
-      _notify();
-    } catch (_) {
-      if (generation == _generation && selection == _selection) {
-        _error = 'Impossible de charger les conversations.';
-        _notify();
-      }
-    }
   }
 
   Future<void> deleteSession(String sessionId) async {
@@ -778,15 +365,10 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    final socket = _socket;
-    _socket = null;
-    _isConnected = false;
-    _connecting = null;
-    _connectionRevision++;
+    _releaseSocket();
     if (_pendingReplies.isNotEmpty) {
       _failAll('Connexion interrompue. Tu peux réessayer.');
     }
-    if (socket != null) unawaited(socket.close());
     _notify();
   }
 
@@ -795,8 +377,7 @@ class ChatbotProvider extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _clearPending();
-    unawaited(_socket?.close());
-    _socket = null;
+    _releaseSocket();
     if (_ownsHistory) unawaited(_writes.then((_) => _history.close()));
     super.dispose();
   }

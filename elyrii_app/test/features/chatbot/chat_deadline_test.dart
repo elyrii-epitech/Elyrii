@@ -14,9 +14,13 @@ class _Connection implements ChatConnection {
   final sent = <Map<String, dynamic>>[];
   @override
   Stream<Object?> get frames => input.stream;
+  bool broken = false;
   @override
-  void send(String payload) =>
-      sent.add(jsonDecode(payload) as Map<String, dynamic>);
+  void send(String payload) {
+    if (broken) throw StateError('Socket closed');
+    sent.add(jsonDecode(payload) as Map<String, dynamic>);
+  }
+
   @override
   Future<void> close() async {
     if (!input.isClosed) await input.close();
@@ -27,6 +31,37 @@ class _Connection implements ChatConnection {
 }
 
 void main() {
+  test('a broken socket is replaced on explicit retry with the original message id', () async {
+    final first = _Connection()..broken = true;
+    final second = _Connection();
+    final history = ChatHistoryService(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    var attempts = 0;
+    final provider = ChatbotProvider(
+      storage: SecureStorageService(),
+      history: history,
+      connector: (uri, {token}) async => attempts++ == 0 ? first : second,
+    );
+    addTearDown(() async {
+      provider.dispose();
+      await provider.flushed;
+      await history.close();
+    });
+    await provider.ready;
+    await provider.sendMessage('Question');
+    expect(provider.isConnected, isFalse);
+    expect(provider.messages.single.delivery, MessageDelivery.failed);
+    expect(first.input.isClosed, isTrue);
+    expect(attempts, 1);
+    final id = provider.messages.single.id;
+    await provider.retryMessage(id);
+    expect(second.sent.single['messageId'], id);
+    second.reply(second.sent.single, 'Réponse');
+    expect(provider.messages.map((e) => e.content), ['Question', 'Réponse']);
+  });
+
   test('missing reply expires, persists failure and retries without duplicating the user message', () async {
     final socket = _Connection();
     final history = ChatHistoryService(
@@ -46,7 +81,12 @@ void main() {
       await history.close();
     });
     await provider.ready;
+    expect(await provider.sendMessage('x' * 16001), isFalse);
+    expect(provider.messages, isEmpty);
+    expect(socket.sent, isEmpty);
+    expect(provider.error, contains('16 000'));
     expect(await provider.sendMessage('Question'), isTrue);
+    expect(provider.error, isNull);
     final first = socket.sent.single;
     expect(provider.isTyping, isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 90));

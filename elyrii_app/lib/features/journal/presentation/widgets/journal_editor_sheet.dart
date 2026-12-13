@@ -20,17 +20,9 @@ import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import 'journal_sheets.dart';
+import 'journal_autosave.dart';
 
-InputDecoration _bare(String hint, TextStyle hintStyle) => InputDecoration(
-  hintText: hint,
-  hintStyle: hintStyle,
-  isCollapsed: true,
-  filled: false,
-  border: InputBorder.none,
-  enabledBorder: InputBorder.none,
-  focusedBorder: InputBorder.none,
-  contentPadding: EdgeInsets.zero,
-);
+part 'journal_editor_controls.dart';
 
 class JournalEditorSheet extends StatefulWidget {
   final JournalProvider provider;
@@ -58,14 +50,17 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   late final TextEditingController _contentController;
   late String _lastTitle;
   late String _lastContent;
-  Timer? _autoSaveTimer;
-  Timer? _draftTimer;
+  late final _autosave = JournalAutosave(
+    persistDraft: _persistDraft,
+    save: _save,
+  );
+  int? _localRevision;
+  bool _draftFailed = false;
   String _clientRequestId = const Uuid().v4();
   bool _hasChanges = false;
   bool _isSaving = false;
   bool _closing = false;
   String? _createdEntryId;
-  Future<void>? _saveInFlight;
   bool _saveFailed = false;
   int _revision = 0;
   late String? _prompt = widget.initialPrompt;
@@ -94,6 +89,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
 
   Future<void> _persistDraft() async {
     if (!_sameAccount) return;
+    final revision = _revision;
     try {
       if (_isNew &&
           _titleController.text.trim().isEmpty &&
@@ -110,7 +106,19 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         'prompt': _prompt,
       });
     } catch (_) {
-      if (mounted) setState(() => _saveFailed = true);
+      if (_sameAccount && _revision == revision) {
+        setState(() => _draftFailed = true);
+      }
+      return;
+    }
+    if (_sameAccount &&
+        _revision == revision &&
+        _hasChanges &&
+        _draftOwner != null) {
+      setState(() {
+        _localRevision = revision;
+        _draftFailed = false;
+      });
     }
   }
 
@@ -120,7 +128,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       if (!mounted || !_sameAccount || _revision != 0 || draft == null) return;
       final title = draft['title'] as String? ?? '';
       final content = draft['content'] as String? ?? '';
-      if (title.isEmpty && content.isEmpty) return;
+      if (_isNew && title.isEmpty && content.isEmpty) return;
       _lastTitle = title;
       _titleController.text = title;
       _lastContent = content;
@@ -130,7 +138,10 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
           draft['clientRequestId'] as String? ?? _clientRequestId;
       _mood = parseJournalMood(draft['mood'] as String?) ?? _mood;
       _prompt = draft['prompt'] as String? ?? _prompt;
-      setState(() => _hasChanges = true);
+      setState(() {
+        _hasChanges = true;
+        _localRevision = _revision;
+      });
     } catch (_) {
       if (mounted) setState(() => _saveFailed = true);
     }
@@ -163,8 +174,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
 
   @override
   void dispose() {
-    _autoSaveTimer?.cancel();
-    _draftTimer?.cancel();
+    _autosave.dispose();
     if (_hasChanges) unawaited(_persistDraft());
     _bodyFocus.dispose();
     _titleController.dispose();
@@ -185,18 +195,21 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   }
 
   void _onChanged() {
+    final refresh =
+        !_hasChanges ||
+        _localRevision == _revision ||
+        _saveFailed ||
+        _draftFailed;
     _revision++;
-    _draftTimer?.cancel();
-    _draftTimer = Timer(const Duration(milliseconds: 200), _persistDraft);
-    if (!_hasChanges) setState(() => _hasChanges = true);
-    _autoSaveTimer?.cancel();
-    if (!_closing) {
-      _autoSaveTimer = Timer(const Duration(seconds: 2), _autoSave);
+    _autosave.changed(closing: _closing);
+    if (refresh) {
+      setState(() {
+        _hasChanges = true;
+        _saveFailed = false;
+        _draftFailed = false;
+      });
     }
   }
-
-  Future<void> _autoSave() =>
-      _saveInFlight ??= _save().whenComplete(() => _saveInFlight = null);
 
   String get _effectiveTitle {
     final title = _titleController.text.trim();
@@ -235,24 +248,18 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
               AccueilRitual.gratitude,
             )
           : null;
-      try {
-        await widget.provider.saveDraft(_draftKey, {
-          'title': _titleController.text,
-          'content': content,
-          'clientRequestId': _clientRequestId,
-          'mood': _mood?.name,
-          'prompt': _prompt,
-        });
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _saveFailed = true;
-            _isSaving = false;
-          });
-        }
-        return;
+      if (_localRevision != revision || _draftFailed) {
+        _autosave.cancelDraft();
+        await _persistDraft();
       }
       if (!_sameAccount) return;
+      if (_draftFailed) {
+        setState(() {
+          _saveFailed = true;
+          _isSaving = false;
+        });
+        return;
+      }
       final created = await widget.provider.createEntry(
         clientRequestId: _clientRequestId,
         title: title,
@@ -276,32 +283,40 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     }
 
     if (!_sameAccount) return;
-    _draftTimer?.cancel();
+    _autosave.cancelDraft();
     try {
       if (success && revision == _revision) {
         await widget.provider.deleteDraft(_draftKey);
       } else {
         await _persistDraft();
       }
-    } catch (_) {}
-    if (!mounted) return;
+    } catch (_) {
+      if (_sameAccount) {
+        setState(() {
+          _isSaving = false;
+          _hasChanges = true;
+          _saveFailed = true;
+        });
+      }
+      return;
+    }
+    if (!_sameAccount) return;
     setState(() {
       _hasChanges = !success || revision != _revision;
       _saveFailed = !success;
       _isSaving = false;
     });
     if (success && _hasChanges && !_closing) {
-      _autoSaveTimer?.cancel();
-      _autoSaveTimer = Timer(const Duration(milliseconds: 500), _autoSave);
+      _autosave.schedule(followUp: true);
     }
   }
 
   Future<bool> _confirmClose() async {
     if (_closing) return false;
     _closing = true;
-    _autoSaveTimer?.cancel();
+    _autosave.pause();
     try {
-      if (_saveInFlight case final pending?) await pending;
+      if (_autosave.pending case final pending?) await pending;
       if (!_sameAccount) return false;
       return await _resolveChanges();
     } finally {
@@ -310,13 +325,23 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   }
 
   Future<bool> _resolveChanges() async {
-    if (!_hasChanges || _contentController.text.trim().isEmpty) {
-      return true;
+    if (!_hasChanges) return true;
+    final incomplete = _contentController.text.trim().isEmpty;
+    if (incomplete && _isNew && _titleController.text.trim().isEmpty) {
+      return _discardDraft();
     }
+    final keepLocal =
+        incomplete || (_saveFailed && _localRevision == _revision);
     final result = await showAppDialog<String>(
       context: context,
       title: 'Modifications non enregistrées',
-      child: const Text('Enregistrer tes modifications avant de fermer ?'),
+      child: Text(
+        incomplete
+            ? 'Cette note n’a pas encore de texte. Garder un brouillon sur cet appareil ?'
+            : keepLocal
+            ? 'La synchronisation a échoué. Garder un brouillon sur cet appareil ?'
+            : 'Enregistrer tes modifications avant de fermer ?',
+      ),
       actions: [
         AppDialogAction(
           label: 'Annuler',
@@ -328,7 +353,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
           onPressed: () => Navigator.pop(context, 'discard'),
         ),
         AppDialogAction(
-          label: 'Enregistrer',
+          label: keepLocal ? 'Garder le brouillon' : 'Enregistrer',
           isDefault: true,
           onPressed: () => Navigator.pop(context, 'save'),
         ),
@@ -336,22 +361,34 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     );
     if (!_sameAccount) return false;
     if (result == 'save') {
-      await _autoSave();
+      if (keepLocal) {
+        _autosave.cancelDraft();
+        await _persistDraft();
+        if (!_sameAccount || _draftFailed || _localRevision != _revision) {
+          if (_sameAccount) setState(() => _draftFailed = true);
+          return false;
+        }
+        _hasChanges = false;
+        return true;
+      }
+      await _autosave.saveNow();
       return !_hasChanges;
     }
-    if (result == 'discard') {
-      _draftTimer?.cancel();
-      try {
-        await widget.provider.deleteDraft(_draftKey);
-      } catch (_) {
-        if (mounted) setState(() => _saveFailed = true);
-        return false;
-      }
-      _hasChanges = false;
-      return true;
-    }
-    _autoSaveTimer = Timer(const Duration(seconds: 2), _autoSave);
+    if (result == 'discard') return _discardDraft();
+    _autosave.schedule();
     return false;
+  }
+
+  Future<bool> _discardDraft() async {
+    _autosave.cancelDraft();
+    try {
+      await widget.provider.deleteDraft(_draftKey);
+    } catch (_) {
+      if (_sameAccount) setState(() => _saveFailed = true);
+      return false;
+    }
+    _hasChanges = false;
+    return true;
   }
 
   Future<void> _close() async {
@@ -368,20 +405,24 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         _bodyFocus.requestFocus();
         return;
       }
-      _leave();
+      if (!_hasChanges || await _discardDraft()) {
+        if (_sameAccount) _leave();
+      }
       return;
     }
     _closing = true;
-    _autoSaveTimer?.cancel();
+    _autosave.pause();
     try {
-      await _autoSave();
-      if (_sameAccount && _hasChanges && !_saveFailed) await _autoSave();
+      await _autosave.saveNow();
+      if (_sameAccount && _hasChanges && !_saveFailed) {
+        await _autosave.saveNow();
+      }
     } finally {
       _closing = false;
     }
     if (!mounted || !_sameAccount || _saveFailed) return;
     if (_hasChanges) {
-      _autoSaveTimer = Timer(const Duration(milliseconds: 500), _autoSave);
+      _autosave.schedule(followUp: true);
       return;
     }
     if (_createdEntryId != null || widget.entry != null) {
@@ -521,246 +562,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _head(bool dark, String date) => Row(
-    spacing: AppDimensions.spacing4,
-    children: [
-      IconButton(
-        tooltip: 'Fermer l’éditeur',
-        onPressed: _close,
-        constraints: const BoxConstraints.tightFor(
-          width: AppDimensions.journalTool,
-          height: AppDimensions.journalTool,
-        ),
-        padding: EdgeInsets.zero,
-        style: IconButton.styleFrom(
-          backgroundColor: dark ? AppColors.cardDark : AppColors.cardLight,
-        ),
-        icon: Icon(
-          Symbols.close_rounded,
-          size: AppDimensions.iconSm,
-          color: context.textPrimary,
-        ),
-      ),
-      Expanded(
-        child: Text(
-          '${date[0].toUpperCase()}${date.substring(1)}',
-          textAlign: TextAlign.center,
-          style: AppTextStyles.editorDate(color: context.textPrimary),
-        ),
-      ),
-      TextButton(
-        onPressed: _done,
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.spacing4,
-          ),
-          foregroundColor: AppColors.primaryText(dark),
-          textStyle: AppTextStyles.buttonSmall(),
-        ),
-        child: Text(_doneLabel),
-      ),
-    ],
-  );
-
-  Widget _promptChip(bool dark) => Material(
-    color: _inline
-        ? AppColors.journalTool(dark)
-        : AppColors.journalPrompt(dark),
-    borderRadius: BorderRadius.circular(AppDimensions.radius14),
-    child: InkWell(
-      onTap: _pickPrompt,
-      borderRadius: BorderRadius.circular(AppDimensions.radius14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacing12,
-          vertical: AppDimensions.spacing8,
-        ),
-        child: Row(
-          spacing: AppDimensions.spacing8,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Symbols.lightbulb_rounded,
-              size: AppDimensions.iconSm,
-              color: _inline
-                  ? context.textPrimary
-                  : AppColors.journalAccent(dark),
-            ),
-            Expanded(
-              child: Text(
-                _prompt ?? journalFreePrompt,
-                style: AppTextStyles.promptChip(
-                  color: _inline
-                      ? context.textPrimary
-                      : AppColors.journalAccent(dark),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  Widget _page(bool dark) {
-    final hint = _mutedInk();
-    final page = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          label: 'Titre optionnel',
-          child: TextField(
-            controller: _titleController,
-            maxLines: null,
-            textCapitalization: TextCapitalization.sentences,
-            style: AppTextStyles.titleLarge(color: context.textPrimary),
-            cursorColor: _inline
-                ? context.textPrimary
-                : AppColors.primaryText(dark),
-            decoration: _bare(
-              'Titre (optionnel)',
-              AppTextStyles.bodyLarge(color: hint),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppDimensions.spacing20),
-        ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppDimensions.journalBodyMinHeight,
-          ),
-          child: Semantics(
-            label: 'Ta note',
-            child: TextField(
-              controller: _contentController,
-              focusNode: _bodyFocus,
-              autofocus: true,
-              maxLines: null,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: AppTextStyles.writingBody(color: context.textPrimary),
-              cursorColor: _inline
-                  ? context.textPrimary
-                  : AppColors.primaryText(dark),
-              decoration: _bare(
-                'Écris ici…',
-                AppTextStyles.writingBody(color: hint),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-    return _inline
-        ? page
-        : SingleChildScrollView(
-            padding: const EdgeInsets.only(top: AppDimensions.spacing16),
-            child: page,
-          );
-  }
-
-  Widget _toolbar(bool dark) {
-    final mood = _mood;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: _inline
-            ? AppColors.journalTool(dark)
-            : dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
-        borderRadius: BorderRadius.circular(AppDimensions.radius24),
-        border: Border.all(
-          color: dark ? AppColors.glassBorderDark : AppColors.borderLight,
-          width: .5,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacing8,
-          vertical: AppDimensions.spacing4,
-        ),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppDimensions.spacing12,
-          runSpacing: AppDimensions.spacing8,
-          children: [
-            ActionChip(
-              onPressed: _pickMood,
-              tooltip: 'Choisir une humeur',
-              avatar: mood == null
-                  ? Icon(
-                      Symbols.sentiment_calm_rounded,
-                      size: AppDimensions.iconSm,
-                      color: AppColors.primaryText(dark),
-                    )
-                  : JournalMoodDot(mood),
-              label: Text(mood?.label ?? 'Humeur'),
-              labelStyle: AppTextStyles.labelMedium(color: context.textPrimary),
-              backgroundColor: dark ? AppColors.cardDark : AppColors.cardLight,
-              side: BorderSide.none,
-              shape: const StadiumBorder(),
-            ),
-            ValueListenableBuilder(
-              valueListenable: _contentController,
-              builder: (context, value, _) {
-                final words = journalWordCount(value.text);
-                return Text(
-                  '$words ${words == 1 ? 'mot' : 'mots'}',
-                  style: AppTextStyles.labelSmall(color: _mutedInk()),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _status(bool dark) {
-    final warning = widget.provider.storageWarning;
-    final saved = _saved;
-    final text = _needsContent
-        ? 'Ajoute quelques mots pour enregistrer ta note.'
-        : warning ??
-              (_isSaving
-                  ? 'Enregistrement…'
-                  : _hasChanges && _saveFailed
-                  ? 'Enregistrement impossible. Réessaie.'
-                  : _hasChanges
-                  ? 'Modifications non enregistrées'
-                  : saved
-                  ? 'Enregistré automatiquement'
-                  : '');
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: AppDimensions.spacing4,
-        children: [
-          if (saved && warning == null && !_isSaving)
-            Icon(
-              Symbols.check_circle_rounded,
-              size: AppDimensions.spacing16,
-              color: _mutedInk(),
-            ),
-          Flexible(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.labelSmall(
-                color: _inline
-                    ? _mutedInk()
-                    : _saveFailed
-                    ? AppColors.errorText(dark)
-                    : context.textTertiary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
