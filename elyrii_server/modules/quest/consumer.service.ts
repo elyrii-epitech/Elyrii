@@ -42,7 +42,7 @@ export async function handleProposalMessage(message: Pick<KafkaMessage, "value" 
 }
 
 export async function initQuestConsumers() {
-    await consumer.subscribe({topic: proposalTopic, fromBeginning: false});
+    await consumer.subscribe({topic: proposalTopic, fromBeginning: true});
     await consumer.run({
         eachMessage: async ({message}) => { await handleProposalMessage(message); },
     });
