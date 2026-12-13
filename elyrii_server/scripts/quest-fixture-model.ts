@@ -13,6 +13,16 @@ await admin.createTopics({waitForLeaders: true, topics: [
 ].map(topic => ({topic, numPartitions: 1, replicationFactor: 1}))});
 await admin.disconnect();
 
+if (Bun.env.MOBILE_TEST_SCOPE === "quest-garden-live") {
+    const response = await fetch(new URL("/api/tags", Bun.env.AI_BASE_URL!), {signal: AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error("Cannot list configured Ollama models");
+    const {models} = await response.json() as {models: {name: string; digest: string}[]};
+    const model = models.find(item => item.name === Bun.env.AI_MODEL || item.name === Bun.env.AI_MODEL + ":latest");
+    if (!model) throw new Error("Configured Ollama model missing");
+    console.log("Garden model", model.name, model.digest);
+    process.exit(0);
+}
+
 // Only inference is simulated. The Python worker validates and publishes the result.
 Bun.serve({
     hostname: "127.0.0.1",
