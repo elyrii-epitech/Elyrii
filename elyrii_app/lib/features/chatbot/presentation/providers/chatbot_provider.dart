@@ -39,9 +39,8 @@ class ChatbotProvider extends ChangeNotifier {
   final Future<void> Function()? authorizeConnection;
   final Duration _replyTimeout;
   Future<bool> _lastMessageWrite = Future.value(true);
-  final List<ChatMessage> _messages = [];
+  final _messages = _ConversationMessages();
   final List<ChatSession> _sessions = [];
-  late final List<ChatMessage> _messageView = UnmodifiableListView(_messages);
   late final List<ChatSession> _sessionView = UnmodifiableListView(_sessions);
   final Map<String, _PendingReply> _pendingReplies = {};
   final Set<String> _deleted = {};
@@ -51,7 +50,6 @@ class ChatbotProvider extends ChangeNotifier {
   int _selection = 0;
   ChatSession? _sessionCursor;
   bool _disposed = false;
-  bool _isConnected = false;
   bool _loadingOlder = false;
   bool _loadingSessions = false;
   bool _loadingSession = false;
@@ -71,14 +69,15 @@ class ChatbotProvider extends ChangeNotifier {
   Future<void>? _historyRefresh;
   late Future<void> ready;
 
-  List<ChatMessage> get messages => _messageView;
+  List<ChatMessage> get messages => _messages.view;
+  int? messageIndex(String id) => _messages.indexOf(id);
   List<ChatSession> get conversations => _sessionView;
   String? get activeSessionId => _activeSession?.id;
   bool get isTyping => _pendingReplies.values.any(
     (pending) => pending.session.id == activeSessionId,
   );
   bool get loadingSession => _loadingSession;
-  bool get isConnected => _isConnected;
+  bool get isConnected => _socket != null;
   bool get hasMoreMessages => _hasMoreMessages;
   bool get hasMoreSessions => _hasMoreSessions;
   bool get loadingOlder => _loadingOlder;
@@ -172,7 +171,7 @@ class ChatbotProvider extends ChangeNotifier {
     if (_loadingSession ||
         _loadingOlder ||
         !_hasMoreMessages ||
-        _messages.isEmpty) {
+        messages.isEmpty) {
       return;
     }
     _loadingOlder = true;
@@ -183,15 +182,15 @@ class ChatbotProvider extends ChangeNotifier {
       final page = await _history.messages(
         _owner!,
         _activeSession!.id,
-        beforeId: _messages.first.id,
+        beforeId: messages.first.id,
       );
       if (_disposed || generation != _generation || selection != _selection) {
         return;
       }
-      _messages.insertAll(0, page);
+      _messages.prepend(page);
       _hasMoreMessages =
           page.length == ChatHistoryService.pageSize &&
-          _messages.length < _activeSession!.messageCount;
+          messages.length < _activeSession!.messageCount;
     } catch (_) {
       if (generation == _generation && selection == _selection) {
         _error = 'Impossible de charger les messages précédents.';
@@ -234,7 +233,7 @@ class ChatbotProvider extends ChangeNotifier {
     _notify();
     if (!await saved) {
       if (generation == _generation) {
-        _messages.removeWhere((value) => value.id == message.id);
+        if (activeSessionId == origin.id) _messages.remove(message.id);
         final index = _sessions.indexWhere((value) => value.id == origin.id);
         if (index >= 0) {
           final reverted = _sessions[index].copyWith(
@@ -257,10 +256,11 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> retryMessage(String id) async {
-    final message = _messages.where((value) => value.id == id).firstOrNull;
+    final index = messageIndex(id);
+    if (index == null) return;
+    final message = messages[index];
     final session = _activeSession;
-    if (message == null ||
-        session == null ||
+    if (session == null ||
         !message.isUser ||
         message.delivery != MessageDelivery.failed ||
         _loadingSession) {
@@ -365,11 +365,7 @@ class ChatbotProvider extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    _releaseSocket();
-    if (_pendingReplies.isNotEmpty) {
-      _failAll('Connexion interrompue. Tu peux réessayer.');
-    }
-    _notify();
+    _connectionEnded();
   }
 
   @override

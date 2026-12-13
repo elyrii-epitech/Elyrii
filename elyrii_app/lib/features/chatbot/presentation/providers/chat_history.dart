@@ -49,7 +49,7 @@ extension _ChatHistory on ChatbotProvider {
       _hasLegacyHistory = legacy;
       if (openLatest &&
           selection == _selection &&
-          _messages.isEmpty &&
+          messages.isEmpty &&
           _sessions.isNotEmpty) {
         await _selectSession(_sessions.first);
       }
@@ -90,9 +90,7 @@ extension _ChatHistory on ChatbotProvider {
       }
       _activeSession =
           _sessions.where((s) => s.id == session.id).firstOrNull ?? session;
-      _messages
-        ..clear()
-        ..addAll(page);
+      _messages.replace(page);
       _hasMoreMessages = page.length < _activeSession!.messageCount;
     } catch (_) {
       if (generation == _generation && selection == _selection) rethrow;

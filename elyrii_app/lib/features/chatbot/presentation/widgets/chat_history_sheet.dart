@@ -78,8 +78,7 @@ class ChatHistorySheet extends StatelessWidget {
                         style: AppTextStyles.titleSmall(
                           color: AppColors.readableAccent(
                             AppColors.primary,
-                            isDark:
-                                Theme.of(context).brightness == Brightness.dark,
+                            isDark: isDark,
                           ),
                         ),
                       ),
@@ -205,7 +204,11 @@ class ChatHistorySheet extends StatelessWidget {
     final title = session.messageCount == 0
         ? 'Conversation vide'
         : session.title;
-    final subtitle = _relativeDate(session.updatedAt);
+    final subtitle = AppDates.chatDay(
+      session.updatedAt,
+      DateTime.now(),
+      history: true,
+    );
 
     return Semantics(
       button: true,
@@ -317,16 +320,5 @@ class ChatHistorySheet extends StatelessWidget {
     if (confirmed == true && context.mounted) {
       await provider.deleteSession(sessionId);
     }
-  }
-
-  String _relativeDate(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(day).inDays;
-    if (diff == 0) return 'Aujourd\'hui';
-    if (diff == 1) return 'Hier';
-    if (diff < 7) return 'Il y a $diff jours';
-    return AppDates.format(date, 'd MMMM');
   }
 }

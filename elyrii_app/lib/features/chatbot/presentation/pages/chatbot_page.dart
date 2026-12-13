@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -266,7 +267,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
                 ],
               ),
               child: _buildChatBody(
-                isDark,
                 composerClearance: composerClearance,
                 sessionId: sessionId,
                 loadingSession: loadingSession,
@@ -281,8 +281,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     );
   }
 
-  Widget _buildChatBody(
-    bool isDark, {
+  Widget _buildChatBody({
     required double composerClearance,
     required String? sessionId,
     required bool loadingSession,
@@ -317,7 +316,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                 ? _buildWelcomeState()
                                 : _buildEmptyThread(),
                           )
-                        : _buildConversation(provider, isDark),
+                        : _buildConversation(provider),
                   ),
                 ),
                 ConstrainedBox(
@@ -472,7 +471,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     },
   );
 
-  Widget _buildConversation(ChatbotProvider provider, bool isDark) {
+  Widget _buildConversation(ChatbotProvider provider) {
     final messages = provider.messages;
     final olderOffset = provider.hasMoreMessages ? 1 : 0;
     final typingOffset = provider.isTyping ? 1 : 0;
@@ -501,8 +500,10 @@ class _ChatbotPageState extends State<ChatbotPage> {
           return olderOffset == 1 ? itemCount - 1 : null;
         }
         if (key is! ValueKey<String>) return null;
-        final index = messages.indexWhere((message) => message.id == key.value);
-        return index < 0 ? null : messages.length - 1 - index + typingOffset;
+        final index = provider.messageIndex(key.value);
+        return index == null
+            ? null
+            : messages.length - 1 - index + typingOffset;
       },
       itemBuilder: (context, index) {
         if (typingOffset == 1 && index == 0) {
@@ -521,16 +522,17 @@ class _ChatbotPageState extends State<ChatbotPage> {
         }
         final messageIndex = messages.length - 1 - index + typingOffset;
         final message = messages[messageIndex];
+        final localDate = message.timestamp.toLocal();
         final showDate =
             messageIndex == 0 ||
             !DateUtils.isSameDay(
-              message.timestamp,
-              messages[messageIndex - 1].timestamp,
+              localDate,
+              messages[messageIndex - 1].timestamp.toLocal(),
             );
         return Column(
           key: ValueKey(message.id),
           children: [
-            if (showDate) _buildDateLabel(message.timestamp),
+            if (showDate) _buildDateLabel(localDate),
             ChatMessageBubble(
               key: ValueKey(message.id),
               delivery: message.delivery,
@@ -570,14 +572,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
   }
 
   Widget _buildDateLabel(DateTime date) {
-    final difference = DateUtils.dateOnly(DateTime.now())
-        .difference(DateUtils.dateOnly(date))
-        .inDays;
-    final label = difference == 0
-        ? 'Aujourd’hui'
-        : difference == 1
-        ? 'Hier'
-        : '${date.day}/${date.month}/${date.year}';
+    final label = AppDates.chatDay(date, DateTime.now());
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing20),
       child: Text(

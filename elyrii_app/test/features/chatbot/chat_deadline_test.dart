@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:elyrii_app/core/localization/app_dates.dart';
 import 'package:elyrii_app/core/network/chat/chat_connection.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/features/chatbot/data/entities/chat_message.dart';
@@ -31,6 +32,59 @@ class _Connection implements ChatConnection {
 }
 
 void main() {
+  test('chat compares local calendar dates across the spring clock change', () {
+    final today = DateTime(2026, 3, 30, 0, 5);
+    final yesterday = DateTime(2026, 3, 29, 23, 55);
+    expect(AppDates.chatDay(today.toUtc(), today), 'Aujourd’hui');
+    expect(AppDates.chatDay(yesterday.toUtc(), today), 'Hier');
+    expect(AppDates.chatDay(yesterday, today, history: true), 'Hier');
+    expect(
+      AppDates.chatDay(DateTime(2026, 3, 24), today, history: true),
+      'Il y a 6 jours',
+    );
+    expect(
+      AppDates.chatDay(DateTime(2026, 3, 23), today, history: true),
+      isNot(contains('Il y a')),
+    );
+    expect(
+      AppDates.chatDay(DateTime(2026, 3, 31), today, history: true),
+      isNot(contains('Il y a')),
+    );
+  });
+
+  test('a disconnect fails all pending messages in one view update', () async {
+    final connection = _Connection();
+    final history = ChatHistoryService(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    final provider = ChatbotProvider(
+      storage: SecureStorageService(),
+      history: history,
+      connector: (uri, {token}) async => connection,
+    );
+    addTearDown(() async {
+      provider.dispose();
+      await provider.flushed;
+      await history.close();
+    });
+    await provider.ready;
+    await provider.sendMessage('Un');
+    await provider.sendMessage('Deux');
+    expect(provider.isTyping, isTrue);
+    var updates = 0;
+    provider.addListener(() => updates++);
+    await provider.disconnect();
+    expect(updates, 1);
+    expect(provider.isTyping, isFalse);
+    expect(provider.messages.map((m) => m.delivery), [
+      MessageDelivery.failed,
+      MessageDelivery.failed,
+    ]);
+    await provider.flushed;
+    expect(provider.messages.map((m) => provider.messageIndex(m.id)), [0, 1]);
+  });
+
   test('a broken socket is replaced on explicit retry with the original message id', () async {
     final first = _Connection()..broken = true;
     final second = _Connection();

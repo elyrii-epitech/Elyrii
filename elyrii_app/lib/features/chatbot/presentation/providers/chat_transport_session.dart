@@ -2,7 +2,7 @@ part of 'chatbot_provider.dart';
 
 extension _ChatTransportSession on ChatbotProvider {
   Future<void> _ensureConnected() {
-    if (_isConnected || _disposed) return Future.value();
+    if (isConnected || _disposed) return Future.value();
     if (_connecting != null) return _connecting!;
     late final Future<void> request;
     final revision = ++_connectionRevision;
@@ -23,7 +23,7 @@ extension _ChatTransportSession on ChatbotProvider {
   }
 
   Future<void> _connect(int revision) async {
-    if (_isConnected || _disposed) return;
+    if (isConnected || _disposed) return;
     final generation = _generation;
     _connectionError = null;
     try {
@@ -45,8 +45,6 @@ extension _ChatTransportSession on ChatbotProvider {
         return;
       }
       _socket = socket;
-      _isConnected = true;
-      _notify();
       socket.frames.listen(
         (data) {
           if (_disposed || generation != _generation || _socket != socket) {
@@ -76,7 +74,6 @@ extension _ChatTransportSession on ChatbotProvider {
 
   void _releaseSocket() {
     final socket = _socket;
-    _isConnected = false;
     _socket = null;
     _connecting = null;
     _connectionRevision++;
@@ -119,14 +116,15 @@ extension _ChatTransportSession on ChatbotProvider {
       return;
     }
     try {
-      if (_socket == null || !_isConnected) {
+      final socket = _socket;
+      if (socket == null) {
         _fail(
           requestId,
           _connectionError ?? 'Impossible de se connecter au chat. Réessaie.',
         );
         return;
       }
-      _socket!.send(
+      socket.send(
         jsonEncode({
           'message': message.content,
           'requestId': requestId,
