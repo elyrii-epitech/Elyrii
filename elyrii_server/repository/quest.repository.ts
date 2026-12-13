@@ -11,6 +11,12 @@ import type {ChallengeProgress} from "../modules/quest/quest.types";
 type Proposal = z.infer<typeof proposalSchema>;
 type CreatedProposal = {template: Challenge; userChallenge: UserChallenge};
 
+function blockingProposals(userId: string) {
+    return sql`SELECT 1 FROM user_challenges
+        WHERE user_id = ${userId} AND (status = 'PENDING'
+            OR (status = 'REJECTED' AND updated_at > (now() AT TIME ZONE 'UTC') - interval '24 hours'))`;
+}
+
 class QuestRepository {
     async getUserChallengePage(userId: string, status: string | undefined, limit: number, cursor?: {date: Date; id: string}) {
         const date = sql`coalesce(date_trunc('milliseconds', ${userChallengesTable.createdAt}), timestamp 'epoch')`;
@@ -90,11 +96,35 @@ class QuestRepository {
         return request;
     }
 
-    async getGenerationJob(userId: string, requestId: string) {
+    async reserveGenerationJob(userId: string) {
+        return db.transaction(async tx => {
+            // Use the same account lock as proposal creation and transitions.
+            const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            if (!owner) throw new QuestRequestError("Account not found", 404);
+            const blocked = await tx.execute(sql`
+                ${blockingProposals(userId)}
+                UNION ALL
+                SELECT 1 FROM quest_generation_requests
+                WHERE user_id = ${userId} AND requested_at > now() -
+                    CASE WHEN fulfilled THEN interval '24 hours' ELSE interval '15 minutes' END
+                LIMIT 1`);
+            if (blocked.rows.length) return null;
+
+            const requestId = crypto.randomUUID();
+            await tx.insert(generationRequestsTable).values({requestId, userId, requestedAt: sql`now()`});
+            const job = await this.getGenerationJob(userId, requestId, tx);
+            if (!job) {
+                await tx.delete(generationRequestsTable).where(eq(generationRequestsTable.requestId, requestId));
+            }
+            return job;
+        });
+    }
+
+    async getGenerationJob(userId: string, requestId: string, database: Pick<typeof db, "execute"> = db) {
         // Progress includes suppressed activity. Withhold that entire count so a
         // partial total cannot produce an already-completed challenge.
         const start = challengeWeekStart().toISOString();
-        const result = await db.execute(sql`
+        const result = await database.execute(sql`
             SELECT u.wellness_goal AS "wellnessGoal",
                 CASE WHEN lower(s.language) LIKE 'en%' THEN 'en' ELSE 'fr' END AS language,
                 (SELECT CASE WHEN NOT coalesce(bool_or(context_suppressed), false) THEN count(*)::int END
@@ -106,6 +136,8 @@ class QuestRepository {
             JOIN users u ON u.id = r.user_id
             LEFT JOIN user_settings s ON s.user_id = u.id
             WHERE r.request_id = ${requestId} AND r.user_id = ${userId} AND NOT r.fulfilled
+                AND (r.requested_at IS NULL OR (r.requested_at > now() - interval '15 minutes'
+                    AND NOT EXISTS (${blockingProposals(userId)})))
                 AND coalesce(s.privacy_mode, 'STANDARD') = 'STANDARD'`);
         const row = result.rows[0];
         if (!row) return null;
@@ -127,10 +159,23 @@ class QuestRepository {
             if (!owner) throw new QuestRequestError("Account not found", 404);
             if (requestId !== undefined) {
                 const binding = and(eq(generationRequestsTable.requestId, requestId), eq(generationRequestsTable.userId, userId));
-                const [request] = await tx.select({fulfilled: generationRequestsTable.fulfilled})
-                    .from(generationRequestsTable).where(binding);
+                const [request] = await tx.select().from(generationRequestsTable).where(binding);
                 if (!request) throw new QuestRequestError("Unknown generation request for account", 404);
                 if (request.fulfilled) return null;
+                if (request.requestedAt) {
+                    const job = await this.getGenerationJob(userId, requestId, tx);
+                    // The owner may have changed privacy settings or logged the
+                    // remaining activity while inference was running.
+                    const [condition] = input.conditions;
+                    if (!job || !condition || input.conditions.length !== 1 || condition.period !== "week"
+                        || (condition.type !== "mood_count" && condition.type !== "journal_count")) {
+                        throw new QuestRequestError("Generation request is no longer eligible", 409);
+                    }
+                    const count = job.context.week[condition.type];
+                    if (count === null || condition.target !== count + 1) {
+                        throw new QuestRequestError("Generation progress has changed", 409);
+                    }
+                }
                 await tx.update(generationRequestsTable).set({fulfilled: true}).where(binding);
             }
             const [template] = await tx.insert(challengesTable).values({...input, source: "AI", constraints: input.constraints ?? null}).returning();
