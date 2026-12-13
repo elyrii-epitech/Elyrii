@@ -149,7 +149,9 @@ abstract final class AppRouter {
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
             key: state.pageKey,
             name: state.name,
-            child: const LoginPage(),
+            child: LoginPage(
+              initialEmail: state.extra is String ? state.extra! as String : '',
+            ),
           ),
         ),
         GoRoute(

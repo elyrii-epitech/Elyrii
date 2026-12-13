@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:elyrii_app/core/content/account_information.dart';
+import 'package:elyrii_app/features/auth/data/native_identity.dart';
 import 'package:elyrii_app/app/router/app_router.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
@@ -27,6 +31,24 @@ void main() {
       storage: storage,
       client: MockClient((request) async {
         requests.add(request);
+        if (request.url.path.endsWith('/auth/login')) {
+          return http.Response('{"message":"Confirme ton adresse"}', 403);
+        }
+        if (request.url.path.endsWith('/auth/register')) {
+          return http.Response(
+            '{"emailVerificationRequired":true,"message":"Confirme ton adresse"}',
+            201,
+          );
+        }
+        if (request.url.path.contains('/auth/oauth/')) {
+          final payload = base64Url.encode(
+            utf8.encode('{"userId":"member","email":"a@example.org"}'),
+          );
+          return http.Response(
+            jsonEncode({'token': 'a.$payload.b', 'refreshToken': 'refresh'}),
+            200,
+          );
+        }
         return http.Response('{}', 200);
       }),
     );
@@ -51,6 +73,95 @@ void main() {
     await tester.tap(target);
     await tester.pump();
   }
+
+  testWidgets(
+    'a pending login can request a new link without resending the password',
+    (tester) async {
+      await tester.pumpWidget(
+        host(const LoginPage(initialEmail: 'a@example.org')),
+      );
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'existing-password',
+      );
+      await tap(tester, 'Se connecter');
+      await tester.pumpAndSettle();
+      expect(auth.status, AuthStatus.awaitingVerification);
+      await tap(tester, 'Renvoyer le lien de confirmation');
+      await tester.pumpAndSettle();
+      expect(requests.last.url.path, endsWith('/auth/resend-verification'));
+      expect(jsonDecode(requests.last.body), {'email': 'a@example.org'});
+      expect(
+        find.textContaining('tu recevras un nouveau lien'),
+        findsOneWidget,
+      );
+      expect(auth.isAuthenticated, isFalse);
+    },
+  );
+
+  test('legal links require HTTPS and a host without credentials', () {
+    for (final value in [
+      '',
+      'http://example.org',
+      'https:///terms',
+      'https://me:password@example.org',
+    ]) {
+      expect(AccountInformation.documentUrl(value), isNull);
+    }
+    expect(
+      AccountInformation.documentUrl('https://example.org/terms')?.host,
+      'example.org',
+    );
+  });
+
+  test(
+    'native identity uses the provider endpoint and starts a session',
+    () async {
+      await auth.signInWith(
+        const NativeIdentity(
+          IdentityProvider.apple,
+          'identity',
+          firstName: 'Camille',
+          lastName: 'Martin',
+        ),
+      );
+      expect(requests.single.url.path, endsWith('/auth/oauth/apple'));
+      expect(jsonDecode(requests.single.body), {
+        'idToken': 'identity',
+        'firstName': 'Camille',
+        'lastName': 'Martin',
+      });
+      expect(auth.isAuthenticated, isTrue);
+    },
+  );
+
+  testWidgets(
+    'registration preserves names and handles localized verification responses',
+    (tester) async {
+      await tester.pumpWidget(host(const RegisterPage()));
+      final fields = find.byType(TextFormField);
+      final values = [
+        'Camille',
+        'Martin',
+        'camille@example.org',
+        'UnSecret1234',
+        'UnSecret1234',
+      ];
+      for (var i = 0; i < values.length; i++) {
+        await tester.enterText(fields.at(i), values[i]);
+      }
+      await tester.ensureVisible(find.byType(Checkbox));
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      await tap(tester, 'Créer mon compte');
+      await tester.pumpAndSettle();
+      final body = jsonDecode(requests.single.body);
+      expect(body['firstName'], 'Camille');
+      expect(body['lastName'], 'Martin');
+      expect(auth.status, AuthStatus.awaitingVerification);
+      expect(find.text('Vérifie ton email'), findsOneWidget);
+    },
+  );
 
   for (final size in const [
     Size(320, 568),
@@ -116,16 +227,17 @@ void main() {
     (tester) async {
       await tester.pumpWidget(host(const RegisterPage()));
       await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
       await tester.enterText(
-        find.byType(TextFormField).at(1),
+        find.byType(TextFormField).at(2),
         'camille@example.com',
       );
-      await tester.enterText(find.byType(TextFormField).at(2), 'court');
+      await tester.enterText(find.byType(TextFormField).at(3), 'court');
       await tap(tester, 'Créer mon compte');
-      expect(find.text('Utilise au moins 8 caractères.'), findsOneWidget);
+      expect(find.text('Utilise au moins 12 caractères.'), findsOneWidget);
       expect(
         tester
-            .widget<EditableText>(find.byType(EditableText).at(2))
+            .widget<EditableText>(find.byType(EditableText).at(3))
             .focusNode
             .hasFocus,
         isTrue,
@@ -136,7 +248,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.enterText(find.byType(TextFormField).at(2), 'UnSecret123');
+      await tester.enterText(find.byType(TextFormField).at(3), 'UnSecret123');
       await tap(tester, 'Créer mon compte');
       expect(requests, isEmpty);
     },
@@ -148,9 +260,10 @@ void main() {
     await tester.pumpWidget(host(const RegisterPage()));
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Camille');
-    await tester.enterText(fields.at(1), 'camille@example.com');
-    await tester.enterText(fields.at(2), 'UnSecret12');
-    await tester.enterText(fields.at(3), 'UnSecret13');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
+    await tester.enterText(fields.at(2), 'camille@example.com');
+    await tester.enterText(fields.at(3), 'UnSecret1234');
+    await tester.enterText(fields.at(4), 'UnSecret1235');
     await tester.ensureVisible(find.byType(Checkbox));
     await tester.tap(find.byType(Checkbox));
     await tester.pump();
@@ -159,14 +272,14 @@ void main() {
       find.text('Les mots de passe doivent être identiques.'),
       findsOneWidget,
     );
-    await tester.enterText(fields.at(2), 'UnSecret13');
+    await tester.enterText(fields.at(3), 'UnSecret1235');
     await tester.pumpAndSettle();
     expect(find.text('Les mots de passe correspondent.'), findsOneWidget);
     expect(
       find.text('Les mots de passe doivent être identiques.'),
       findsNothing,
     );
-    await tester.enterText(fields.at(2), 'A1${'x' * 127}');
+    await tester.enterText(fields.at(3), 'A1${'x' * 127}');
     await tester.pumpAndSettle();
     expect(find.text('Utilise au maximum 128 caractères.'), findsOneWidget);
     expect(requests, isEmpty);
@@ -214,7 +327,7 @@ void main() {
     for (final index in [1, 2]) {
       await tester.enterText(
         find.byType(TextFormField).at(index),
-        'une phrase très longue',
+        'Une phrase très longue 9',
       );
     }
     await tap(tester, 'Modifier mon mot de passe');
@@ -237,11 +350,12 @@ void main() {
   ) async {
     await tester.pumpWidget(host(const RegisterPage()));
     await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Martin');
     await tester.enterText(
-      find.byType(TextFormField).at(1),
+      find.byType(TextFormField).at(2),
       'camille@example.test',
     );
-    await tester.enterText(find.byType(TextFormField).at(2), 'UnSecret!');
+    await tester.enterText(find.byType(TextFormField).at(3), 'UnSecretLong!');
     await tester.pump();
     expect(
       find.text('Les trois règles du mot de passe sont respectées.'),
@@ -250,7 +364,7 @@ void main() {
     await tap(tester, 'Créer mon compte');
     expect(find.text('Ajoute au moins un chiffre.'), findsOneWidget);
     expect(requests, isEmpty);
-    await tester.enterText(find.byType(TextFormField).at(2), 'UnSecret12');
+    await tester.enterText(find.byType(TextFormField).at(3), 'UnSecret1234');
     await tester.pump();
     expect(
       find.text('Les trois règles du mot de passe sont respectées.'),
@@ -267,11 +381,11 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(0), 'incomplet');
       await tester.enterText(
         find.byType(TextFormField).at(1),
-        'une phrase très longue',
+        'Une phrase très longue 9',
       );
       await tester.enterText(
         find.byType(TextFormField).at(2),
-        'une phrase très longue',
+        'Une phrase très longue 9',
       );
       await tap(tester, 'Modifier mon mot de passe');
       expect(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as data;
@@ -46,27 +47,39 @@ class DailyReminder {
     return result;
   }
 
-  Future<bool> isScheduled() => _run(() async {
+  static const defaultTime = TimeOfDay(
+    hour: AppConstants.defaultNotificationHour,
+    minute: AppConstants.defaultNotificationMinute,
+  );
+
+  Future<TimeOfDay?> scheduledTime() => _run(() async {
     final requests = await _plugin.pendingNotificationRequests();
-    return requests.any((request) => request.id == _id);
+    final pending = requests.where((request) => request.id == _id).firstOrNull;
+    if (pending == null) return null;
+    final minutes = int.tryParse(pending.payload ?? '');
+    if (minutes == null || minutes < 0 || minutes >= 1440) return defaultTime;
+    return TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
   });
 
   Future<void> cancel() => _run(() => _plugin.cancel(id: _id));
 
-  static tz.TZDateTime nextOccurrence(tz.TZDateTime now) {
+  static tz.TZDateTime nextOccurrence(
+    tz.TZDateTime now, {
+    TimeOfDay time = defaultTime,
+  }) {
     tz.TZDateTime at(int day) => tz.TZDateTime(
       now.location,
       now.year,
       now.month,
       day,
-      AppConstants.defaultNotificationHour,
-      AppConstants.defaultNotificationMinute,
+      time.hour,
+      time.minute,
     );
     final today = at(now.day);
     return today.isAfter(now) ? today : at(now.day + 1);
   }
 
-  Future<bool> enable() => _run(() async {
+  Future<bool> enable({TimeOfDay time = defaultTime}) => _run(() async {
     final granted = defaultTargetPlatform == TargetPlatform.android
         ? await _plugin
               .resolvePlatformSpecificImplementation<
@@ -88,7 +101,8 @@ class DailyReminder {
       id: _id,
       title: 'Une petite pause ?',
       body: 'Si tu en as envie, prends un instant pour toi.',
-      scheduledDate: nextOccurrence(tz.TZDateTime.now(zone)),
+      scheduledDate: nextOccurrence(tz.TZDateTime.now(zone), time: time),
+      payload: (time.hour * 60 + time.minute).toString(),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'daily_pause',

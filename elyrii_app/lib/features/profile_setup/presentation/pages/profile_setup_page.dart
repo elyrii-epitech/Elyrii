@@ -42,7 +42,11 @@ class ProfileSetupPage extends StatefulWidget {
 }
 
 class _ProfileSetupPageState extends State<ProfileSetupPage> {
-  _Step _step = _Step.name;
+  late List<_Step> _steps;
+  int _position = 0;
+  _Step get _step => _steps[_position];
+  String get _progress => '${_position + 1} sur ${_steps.length}';
+  bool _started = false;
   final _name = TextEditingController();
   String? _goal;
   MoodType? _mood;
@@ -57,12 +61,35 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   void initState() {
     super.initState();
     final user = context.read<UserProvider>().profile;
-    _name.text = user?.firstName ?? '';
+    final auth = context.read<AuthProvider>();
+    _name.text = user?.firstName ?? auth.user?.firstName ?? '';
     _goal = user?.wellnessGoal;
+    _steps = _remainingSteps();
     final mascot = context.read<MascotProvider>();
     _draft = _original = mascot.mascot;
     _session = mascot.sessionRevision;
     _decor = context.read<AccueilActivities>().snapshot.decor;
+  }
+
+  List<_Step> _remainingSteps() => [
+    if (context.read<AuthProvider>().isDemoSession || _name.text.trim().isEmpty)
+      _Step.name,
+    if (context.read<AuthProvider>().isDemoSession ||
+        _goal == null ||
+        _goal!.isEmpty)
+      _Step.goal,
+    _Step.mood,
+    _Step.look,
+  ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final profile = context.watch<UserProvider>().profile;
+    if (_started || _busy || profile == null) return;
+    if (_name.text.isEmpty) _name.text = profile.firstName ?? '';
+    _goal ??= profile.wellnessGoal;
+    _steps = _remainingSteps();
   }
 
   @override
@@ -73,9 +100,16 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
 
   Future<void> _back() async {
     if (_busy) return;
-    if (_step.index > 0) {
+    if (_position > 0) {
       setState(() {
-        _step = _Step.values[_step.index - 1];
+        _position--;
+        _error = null;
+      });
+    } else if (_step != _Step.name) {
+      setState(() {
+        _started = true;
+        _position = _step.index - 1;
+        _steps = _Step.values;
         _error = null;
       });
     } else {
@@ -97,6 +131,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       _busy = true;
       _error = null;
     });
+    _started = true;
     final user = context.read<UserProvider>();
     final dashboard = context.read<DashboardProvider>();
     try {
@@ -167,7 +202,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
         }
         await _finish();
       } else {
-        setState(() => _step = _Step.values[_step.index + 1]);
+        setState(() => _position++);
       }
     } catch (_) {
       if (mounted) {
@@ -198,9 +233,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       },
       child: ArrivalFrame(
         key: ValueKey(_step),
-        title: _step == _Step.name
-            ? 'Bienvenue sur Elyrii'
-            : '${_step.index + 1} sur 4',
+        title: _step == _Step.name ? 'Bienvenue sur Elyrii' : _progress,
         onBack: _back,
         onInfo: () => showArrivalSteps(context),
         mascot: _draft,
@@ -220,7 +253,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ),
             const SizedBox(height: AppDimensions.spacing12),
             LinearProgressIndicator(
-              value: (_step.index + 1) / _Step.values.length,
+              value: (_position + 1) / _steps.length,
               minHeight: AppDimensions.arrivalProgressHeight,
               color: accent,
               backgroundColor: AppColors.track(dark),
@@ -228,7 +261,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ),
             const SizedBox(height: AppDimensions.spacing8),
             Text(
-              '${_step.index + 1} sur 4 · ${_step.detail}',
+              '$_progress · ${_step.detail}',
               style: AppTextStyles.labelSmall(color: context.textTertiary),
             ),
             const SizedBox(height: AppDimensions.spacing16),
@@ -253,6 +286,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             switch (_step) {
               _Step.name => ArrivalField(
                 controller: _name,
+                onChanged: (_) => _started = true,
                 label: 'Prénom',
                 icon: Icons.person_outline_rounded,
                 autofillHints: const [AutofillHints.givenName],
@@ -310,7 +344,10 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     padding: EdgeInsets.zero,
     child: RadioGroup<String>(
       groupValue: _goal,
-      onChanged: (value) => setState(() => _goal = value),
+      onChanged: (value) => setState(() {
+        _started = true;
+        _goal = value;
+      }),
       child: Column(
         children: [
           for (final (index, goal) in wellnessGoals.indexed) ...[

@@ -9,7 +9,6 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../routes/app_routes.dart';
 import '../../../dashboard/data/accueil_activities.dart' show MascotDecor;
-import '../../../settings/providers/settings_provider.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/arrival_widgets.dart';
 
@@ -20,21 +19,13 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-  static final _uppercase = RegExp(r'[A-Z]');
-  static final _digit = RegExp(r'[0-9]');
-  static List<String> _passwordIssues(String password) => [
-    if (password.length < 8) 'Utilise au moins 8 caractères.',
-    if (password.length > 128) 'Utilise au maximum 128 caractères.',
-    if (!_uppercase.hasMatch(password)) 'Ajoute une majuscule.',
-    if (!_digit.hasMatch(password)) 'Ajoute au moins un chiffre.',
-  ];
-
+  final _lastName = TextEditingController();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   final _form = GlobalKey<FormState>();
-  final _focus = List.generate(4, (_) => FocusNode());
+  final _focus = List.generate(5, (_) => FocusNode());
   bool _submitted = false;
   bool _consent = false;
   String? _message;
@@ -44,6 +35,7 @@ class _RegisterPageState extends State<RegisterPage> {
       node.dispose();
     }
     _name.dispose();
+    _lastName.dispose();
     _email.dispose();
     _password.dispose();
     _confirmation.dispose();
@@ -75,31 +67,32 @@ class _RegisterPageState extends State<RegisterPage> {
     }
     if (!_consent) return;
     setState(() => _message = null);
-    final user = context.read<UserProvider>();
     final name = _name.text.trim();
     final success = await auth.register(
       firstName: name,
-      lastName: name,
+      lastName: _lastName.text.trim(),
       email: _email.text.trim(),
       password: _password.text,
     );
     if (!mounted) return;
     if (success) {
-      await user.loadProfile();
-      if (mounted) context.go(AppRoutes.profileSetup);
+      context.go(AppRoutes.profileSetup);
       return;
     }
     final error =
         auth.error ?? 'La création du compte n’a pas abouti. Réessaie.';
-    final normalized = error.toLowerCase();
-    if (normalized.contains('verification required') ||
-        normalized.contains('activate your account')) {
+    if (auth.status == AuthStatus.awaitingVerification) {
       await showArrivalInfo(
         context,
         'Vérifie ton email',
         'Ouvre l’email de confirmation pour activer ton compte, puis connecte-toi.',
       );
-      if (mounted) context.go(AppRoutes.login);
+      if (!mounted) return;
+      if (context.canPop()) {
+        context.pop(_email.text.trim());
+      } else {
+        context.go(AppRoutes.login, extra: _email.text.trim());
+      }
     } else {
       setState(() => _message = error);
     }
@@ -110,7 +103,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final busy = context.watch<AuthProvider>().isLoading;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final password = _password.text;
-    final strength = 3 - _passwordIssues(password).length;
+    final strength = 3 - NewPassword.issues(password).length;
     final matches =
         _confirmation.text.isNotEmpty && _confirmation.text == password;
     return ArrivalFrame(
@@ -145,8 +138,20 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
-                controller: _email,
+                controller: _lastName,
                 focusNode: _focus[1],
+                label: 'Nom de famille',
+                icon: Icons.badge_outlined,
+                enabled: !busy,
+                autofillHints: const [AutofillHints.familyName],
+                validator: (value) => (value?.trim().isEmpty ?? true)
+                    ? 'Entre ton nom de famille.'
+                    : null,
+              ),
+              const SizedBox(height: AppDimensions.spacing12),
+              ArrivalField(
+                controller: _email,
+                focusNode: _focus[2],
                 label: 'Email',
                 icon: Icons.mail_outline_rounded,
                 enabled: !busy,
@@ -160,14 +165,14 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _password,
-                focusNode: _focus[2],
+                focusNode: _focus[3],
                 label: 'Mot de passe',
                 icon: Icons.lock_outline_rounded,
                 password: true,
                 enabled: !busy,
                 autofillHints: const [AutofillHints.newPassword],
                 onChanged: (_) => setState(() {}),
-                validator: (value) => _passwordIssues(value ?? '').firstOrNull,
+                validator: NewPassword.validate,
               ),
               const SizedBox(height: AppDimensions.spacing8),
               Row(
@@ -197,13 +202,13 @@ class _RegisterPageState extends State<RegisterPage> {
               Text(
                 strength == 3
                     ? 'Les trois règles du mot de passe sont respectées.'
-                    : '8 à 128 caractères, une majuscule et un chiffre.',
+                    : NewPassword.hint,
                 style: AppTextStyles.bodySmall(color: context.textSecondary),
               ),
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _confirmation,
-                focusNode: _focus[3],
+                focusNode: _focus[4],
                 label: 'Confirmer le mot de passe',
                 icon: matches
                     ? Icons.check_circle_outline_rounded
@@ -250,6 +255,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             context,
                             AccountInformation.serviceTitle,
                             AccountInformation.service,
+                            document: AccountInformation.termsUrl,
                           ),
                           child: const Text('informations sur Elyrii'),
                         ),
@@ -264,6 +270,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             context,
                             AccountInformation.dataTitle,
                             AccountInformation.data,
+                            document: AccountInformation.privacyUrl,
                           ),
                           child: const Text('informations sur mes données'),
                         ),

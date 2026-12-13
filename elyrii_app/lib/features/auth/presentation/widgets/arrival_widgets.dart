@@ -11,35 +11,41 @@ import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/widgets/atmosphere.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/document_link.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/mascot_contact_shadow.dart';
 import '../../../../core/widgets/night_painter.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../mascot/data/models/mascot_model.dart';
 
-Future<void> showArrivalInfo(BuildContext context, String title, String copy) =>
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppSheetRoute<void>(
-        reduced: MediaQuery.disableAnimationsOf(context),
-        builder: (sheetContext) => AppSheetPanel(
-          title: title,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                copy,
-                style: AppTextStyles.bodyMedium(color: context.textSecondary),
-              ),
-              const SizedBox(height: AppDimensions.spacing24),
-              ArrivalButton(
-                label: 'Compris',
-                onPressed: () => Navigator.pop(sheetContext),
-              ),
-            ],
+Future<void> showArrivalInfo(
+  BuildContext context,
+  String title,
+  String copy, {
+  Uri? document,
+}) => Navigator.of(context, rootNavigator: true).push<void>(
+  AppSheetRoute<void>(
+    reduced: MediaQuery.disableAnimationsOf(context),
+    builder: (sheetContext) => AppSheetPanel(
+      title: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            copy,
+            style: AppTextStyles.bodyMedium(color: context.textSecondary),
           ),
-        ),
+          if (document != null) DocumentLink(document),
+          const SizedBox(height: AppDimensions.spacing24),
+          ArrivalButton(
+            label: 'Compris',
+            onPressed: () => Navigator.pop(sheetContext),
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+);
 
 void showArrivalSteps(BuildContext context) => showArrivalInfo(
   context,

@@ -10,9 +10,16 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../data/models/user_model.dart';
+import '../../data/native_identity.dart';
 import '../../data/repositories/auth_repository.dart';
 
-enum AuthStatus { initial, authenticated, unauthenticated, loading }
+enum AuthStatus {
+  initial,
+  authenticated,
+  unauthenticated,
+  awaitingVerification,
+  loading,
+}
 
 class AuthProvider extends ChangeNotifier {
   final AuthRepository _repository;
@@ -195,7 +202,7 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     if (!_current(revision)) return false;
     if (result.verificationRequired) {
-      _status = AuthStatus.unauthenticated;
+      _status = AuthStatus.awaitingVerification;
       _error = result.message;
       _notify();
       return false;
@@ -296,6 +303,12 @@ class AuthProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  Future<void> resendVerification(String email) =>
+      _repository.resendVerification(email);
+
+  Future<bool> signInWith(NativeIdentity identity) =>
+      _authenticate(() => _repository.signInWith(identity));
 
   Future<bool> login({required String email, required String password}) =>
       _authenticate(() => _repository.login(email: email, password: password));

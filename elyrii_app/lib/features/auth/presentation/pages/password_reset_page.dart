@@ -170,14 +170,11 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                 controller: _password,
                 label: 'Nouveau mot de passe',
                 icon: Icons.lock_outline_rounded,
-                helperText: 'Entre 12 et 128 caractères. Une phrase longue est bienvenue.',
+                helperText: NewPassword.hint,
                 password: true,
                 enabled: !_busy,
                 autofillHints: const [AutofillHints.newPassword],
-                validator: (value) =>
-                    (value?.length ?? 0) >= 12 && (value?.length ?? 0) <= 128
-                    ? null
-                    : 'Le mot de passe doit contenir entre 12 et 128 caractères.',
+                validator: NewPassword.validate,
               ),
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(

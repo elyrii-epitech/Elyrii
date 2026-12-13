@@ -83,6 +83,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
     if (_firstName.text.trim().isEmpty) {
       _firstFocus.requestFocus();
       profileToast(context, 'Ajoute ton prénom pour enregistrer.');
@@ -174,6 +176,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
     TextFormField(
       controller: controller,
       focusNode: focus,
+      enabled: !_saving,
+      textInputAction: TextInputAction.next,
+      textCapitalization: numeric
+          ? TextCapitalization.none
+          : TextCapitalization.words,
+      autofillHints: controller == _firstName
+          ? const [AutofillHints.givenName]
+          : controller == _lastName
+          ? const [AutofillHints.familyName]
+          : null,
       textAlign: _stackFields ? TextAlign.start : TextAlign.end,
       maxLength: maxLength,
       keyboardType: numeric ? TextInputType.number : TextInputType.text,
@@ -238,7 +250,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               children: [
                 Center(
                   child: TextButton(
-                    onPressed: _avatar,
+                    onPressed: _saving ? null : _avatar,
                     child: Wrap(
                       spacing: AppDimensions.spacing12,
                       alignment: WrapAlignment.center,

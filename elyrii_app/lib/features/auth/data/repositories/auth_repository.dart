@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../models/user_model.dart';
+import '../native_identity.dart';
 
 class AuthResult {
   final String token;
@@ -33,12 +34,45 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    final response = await _client.post(
-      ApiConfig.loginUrl,
-      body: {'email': email, 'password': password},
+    try {
+      final response = await _client.post(
+        ApiConfig.loginUrl,
+        body: {'email': email, 'password': password},
+        auth: false,
+      );
+      return decodeResponse<AuthResult>(response, _loginResult);
+    } on ApiException catch (error) {
+      if (error.statusCode != 403) rethrow;
+      return const AuthResult(
+        token: '',
+        verificationRequired: true,
+        message: 'Confirme ton adresse email avant de te connecter.',
+      );
+    }
+  }
+
+  Future<void> resendVerification(String email) async {
+    await _client.post(
+      '${ApiConfig.baseUrl}/auth/resend-verification',
       auth: false,
+      body: {'email': email},
     );
-    return decodeResponse(response, _loginResult);
+  }
+
+  Future<AuthResult> signInWith(NativeIdentity identity) async {
+    if (identity.idToken.trim().isEmpty) {
+      throw const FormatException('Empty identity');
+    }
+    final response = await _client.post(
+      '${ApiConfig.baseUrl}/auth/oauth/${identity.provider.name}',
+      auth: false,
+      body: {
+        'idToken': identity.idToken,
+        'firstName': ?identity.firstName,
+        'lastName': ?identity.lastName,
+      },
+    );
+    return decodeResponse<AuthResult>(response, _loginResult);
   }
 
   AuthResult _loginResult(Map<String, dynamic> response) {
@@ -71,15 +105,22 @@ class AuthRepository {
       body: body,
       auth: false,
     );
-    return decodeResponse(response, _registrationResult);
+    return decodeResponse(
+      response,
+      (data) => _registrationResult(data, firstName, lastName),
+    );
   }
 
-  AuthResult _registrationResult(Map<String, dynamic> response) {
+  AuthResult _registrationResult(
+    Map<String, dynamic> response,
+    String firstName,
+    String lastName,
+  ) {
     final bool emailVerificationRequired =
         response['emailVerificationRequired'] == true;
     final token = response['token'] as String?;
 
-    if (emailVerificationRequired && token == null) {
+    if (emailVerificationRequired) {
       return AuthResult(
         token: '',
         verificationRequired: true,
@@ -94,7 +135,14 @@ class AuthRepository {
     return AuthResult(
       token: resolvedToken,
       refreshToken: response['refreshToken'] as String?,
-      user: user,
+      user: user == null
+          ? null
+          : UserModel(
+              id: user.id,
+              email: user.email,
+              firstName: firstName,
+              lastName: lastName,
+            ),
       message: response['message'] as String? ?? 'Registration successful',
     );
   }

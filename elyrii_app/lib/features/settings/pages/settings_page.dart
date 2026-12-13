@@ -25,24 +25,52 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String _version = 'Chargement…';
-  bool? _scheduled;
+  TimeOfDay? _scheduled;
+  bool? _reminderReady;
   bool _savingReminder = false;
 
   Future<void> _loadReminder() async {
     try {
-      final active = await DailyReminder.instance.isScheduled();
-      if (mounted) setState(() => _scheduled = active);
+      if (_reminderReady == false) setState(() => _reminderReady = null);
+      final active = await DailyReminder.instance.scheduledTime();
+      if (mounted) {
+        setState(() {
+          _scheduled = active;
+          _reminderReady = true;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _scheduled = null);
+      if (mounted) setState(() => _reminderReady = false);
     }
   }
 
-  Future<void> _toggleReminder(bool enabled) async {
+  Future<void> _chooseTime() async {
+    final auth = context.read<AuthProvider>();
+    final session = auth.sessionRevision;
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _scheduled ?? DailyReminder.defaultTime,
+      helpText: 'Heure du rappel',
+      confirmText: 'Enregistrer',
+    );
+    if (!mounted ||
+        auth.sessionRevision != session ||
+        selected == null ||
+        selected == _scheduled) {
+      return;
+    }
+    await _toggleReminder(true, time: selected);
+  }
+
+  Future<void> _toggleReminder(
+    bool enabled, {
+    TimeOfDay time = DailyReminder.defaultTime,
+  }) async {
     if (_savingReminder) return;
     setState(() => _savingReminder = true);
     try {
       if (enabled) {
-        final allowed = await DailyReminder.instance.enable();
+        final allowed = await DailyReminder.instance.enable(time: time);
         if (!mounted) return;
         if (!allowed) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -57,7 +85,7 @@ class _SettingsPageState extends State<SettingsPage> {
       } else {
         await DailyReminder.instance.cancel();
       }
-      if (mounted) setState(() => _scheduled = enabled);
+      if (mounted) setState(() => _scheduled = enabled ? time : null);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -159,6 +187,16 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
+        ProfileGroup(
+          children: [
+            ProfileRow(
+              title: 'Modifier mon profil',
+              icon: Icons.person_outline_rounded,
+              color: AppColors.violet(dark),
+              onTap: () => context.push(AppRoutes.editProfile),
+            ),
+          ],
+        ),
         ProfileSection(
           title: 'Apparence',
           child: ProfileCard(
@@ -176,21 +214,37 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         ProfileSection(
-          title: 'Interactions',
+          title: 'Rappels et vibrations',
           footer: DailyReminder.supported
-              ? 'Un rappel silencieux chaque soir vers 20 h sur cet appareil.'
+              ? 'Le rappel est silencieux et reste sur cet appareil.'
               : null,
           child: ProfileGroup(
             children: [
               if (DailyReminder.supported)
                 ProfileRow(
-                  title: 'Rappel à 20 h',
+                  title: 'Rappel quotidien',
                   icon: Icons.notifications_none_rounded,
                   color: AppColors.teal(dark),
-                  trailing: ProfileToggle(
-                    value: _scheduled ?? false,
-                    onChanged: _savingReminder ? null : _toggleReminder,
-                  ),
+                  trailing: _reminderReady == null
+                      ? const CupertinoActivityIndicator()
+                      : _reminderReady == false
+                      ? IconButton(
+                          tooltip: 'Relire le rappel',
+                          onPressed: _loadReminder,
+                          icon: const Icon(Icons.refresh_rounded),
+                        )
+                      : ProfileToggle(
+                          value: _scheduled != null,
+                          onChanged: _savingReminder ? null : _toggleReminder,
+                        ),
+                ),
+              if (DailyReminder.supported && _scheduled != null)
+                ProfileRow(
+                  title: 'Heure du rappel',
+                  value: _scheduled!.format(context),
+                  icon: Icons.schedule_rounded,
+                  color: AppColors.teal(dark),
+                  onTap: _savingReminder ? null : _chooseTime,
                 ),
               ProfileRow(
                 title: 'Vibrations',
@@ -266,6 +320,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   context,
                   AccountInformation.serviceTitle,
                   AccountInformation.service,
+                  document: AccountInformation.termsUrl,
                 ),
               ),
               ProfileRow(
@@ -276,6 +331,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   context,
                   AccountInformation.dataTitle,
                   AccountInformation.data,
+                  document: AccountInformation.privacyUrl,
                 ),
               ),
               ProfileRow(

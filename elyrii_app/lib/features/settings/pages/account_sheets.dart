@@ -12,6 +12,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_sheet_route.dart';
+import '../../../core/widgets/document_link.dart';
 import '../../../routes/app_routes.dart';
 import '../../profile_setup/presentation/widgets/profile_controls.dart';
 import '../providers/settings_provider.dart';
@@ -27,8 +28,9 @@ const exportConsent =
 Future<void> showProfileInfo(
   BuildContext context,
   String title,
-  String message,
-) async {
+  String message, {
+  Uri? document,
+}) async {
   await profileSheet<void>(
     context,
     title,
@@ -40,6 +42,7 @@ Future<void> showProfileInfo(
             message,
             style: AppTextStyles.bodyMedium(color: sheet.textSecondary),
           ),
+          if (document != null) DocumentLink(document),
           const SizedBox(height: AppDimensions.spacing16),
           ProfileButton(
             label: 'Compris',
@@ -96,6 +99,7 @@ Future<void> showAccountData(BuildContext context) async {
       context,
       AccountInformation.dataTitle,
       AccountInformation.data,
+      document: AccountInformation.privacyUrl,
     );
   }
 }
