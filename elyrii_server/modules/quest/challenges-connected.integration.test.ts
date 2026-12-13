@@ -1,7 +1,7 @@
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {and, eq, inArray, sql} from "drizzle-orm";
 import {db} from "../../config/db.config";
-import {challengesTable, userChallengesTable} from "../../config/db/quest.table";
+import {challengesTable, generationRequestsTable, userChallengesTable} from "../../config/db/quest.table";
 import {pointsLedgerTable} from "../../config/db/reward.table";
 import {notificationsTable} from "../../config/db/notification.table";
 import {moodLogsTable, userTable} from "../../config/db/user.table";
@@ -36,7 +36,8 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
     }
     beforeAll(async () => {
         if (new URL(base).hostname !== "127.0.0.1" || Bun.env.DB_NAME !== "elyrii_frontend_test" || Bun.env.NODE_ENV !== "test") throw new Error("Local disposable fixture required");
-        for (let i = 0; i < 2; i++) {
+        const accountCount = Bun.env.QUEST_INTEGRATION === "1" ? 3 : 2;
+        for (let i = 0; i < accountCount; i++) {
             const email = `challenge-${crypto.randomUUID()}@example.test`, password = "ChallengeSecret123";
             const user = await new AuthRepository().createUser({email, password, firstName: "Challenge", lastName: "Fixture", age: 25, emailVerified: true});
             const session = await fetch(base + "/auth/login", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -49,6 +50,7 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         if (templates.length) await db.delete(challengesTable).where(inArray(challengesTable.id, templates));
     });
     test("catalogue and pages match the new frontend and require authentication", async () => {
+        expect((await fetch(base + "/challenge/proposals/generate", {method: "POST"})).status).toBe(401);
         expect((await fetch(base + "/challenge/active")).status).toBe(401);
         const available = await json("/challenge/available?pageSize=100");
         expect(available.items.length).toBeGreaterThanOrEqual(12);
@@ -58,6 +60,60 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
             expect((await request("/challenge/completed?" + query)).status).toBe(400);
         }
     });
+    test.if(Bun.env.QUEST_INTEGRATION === "1")("concurrent opens dispatch once, recover after an outage and respect rejection", async () => {
+        const userId = accounts[2]!.id;
+        const generate = () => json("/challenge/proposals/generate", 2, {userId: accounts[0]!.id});
+        const requests = () => db.select().from(generationRequestsTable).where(eq(generationRequestsTable.userId, userId));
+        expect(await generate()).toEqual({status: "skipped"});
+        await json("/user/me", 2, {wellnessGoal: "Unavailable fixture"}, "PUT");
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+        expect(await requests()).toBeEmpty();
+        const attempts = await Promise.all(Array.from({length: 5}, generate));
+        expect(attempts.filter(item => item.status === "queued")).toHaveLength(1);
+        expect(await requests()).toHaveLength(1);
+        expect(await generate()).toEqual({status: "skipped"});
+        expect((await json("/challenge/available", 2)).length).toBeGreaterThan(0);
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+
+        const [expired] = await requests();
+        await db.update(generationRequestsTable).set({requestedAt: sql`now() - interval '16 minutes'`})
+            .where(eq(generationRequestsTable.requestId, expired!.requestId));
+        await json("/user/me", 2, {wellnessGoal: "Écrire dans mon journal"}, "PUT");
+        const next = await generate();
+        expect(next.status).toBe("queued");
+        expect(next.requestId).not.toBe(expired!.requestId);
+        const replay = (requestId: string) => handleProposalMessage({
+            key: Buffer.from(requestId), value: Buffer.from(JSON.stringify({
+                userId, version: 1, requestId,
+                proposal: {title: "Replay", conditions: [{type: "journal_count", target: 1, period: "week"}]},
+            })),
+        });
+        expect(await replay(expired!.requestId)).toBe("invalid");
+        for (let i = 0; i < 100; i++) {
+            if ((await json("/challenge/proposals", 2)).length) break;
+            await Bun.sleep(100);
+        }
+        expect(await replay(next.requestId)).toBe("duplicate");
+        const pending = await json("/challenge/proposals", 2);
+        expect(pending).toHaveLength(1);
+        expect(pending[0].challenge.conditions).toEqual([{type: "journal_count", target: 1, period: "week"}]);
+        expect(await json("/challenge/proposals", 0)).toBeEmpty();
+        await db.update(generationRequestsTable).set({requestedAt: sql`now() - interval '25 hours'`})
+            .where(eq(generationRequestsTable.requestId, next.requestId));
+        expect(await generate()).toEqual({status: "skipped"});
+        await json("/challenge/proposals/" + pending[0].id + "/reject", 2, {});
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+        expect(await generate()).toEqual({status: "skipped"});
+        expect(await requests()).toHaveLength(2);
+        await db.update(userChallengesTable).set({updatedAt: sql`now() - interval '25 hours'`})
+            .where(eq(userChallengesTable.id, pending[0].id));
+        const job = await new QuestRepository().reserveGenerationJob(userId);
+        expect(job).not.toBeNull();
+        await json("/journal", 2, {title: "Written while generating"});
+        expect(await replay(job!.requestId)).toBe("invalid");
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+    });
+
     test("concurrent starts and lost-ack retries create a single owned assignment", async () => {
         moodTemplate = await template("mood_count", 3);
         const attempts = await Promise.all(Array.from({length: 4}, () => request("/challenge/available/" + moodTemplate + "/start", 0, {})));
