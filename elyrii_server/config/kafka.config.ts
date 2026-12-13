@@ -3,6 +3,11 @@ import { resolveKafkaBroker } from "../utils/kafka-broker.utils";
 
 const broker = resolveKafkaBroker(Bun.env);
 
+export const shouldEnableKafkaConsumers =
+    Bun.env.ENABLE_KAFKA_CONSUMERS === "true" ||
+    Bun.env.NODE_ENV === "production" ||
+    Bun.env.NODE_ENV === "development";
+
 const kafka = new Kafka({
     clientId: "elyrii-server",
     brokers: [broker]
