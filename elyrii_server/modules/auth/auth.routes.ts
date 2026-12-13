@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { swaggerUI } from "@hono/swagger-ui";
 import PasswordResetController from "./password-reset.controller";
 import { resetRateLimit } from "./password-reset.rate-limit";
+import { authMiddleware } from "../../middleware/auth.middleware";
 import AuthController from "./auth.controller";
 import { openAPIRouteHandler } from "hono-openapi";
 
@@ -22,7 +23,8 @@ class AuthRoutes {
         this.router.post('/password-reset/confirm', bodyLimit({maxSize: 4096}), resetRateLimit(30), ...this.passwordReset.confirm);
         this.router.post('/login', ...this.controller.login);
         this.router.post('/register', bodyLimit({maxSize: 8192}), resetRateLimit(10), ...this.controller.register);
-        this.router.post('/oauth/google', ...this.controller.googleOAuth);
+        this.router.post('/oauth/google', bodyLimit({maxSize: 20480}), resetRateLimit(30), ...this.controller.googleOAuth);
+        this.router.post('/oauth/google/link', bodyLimit({maxSize: 20480}), resetRateLimit(30), authMiddleware, ...this.controller.linkGoogleOAuth);
         this.router.post('/oauth/apple', ...this.controller.appleOAuth);
         this.router.post('/verify-email', bodyLimit({maxSize: 1024}), resetRateLimit(30), ...this.controller.verifyEmail);
         this.router.post('/resend-verification', bodyLimit({maxSize: 1024}), resetRateLimit(10), ...this.controller.resendVerification);
