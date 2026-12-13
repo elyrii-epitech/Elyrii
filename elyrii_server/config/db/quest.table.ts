@@ -5,6 +5,7 @@ export const generationRequestsTable = pgTable("quest_generation_requests", {
     requestId: uuid("request_id").primaryKey(),
     userId: uuid("user_id").notNull().references(() => userTable.id, {onDelete: "cascade"}),
     fulfilled: boolean("fulfilled").notNull().default(false),
+    requestedAt: timestamp("requested_at", {withTimezone: true}),
 }, table => [index("quest_generation_requests_user_idx").on(table.userId)]);
 
 export const challengesTable = pgTable("challenges", {
