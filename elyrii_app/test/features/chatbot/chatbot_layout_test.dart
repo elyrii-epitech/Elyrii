@@ -341,17 +341,28 @@ void main() {
       );
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // Actions button inside the composer stays unobstructed and tappable.
-      await tester.tap(find.byTooltip('Actions de conversation'));
+      // The short viewport keeps the editable field and Send reachable.
+      expect(
+        find.byTooltip('Envoyer le message').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(input);
       await tester.pumpAndSettle();
-      expect(find.text('Nouvelle conversation'), findsOneWidget);
-      Navigator.of(tester.element(find.text('Nouvelle conversation'))).pop();
-      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // Closing the keyboard restores the header bar.
+      // New conversation lives in the header, which returns with the space.
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.byType(ElyriiHeaderBar), findsOneWidget);
+      await tester.tap(find.byTooltip('Nouvelle conversation'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour\nLigne 2\nLigne 3',
+      );
     },
   );
 
