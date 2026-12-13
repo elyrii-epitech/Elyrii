@@ -228,6 +228,10 @@ class _ChatbotPageState extends State<ChatbotPage> {
         ? Duration.zero
         : AppMotion.capsuleCompact;
     final barHeight = ElyriiHeaderBar.extentOf(context);
+    final minBodyHeight = ChatComposer.minimumHeight(
+      context,
+      bottomClearance: composerClearance,
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -244,6 +248,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
               keyboardHeight: keyboardHeight,
               restingBottomInset: _restingBottomInset,
               barHeight: barHeight,
+              minBodyHeight: minBodyHeight,
               motion: motion,
               header: ElyriiHeaderBar(
                 showBand: !showWelcomeScene,

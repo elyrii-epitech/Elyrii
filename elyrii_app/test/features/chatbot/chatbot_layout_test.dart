@@ -6,6 +6,7 @@ import 'package:elyrii_app/features/chatbot/data/entities/chat_session.dart';
 import 'package:elyrii_app/core/theme/app_theme.dart';
 import 'package:elyrii_app/core/widgets/elyrii_page_header.dart';
 import 'package:elyrii_app/core/widgets/mascot_3d_viewer.dart';
+import 'package:elyrii_app/core/widgets/mascot_poster.dart';
 import 'package:elyrii_app/features/mascot/presentation/providers/mascot_provider.dart';
 import 'package:elyrii_app/features/chatbot/presentation/pages/chatbot_page.dart';
 import 'package:elyrii_app/features/chatbot/presentation/providers/chatbot_provider.dart';
@@ -36,8 +37,9 @@ class _WritableHistory extends EmptyChatHistory {
 Future<void> _showChat(
   WidgetTester tester,
   ChatbotProvider provider,
-  Size size,
-) async {
+  Size size, {
+  double textScale = 1.0,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
@@ -45,7 +47,15 @@ Future<void> _showChat(
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: provider,
-      child: MaterialApp(theme: AppTheme.lightTheme, home: const ChatbotPage()),
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: const ChatbotPage(),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -110,10 +120,15 @@ void main() {
         await tester.pumpAndSettle();
         final expandedTop = tester.getTopLeft(surface).dy;
         final viewer = find.byType(Mascot3DViewer);
+        final poster = find.byType(MascotPoster);
         expect(expandedTop, greaterThan(ElyriiHeaderBar.rowExtent));
         expect(
           tester.widget<Mascot3DViewer>(viewer).config.assetPath,
           'assets/optimized/mascot_wardrobe.glb',
+        );
+        expect(
+          find.ancestor(of: viewer, matching: find.byType(Opacity)),
+          findsNothing,
         );
         final input = find.byType(TextField);
         final decoration = tester.widget<TextField>(input).decoration!;
@@ -146,10 +161,18 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
         final transitionTop = tester.getTopLeft(surface).dy;
         expect(transitionTop, lessThan(expandedTop));
-        expect(viewer, findsOneWidget);
+        expect(viewer, findsNothing);
+        expect(poster, findsOneWidget);
+        final fadeOpacity = tester
+            .widget<Opacity>(
+              find.ancestor(of: poster, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+        expect(fadeOpacity, inExclusiveRange(0.0, 1.0));
         await tester.pumpAndSettle();
         expect(tester.getTopLeft(surface).dy, lessThan(transitionTop));
         expect(viewer, findsNothing);
+        expect(poster, findsNothing);
         expect(
           tester.state<EditableTextState>(find.byType(EditableText)),
           same(editable),
@@ -211,8 +234,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewer, findsNothing);
         await provider.startNewConversation();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(viewer, findsNothing);
+        expect(poster, findsOneWidget);
         await tester.pumpAndSettle();
         expect(viewer, findsOneWidget);
+        expect(
+          find.ancestor(of: viewer, matching: find.byType(Opacity)),
+          findsNothing,
+        );
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -263,16 +294,112 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 230);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    final header = find.byType(ElyriiHeaderBar);
+    final composer = find.byKey(const ValueKey('chat-composer'));
+    expect(header, findsOneWidget);
     expect(
-      tester.getBottomRight(find.byKey(const ValueKey('chat-composer'))).dy,
-      lessThanOrEqualTo(152),
+      tester.getTopLeft(find.byKey(const ValueKey('chat-surface'))).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
     );
+    expect(
+      tester.getTopLeft(composer).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
+    );
+    expect(tester.getBottomRight(composer).dy, lessThanOrEqualTo(152));
     expect(
       tester.widget<TextField>(input).controller!.text,
       endsWith('Encore une ligne'),
     );
     expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
   });
+
+  testWidgets(
+    'tight landscape with status bar clears header and keeps composer interactive',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      tester.view.padding = const FakeViewPadding(top: 24);
+      await _showChat(tester, provider, const Size(844, 390));
+      final input = find.byType(TextField);
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      await tester.enterText(input, 'Bonjour\nLigne 2\nLigne 3');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final composer = find.byKey(const ValueKey('chat-composer'));
+      expect(find.byType(ElyriiHeaderBar), findsNothing);
+      expect(tester.getTopLeft(composer).dy, greaterThanOrEqualTo(24));
+      expect(tester.getBottomRight(composer).dy, lessThanOrEqualTo(152));
+      expect(
+        tester.state<EditableTextState>(find.byType(EditableText)),
+        same(editable),
+      );
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+
+      // Actions button inside the composer stays unobstructed and tappable.
+      await tester.tap(find.byTooltip('Actions de conversation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle conversation'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Nouvelle conversation'))).pop();
+      await tester.pumpAndSettle();
+
+      // Closing the keyboard restores the header bar.
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byType(ElyriiHeaderBar), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'enlarged text in landscape keeps full line height without clipping or overlap',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      await _showChat(tester, provider, const Size(844, 390), textScale: 2.0);
+      final input = find.byType(TextField);
+      await tester.enterText(input, 'Bonjour Elyrii');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final header = find.byType(ElyriiHeaderBar);
+      final composer = find.byKey(const ValueKey('chat-composer'));
+      expect(header, findsOneWidget);
+      expect(
+        tester.getTopLeft(composer).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
+      );
+      expect(tester.getBottomRight(composer).dy, lessThanOrEqualTo(152));
+      expect(
+        tester.getSize(find.byType(EditableText)).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      // Even with a status bar, deeper keyboard, and multiline text, the line stays unclipped.
+      await tester.enterText(
+        input,
+        'Bonjour Elyrii\nDeuxième ligne\nTroisième',
+      );
+      tester.view.padding = const FakeViewPadding(top: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ElyriiHeaderBar), findsNothing);
+      expect(tester.getTopLeft(composer).dy, greaterThanOrEqualTo(24));
+      expect(tester.getBottomRight(composer).dy, lessThanOrEqualTo(132));
+      expect(
+        tester.getSize(find.byType(EditableText)).height,
+        greaterThanOrEqualTo(48),
+      );
+    },
+  );
 
   testWidgets(
     'a completed send leaves the identical draft in a new chat untouched',

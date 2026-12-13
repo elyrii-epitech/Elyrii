@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ class ChatScene extends StatelessWidget {
     required this.keyboardHeight,
     required this.restingBottomInset,
     required this.barHeight,
+    required this.minBodyHeight,
     required this.motion,
     required this.header,
     required this.child,
@@ -30,6 +32,7 @@ class ChatScene extends StatelessWidget {
   final double keyboardHeight;
   final double restingBottomInset;
   final double barHeight;
+  final double minBodyHeight;
   final Duration motion;
   final Widget header;
   final Widget child;
@@ -37,6 +40,7 @@ class ChatScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final statusBarTop = MediaQuery.paddingOf(context).top;
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
@@ -57,12 +61,18 @@ class ChatScene extends StatelessWidget {
           ),
         );
         final compactHeight = barHeight + AppDimensions.spacing24;
+        final hideHeader = height < barHeight + minBodyHeight;
+        final preferredBodyHeight = math.max(
+          AppDimensions.controlSize * 2,
+          minBodyHeight,
+        );
         final mascotSize =
             (expandedHeight - barHeight - AppDimensions.spacing16).clamp(
               0.0,
               AppDimensions.chatMascotSize,
             );
-        final mascot = _ChatMascot(size: mascotSize);
+        final liveMascot = _ChatMascot(size: mascotSize, live: true);
+        final posterMascot = _ChatMascot(size: mascotSize, live: false);
         return Stack(
           children: [
             TweenAnimationBuilder<double>(
@@ -77,21 +87,24 @@ class ChatScene extends StatelessWidget {
                 child: child,
               ),
               builder: (context, expansion, body) {
-                // Leave the composer room as the keyboard contracts
-                // the viewport, including mid-transition.
-                final panelTop =
-                    lerpDouble(
-                      compactHeight,
-                      expandedHeight.clamp(compactHeight, double.infinity),
-                      expansion,
-                    )!.clamp(
-                      0.0,
-                      (height - AppDimensions.controlSize * 2).clamp(
+                // Leave the composer room as the keyboard contracts the
+                // viewport, including mid-transition. Never let the panel
+                // slide underneath the visible header bar.
+                final panelTop = hideHeader
+                    ? statusBarTop.clamp(
                         0.0,
-                        height,
-                      ),
-                    );
+                        (height - minBodyHeight).clamp(0.0, height),
+                      )
+                    : lerpDouble(
+                        compactHeight,
+                        expandedHeight.clamp(compactHeight, double.infinity),
+                        expansion,
+                      )!.clamp(
+                        barHeight,
+                        (height - preferredBodyHeight).clamp(barHeight, height),
+                      );
                 final mascotOpacity = ((expansion - .35) / .65).clamp(0.0, 1.0);
+                final showLiveMascot = showWelcomeScene && expansion >= 1.0;
                 return Stack(
                   children: [
                     Positioned(
@@ -104,7 +117,8 @@ class ChatScene extends StatelessWidget {
                         isDark: isDark,
                       ),
                     ),
-                    if (mascotOpacity > 0 &&
+                    if (!hideHeader &&
+                        mascotOpacity > 0 &&
                         mascotSize >= AppDimensions.controlSize)
                       Positioned(
                         left: 0,
@@ -119,10 +133,12 @@ class ChatScene extends StatelessWidget {
                             minHeight: mascotSize,
                             maxHeight: mascotSize,
                             child: ExcludeSemantics(
-                              child: Opacity(
-                                opacity: mascotOpacity,
-                                child: mascot,
-                              ),
+                              child: showLiveMascot
+                                  ? liveMascot
+                                  : Opacity(
+                                      opacity: mascotOpacity,
+                                      child: posterMascot,
+                                    ),
                             ),
                           ),
                         ),
@@ -136,7 +152,8 @@ class ChatScene extends StatelessWidget {
                 );
               },
             ),
-            Positioned(top: 0, left: 0, right: 0, child: header),
+            if (!hideHeader)
+              Positioned(top: 0, left: 0, right: 0, child: header),
           ],
         );
       },
@@ -179,9 +196,10 @@ class _ChatLandscape extends StatelessWidget {
 }
 
 class _ChatMascot extends StatelessWidget {
-  const _ChatMascot({required this.size});
+  const _ChatMascot({required this.size, required this.live});
 
   final double size;
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +223,7 @@ class _ChatMascot extends StatelessWidget {
                 config: const Mascot3DConfig.chatbotFull(),
                 width: size,
                 height: size,
+                live: live,
               )
             : MascotPoster(width: size, height: size),
       ],

@@ -54,3 +54,22 @@ TODO
 - Read [training.md](training.md) for the dataset curation, fine‑tuning process, and the reasons behind each decision.
 
 Feel free to raise issues or pull requests in the repository if you discover gaps or have improvements to suggest.
+
+## Training, evaluation and evidence
+
+- [Preprocessing](training/preprocessing.md)
+- [GPU profiles: Quadro RTX 5000 and RTX 5080](training/hardware.md)
+- [Loading LoRA adapters](lora-loading.md)
+- [Bilingual prompt suite](evaluation/prompt-suite.md)
+- [Reproducible generation](evaluation/generation.md)
+- [Evaluation setup and recovery](evaluation/runs.md)
+- [Dated reports and test summaries](reports/index.md)
+
+This directory is the canonical home for AI documentation. `docs/ai` is a relative
+symlink to it, preserving existing MkDocs URLs without maintaining duplicate guides.
+Sphinx API sources remain in `source/`; published API output is generated under
+`api/` and ignored by Git. The main documentation workflow assembles that output
+from the Sphinx artifact. Handwritten guides and curated reports belong here;
+full local runs belong in `elyrii_ai/artifacts/`.
+
+See [behavioral evaluation and review](evaluation/behavior.md) for deterministic checks, semantic rubrics and paired reports.
