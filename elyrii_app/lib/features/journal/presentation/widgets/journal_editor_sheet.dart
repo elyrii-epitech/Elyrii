@@ -404,7 +404,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
 
   Future<void> _pickPrompt() async {
     final prompt = await showJournalPromptPicker(context);
-    if (prompt != null && mounted) setState(() => _prompt = prompt);
+    if (prompt != null && mounted) {
+      setState(() => _prompt = prompt.isEmpty ? null : prompt);
+    }
   }
 
   @override
@@ -566,45 +568,61 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     ],
   );
 
-  Widget _promptChip(bool dark) => Material(
-    color: _inline
-        ? AppColors.journalTool(dark)
-        : AppColors.journalPrompt(dark),
-    borderRadius: BorderRadius.circular(AppDimensions.radius14),
-    child: InkWell(
-      onTap: _pickPrompt,
+  Widget _promptChip(bool dark) {
+    final prompt = _prompt;
+    return Material(
+      color: _inline
+          ? AppColors.journalTool(dark)
+          : AppColors.journalPrompt(dark),
       borderRadius: BorderRadius.circular(AppDimensions.radius14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacing12,
-          vertical: AppDimensions.spacing8,
-        ),
-        child: Row(
-          spacing: AppDimensions.spacing8,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Symbols.lightbulb_rounded,
-              size: AppDimensions.iconSm,
-              color: _inline
-                  ? context.textPrimary
-                  : AppColors.journalAccent(dark),
-            ),
-            Expanded(
-              child: Text(
-                _prompt ?? journalFreePrompt,
-                style: AppTextStyles.promptChip(
-                  color: _inline
-                      ? context.textPrimary
-                      : AppColors.journalAccent(dark),
+      child: InkWell(
+        onTap: _pickPrompt,
+        borderRadius: BorderRadius.circular(AppDimensions.radius14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.spacing12,
+            vertical: AppDimensions.spacing8,
+          ),
+          child: Row(
+            spacing: AppDimensions.spacing8,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Symbols.lightbulb_rounded,
+                size: AppDimensions.iconSm,
+                color: _inline
+                    ? context.textPrimary
+                    : AppColors.journalAccent(dark),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppDimensions.spacing2,
+                  children: [
+                    Text(
+                      prompt ?? journalFreePrompt,
+                      style: AppTextStyles.promptChip(
+                        color: _inline
+                            ? context.textPrimary
+                            : AppColors.journalAccent(dark),
+                      ),
+                    ),
+                    if (prompt != null)
+                      Text(
+                        'Facultatif · toucher pour changer ou retirer',
+                        style: AppTextStyles.bodySmall(
+                          color: context.textSecondary,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _page(bool dark) {
     final hint = _mutedInk();

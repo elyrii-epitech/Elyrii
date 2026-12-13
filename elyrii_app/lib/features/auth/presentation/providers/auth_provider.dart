@@ -303,7 +303,7 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
     required String firstName,
-    required String lastName,
+    String? lastName,
     int? age,
   }) => _authenticate(
     () => _repository.register(

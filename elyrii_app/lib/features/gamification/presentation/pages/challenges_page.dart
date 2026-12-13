@@ -8,6 +8,7 @@ import '../../../../app/router/app_shell.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
@@ -15,6 +16,7 @@ import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart';
 import '../../../dashboard/domain/civil_day.dart';
 import '../../../meditation/presentation/launch_session.dart';
+import '../../data/models/gamification_models.dart';
 import '../providers/gamification_provider.dart';
 import '../widgets/challenge_collection.dart';
 import '../widgets/monthly_garden.dart';
@@ -61,6 +63,8 @@ class _ChallengesPageState extends State<ChallengesPage>
     with WidgetsBindingObserver {
   static const _collapsedCount = 3;
   final _scroll = ScrollController();
+  final _gardenKey = GlobalKey();
+  final Set<String> _heldFlowerIds = <String>{};
   late CivilDay _today;
   late CivilMonth _month;
   Timer? _midnight;
@@ -121,6 +125,64 @@ class _ChallengesPageState extends State<ChallengesPage>
     _showAllCompleted = false;
   });
 
+  Future<void> _waitForNextFrame() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return completer.future;
+  }
+
+  void _holdFlower(String id) {
+    if (!mounted) return;
+    setState(() => _heldFlowerIds.add(id));
+  }
+
+  Future<void> _revealCompletedFlower(
+    UserChallenge challenge, {
+    required bool saved,
+  }) async {
+    if (!mounted) return;
+    if (!saved) {
+      if (_heldFlowerIds.contains(challenge.id)) {
+        setState(() => _heldFlowerIds.remove(challenge.id));
+      }
+      return;
+    }
+    try {
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      if (_month != _today.civilMonth) {
+        setState(() {
+          _month = _today.civilMonth;
+          _showAllCompleted = false;
+        });
+      }
+      await _waitForNextFrame();
+      if (!mounted) return;
+      if (_gardenKey.currentContext case final gardenContext?
+          when gardenContext.mounted) {
+        await Scrollable.ensureVisible(
+          gardenContext,
+          alignment: 0.3,
+          duration: reduced ? Duration.zero : AppMotion.gardenTodayScroll,
+          curve: AppMotion.accueilRise,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _heldFlowerIds.remove(challenge.id));
+      if (!reduced) {
+        await Future<void>.delayed(
+          AppMotion.flowerGrow + AppMotion.flowerRevealHold,
+        );
+      }
+    } finally {
+      if (mounted && _heldFlowerIds.contains(challenge.id)) {
+        setState(() => _heldFlowerIds.remove(challenge.id));
+      }
+    }
+  }
+
   void _openFlower(WeekFlower flower) {
     Navigator.of(context, rootNavigator: true).push<void>(
       AppSheetRoute<void>(
@@ -180,7 +242,11 @@ class _ChallengesPageState extends State<ChallengesPage>
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 spacing: AppDimensions.spacing16,
                                 children: [
-                                  ChallengeCollection(provider: garden),
+                                  ChallengeCollection(
+                                    provider: garden,
+                                    onCompleting: _holdFlower,
+                                    onCompleted: _revealCompletedFlower,
+                                  ),
                                   _recordedGestures(snapshot, dark),
                                   const Divider(
                                     height: AppDimensions.spacing32,
@@ -245,12 +311,15 @@ class _ChallengesPageState extends State<ChallengesPage>
     }
     final completed = garden.completedChallenges;
     final end = _month.lastDay.isAfter(_today) ? _today : _month.lastDay;
-    final flowers = buildGardenFlowers(
-      completedChallenges: completed,
-      activities: snapshot,
-      start: _month.firstDay,
-      end: end,
-    );
+    final flowers =
+        buildGardenFlowers(
+              completedChallenges: completed,
+              activities: snapshot,
+              start: _month.firstDay,
+              end: end,
+            )
+            .where((flower) => !_heldFlowerIds.contains(flower.challengeId))
+            .toList(growable: false);
     final undated = {
       for (final challenge in completed)
         if (challenge.completedAt == null) challenge.id,
@@ -260,6 +329,7 @@ class _ChallengesPageState extends State<ChallengesPage>
       spacing: AppDimensions.spacing16,
       children: [
         MonthlyGarden(
+          key: _gardenKey,
           month: _month,
           today: _today,
           flowers: flowers,

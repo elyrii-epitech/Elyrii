@@ -44,7 +44,7 @@ Future<void> showArrivalInfo(BuildContext context, String title, String copy) =>
 void showArrivalSteps(BuildContext context) => showArrivalInfo(
   context,
   'Configurer Elyrii',
-  'Choisis ton prénom, ton objectif, ton humeur et l’apparence d’Elyrii. Les questions sont facultatives.',
+  'Complète ton profil, choisis ton objectif, ton humeur et l’apparence d’Elyrii. Toutes les questions sont facultatives.',
 );
 
 class ArrivalScene extends StatelessWidget {
@@ -343,7 +343,9 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                               vertical: AppDimensions.spacing12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.sectionBody(dark),
+                              color: dark
+                                  ? AppColors.sheetDark
+                                  : AppColors.cardLight,
                               borderRadius: BorderRadius.circular(
                                 AppDimensions.radius18,
                               ),

@@ -11,17 +11,21 @@ import 'package:elyrii_app/features/gamification/presentation/widgets/challenge_
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ChallengeTemplate _idea(String id, String title, {String source = 'SYSTEM'}) =>
-    ChallengeTemplate(
-      id: id,
-      title: title,
-      description: 'Un petit geste pour toi.',
-      source: source,
-      rewardPoints: 0,
-      aggregator: 'ALL',
-      createdAt: DateTime(2026, 10, 23),
-      updatedAt: DateTime(2026, 10, 23),
-    );
+ChallengeTemplate _idea(
+  String id,
+  String title, {
+  String source = 'SYSTEM',
+  int rewardPoints = 0,
+}) => ChallengeTemplate(
+  id: id,
+  title: title,
+  description: 'Un petit geste pour toi.',
+  source: source,
+  rewardPoints: rewardPoints,
+  aggregator: 'ALL',
+  createdAt: DateTime(2026, 10, 23),
+  updatedAt: DateTime(2026, 10, 23),
+);
 
 UserChallenge _assignment(
   String id,
@@ -43,12 +47,14 @@ class _Repository extends GamificationRepository {
   _Repository() : super(client: ApiClient(storage: SecureStorageService()));
   List<ChallengeTemplate> available = [];
   List<UserChallenge> active = [];
+  List<UserChallenge> completed = [];
   List<UserChallenge> proposals = [];
   final commands = <String>[];
   bool loadError = false;
   bool startError = false;
   Completer<void>? loadGate;
   Completer<void>? startGate;
+  Completer<void>? completeGate;
 
   @override
   Future<List<UserChallenge>> getCompletedChallenges() async {
@@ -56,7 +62,7 @@ class _Repository extends GamificationRepository {
     if (loadError) {
       throw const ApiException(statusCode: 503, message: 'Défis indisponibles');
     }
-    return [];
+    return completed;
   }
 
   @override
@@ -96,6 +102,27 @@ class _Repository extends GamificationRepository {
     final proposal = proposals.firstWhere((idea) => idea.id == challengeId);
     proposals = proposals.where((idea) => idea.id != challengeId).toList();
     return _assignment(proposal.id, proposal.template!, 'REJECTED');
+  }
+
+  @override
+  Future<UserChallenge> completeChallenge(String userChallengeId) async {
+    commands.add('complete:$userChallengeId');
+    await completeGate?.future;
+    final challenge = active.firstWhere((item) => item.id == userChallengeId);
+    active = active.where((item) => item.id != userChallengeId).toList();
+    final finished = UserChallenge(
+      id: challenge.id,
+      userId: challenge.userId,
+      challengeId: challenge.challengeId,
+      status: 'COMPLETED',
+      progress: challenge.progress,
+      createdAt: challenge.createdAt,
+      updatedAt: DateTime(2026, 10, 23),
+      completedAt: DateTime(2026, 10, 23),
+      template: challenge.template,
+    );
+    completed = [...completed, finished];
+    return finished;
   }
 }
 
@@ -323,6 +350,155 @@ void main() {
     await tester.pumpAndSettle();
     expect(provider.activeChallenges.single.challengeId, 'journal');
     expect(provider.completedChallenges, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'incomplete active challenge hides ready badge and complete button',
+    (tester) async {
+      repository.active = [
+        _assignment(
+          'active-walk',
+          _idea('walk', 'Marcher à mon rythme'),
+          'ACTIVE',
+          progress: {
+            'walk': {'current': 2, 'target': 7},
+          },
+        ),
+      ];
+      await open(tester);
+      expect(find.text('Marcher à mon rythme'), findsOneWidget);
+      expect(find.text('Prêt à valider'), findsNothing);
+      expect(find.text('Valider le défi'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('ready active challenge shows ready badge and complete button', (
+    tester,
+  ) async {
+    repository.active = [
+      _assignment(
+        'active-walk',
+        _idea('walk', 'Marcher à mon rythme'),
+        'ACTIVE',
+        progress: {
+          'walk': {'current': 7, 'target': 7},
+        },
+      ),
+      _assignment(
+        'active-note',
+        _idea('note', 'Première page'),
+        'ACTIVE',
+        progress: {
+          'note': {'current': 1, 'target': 1, 'completed': true},
+        },
+      ),
+    ];
+    await open(tester);
+    expect(find.text('Prêt à valider'), findsNWidgets(2));
+    expect(find.text('Valider le défi'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'tapping Valider le défi completes challenge, shows celebration sheet, and Super dismisses it',
+    (tester) async {
+      repository.active = [
+        _assignment(
+          'active-first',
+          _idea('first', 'Premier pas', rewardPoints: 25),
+          'ACTIVE',
+          progress: {
+            'mood': {'current': 1, 'target': 1, 'completed': true},
+          },
+        ),
+      ];
+      await open(tester);
+      await tap(tester, find.text('Valider le défi'));
+      expect(repository.commands, ['complete:active-first']);
+      expect(provider.activeChallenges, isEmpty);
+      expect(provider.completedChallenges.single.id, 'active-first');
+      expect(find.text('Défi réussi'), findsOneWidget);
+      expect(find.textContaining('points'), findsNothing);
+      expect(find.textContaining('nouvelle fleur'), findsOneWidget);
+      expect(find.text('Tu as débloqué'), findsOneWidget);
+      expect(find.textContaining('Chapeau de diplômé'), findsOneWidget);
+      await tester.tap(find.text('Super'));
+      await tester.pumpAndSettle();
+      expect(find.text('Défi réussi'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'celebration sheet shows next cosmetic hint when no reward unlocks',
+    (tester) async {
+      repository.completed = [
+        for (var i = 0; i < 5; i++)
+          _assignment('done-$i', _idea('done-$i', 'Défi $i'), 'COMPLETED'),
+      ];
+      repository.active = [
+        _assignment(
+          'active-sixth',
+          _idea('sixth', 'Sixième pas', rewardPoints: 50),
+          'ACTIVE',
+          progress: {
+            'mood': {'current': 1, 'target': 1, 'completed': true},
+          },
+        ),
+      ];
+      await open(tester);
+      await tap(tester, find.text('Valider le défi'));
+      expect(find.text('Défi réussi'), findsOneWidget);
+      expect(find.textContaining('points'), findsNothing);
+      expect(find.textContaining('nouvelle fleur'), findsOneWidget);
+      expect(find.text('Tu as débloqué'), findsNothing);
+      expect(find.textContaining('Prochain cosmétique'), findsOneWidget);
+      expect(find.textContaining('Couronne d’étoiles'), findsOneWidget);
+      await tester.tap(find.text('Super'));
+      await tester.pumpAndSettle();
+      expect(find.text('Défi réussi'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('pending complete command disables Valider le défi', (
+    tester,
+  ) async {
+    repository.active = [
+      _assignment(
+        'active-first',
+        _idea('first', 'Premier pas'),
+        'ACTIVE',
+        progress: {
+          'mood': {'current': 1, 'target': 1},
+        },
+      ),
+    ];
+    repository.completeGate = Completer<void>();
+    await open(tester);
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Valider le défi')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Valider le défi'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Valider le défi'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(repository.commands, ['complete:active-first']);
+    repository.completeGate!.complete();
+    await tester.pumpAndSettle();
+    expect(provider.activeChallenges, isEmpty);
+    expect(provider.completedChallenges.single.id, 'active-first');
+    expect(find.text('Défi réussi'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

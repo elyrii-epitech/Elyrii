@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_dependencies.dart';
 import '../../../core/config/api_config.dart';
-import '../../../core/content/account_information.dart';
 import '../../../core/diagnostics/app_diagnostics.dart';
 import '../../../core/export/private_export.dart';
 import '../../../core/network/api_exception.dart';
@@ -15,11 +14,6 @@ import '../../../core/widgets/app_sheet_route.dart';
 import '../../../routes/app_routes.dart';
 import '../../profile_setup/presentation/widgets/profile_controls.dart';
 import '../providers/settings_provider.dart';
-
-const localDataExplanation =
-    'Tes notes ont une copie protégée sur cet appareil. Les modifications hors connexion restent dans un brouillon local.\n\n'
-    'Les réglages, l’historique du chat, les séances et la progression Coach sont enregistrés dans ton compte. Le chat et Coach ont aussi une copie protégée sur cet appareil. Les messages sont transmis à l’IA pour préparer une réponse.\n\n'
-    'La suppression du compte lance aussi le nettoyage de ses données sur cet appareil.';
 
 const exportConsent =
     'Le fichier contient tes notes et conversations lisibles. Choisis où le conserver ou le partager. Une copie temporaire sur cet appareil est supprimée après 24 heures au prochain lancement.';
@@ -50,54 +44,6 @@ Future<void> showProfileInfo(
       ),
     ),
   );
-}
-
-Future<void> showAccountData(BuildContext context) async {
-  final next = await profileSheet<String>(
-    context,
-    'Mes données',
-    Builder(
-      builder: (sheet) {
-        final dark = Theme.of(sheet).brightness == Brightness.dark;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ProfileGroup(
-              children: [
-                ProfileRow(
-                  title: 'Exporter mes données',
-                  icon: Icons.download_rounded,
-                  color: AppColors.green(dark),
-                  onTap: () => Navigator.pop(sheet, 'export'),
-                ),
-                ProfileRow(
-                  title: AccountInformation.dataTitle,
-                  icon: Icons.info_outline_rounded,
-                  color: AppColors.violet(dark),
-                  onTap: () => Navigator.pop(sheet, 'information'),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppDimensions.spacing16),
-            Text(
-              localDataExplanation,
-              style: AppTextStyles.bodyMedium(color: sheet.textSecondary),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-  if (!context.mounted) return;
-  if (next == 'export') {
-    await exportAccount(context);
-  } else if (next == 'information') {
-    await showProfileInfo(
-      context,
-      AccountInformation.dataTitle,
-      AccountInformation.data,
-    );
-  }
 }
 
 Future<void> exportAccount(BuildContext context) async {

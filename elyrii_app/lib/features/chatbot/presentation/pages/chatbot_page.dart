@@ -66,13 +66,20 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
   }
 
-  void _handleFocusChanged() {
+  void _dismissKeyboard() {
     if (_focusNode.hasFocus) {
-      setState(
-        () =>
-            _editingSessionId = context.read<ChatbotProvider>().activeSessionId,
-      );
+      _focusNode.unfocus();
     }
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _handleFocusChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_focusNode.hasFocus) {
+        _editingSessionId = context.read<ChatbotProvider>().activeSessionId;
+      }
+    });
   }
 
   @override
@@ -257,6 +264,12 @@ class _ChatbotPageState extends State<ChatbotPage> {
                   onPressed: _showHistory,
                 ),
                 actions: [
+                  if (keyboardOpen || _focusNode.hasFocus)
+                    LiquidGlassIconButton(
+                      tooltip: 'Fermer le clavier',
+                      icon: Icons.keyboard_hide_rounded,
+                      onPressed: _dismissKeyboard,
+                    ),
                   LiquidGlassIconButton(
                     tooltip: 'Nouvelle conversation',
                     icon: Icons.edit_square,
@@ -293,92 +306,100 @@ class _ChatbotPageState extends State<ChatbotPage> {
     builder: (context, constraints) => Column(
       children: [
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, threadConstraints) => Column(
-              children: [
-                Expanded(
-                  child: Consumer<ChatbotProvider>(
-                    builder: (context, provider, _) => provider.messages.isEmpty
-                        ? AnimatedSwitcher(
-                            duration: motion,
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            layoutBuilder: (current, previous) => Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                for (final child in previous)
-                                  ExcludeSemantics(
-                                    child: IgnorePointer(child: child),
-                                  ),
-                                ?current,
-                              ],
-                            ),
-                            child: showWelcomeScene
-                                ? _buildWelcomeState()
-                                : _buildEmptyThread(),
-                          )
-                        : _buildConversation(provider, isDark),
-                  ),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: threadConstraints.maxHeight * .5,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Selector<ChatbotProvider, String?>(
-                          selector: (_, provider) => provider.error,
-                          builder: (_, error, _) => error == null
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppDimensions.spacing20,
-                                    vertical: AppDimensions.spacing8,
-                                  ),
-                                  child: Text(
-                                    error,
-                                    style: AppTextStyles.bodySmall(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .error,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.translucent,
+            onTap: keyboardOpen || _focusNode.hasFocus
+                ? _dismissKeyboard
+                : null,
+            child: LayoutBuilder(
+              builder: (context, threadConstraints) => Column(
+                children: [
+                  Expanded(
+                    child: Consumer<ChatbotProvider>(
+                      builder: (context, provider, _) =>
+                          provider.messages.isEmpty
+                          ? AnimatedSwitcher(
+                              duration: motion,
+                              switchInCurve: Curves.easeOut,
+                              switchOutCurve: Curves.easeIn,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  for (final child in previous)
+                                    ExcludeSemantics(
+                                      child: IgnorePointer(child: child),
                                     ),
-                                  ),
-                                ),
-                        ),
-                        if (_undo != null && _undo!.session == sessionId)
-                          Semantics(
-                            liveRegion: true,
-                            child: Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  'Nouvelle conversation ouverte.',
-                                  style: AppTextStyles.bodySmall(
-                                    color: context.textSecondary,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: loadingSession
-                                      ? null
-                                      : _undoNewConversation,
-                                  child: const Text('Annuler'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        CrisisDetectionBanner(
-                          visible: _showCrisisBanner,
-                          onDismiss: () =>
-                              setState(() => _showCrisisBanner = false),
-                        ),
-                      ],
+                                  ?current,
+                                ],
+                              ),
+                              child: showWelcomeScene
+                                  ? _buildWelcomeState()
+                                  : _buildEmptyThread(),
+                            )
+                          : _buildConversation(provider, isDark),
                     ),
                   ),
-                ),
-              ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: threadConstraints.maxHeight * .5,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Selector<ChatbotProvider, String?>(
+                            selector: (_, provider) => provider.error,
+                            builder: (_, error, _) => error == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppDimensions.spacing20,
+                                      vertical: AppDimensions.spacing8,
+                                    ),
+                                    child: Text(
+                                      error,
+                                      style: AppTextStyles.bodySmall(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          if (_undo != null && _undo!.session == sessionId)
+                            Semantics(
+                              liveRegion: true,
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Nouvelle conversation ouverte.',
+                                    style: AppTextStyles.bodySmall(
+                                      color: context.textSecondary,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: loadingSession
+                                        ? null
+                                        : _undoNewConversation,
+                                    child: const Text('Annuler'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          CrisisDetectionBanner(
+                            visible: _showCrisisBanner,
+                            onDismiss: () =>
+                                setState(() => _showCrisisBanner = false),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -402,6 +423,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
 
   Widget _buildEmptyThread() => Center(
     child: SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppDimensions.pageHorizontalPadding),
       child: Column(
         mainAxisSize: MainAxisSize.min,

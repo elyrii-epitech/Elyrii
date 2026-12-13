@@ -174,6 +174,11 @@ class _JournalPageState extends State<JournalPage> {
                         entries: entries,
                         index: index,
                         memory: memory,
+                        onMore: (entry) => showJournalEntryActions(
+                          context,
+                          provider: provider,
+                          entry: entry,
+                        ),
                       ),
                     ),
                   ),
@@ -284,17 +289,10 @@ class _JournalPageState extends State<JournalPage> {
                   onClose: _collapse,
                 )
               : null,
-          question: question,
-          onWrite: () => _write(prompt: question),
-          onNextQuestion: activities == null
-              ? null
-              : () => activities.nextJournalQuestion(
-                  day: today,
-                  count: journalQuestions.length,
-                ),
+          onWrite: () => _write(prompt: null),
           onMood: () async {
             final mood = await showJournalMoodPicker(context);
-            if (mood != null && mounted) _write(prompt: question, mood: mood);
+            if (mood != null && mounted) _write(prompt: null, mood: mood);
           },
         ),
         if (!_isWriting && provider.latestDraft != null)
@@ -314,6 +312,17 @@ class _JournalPageState extends State<JournalPage> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _write(draftKey: provider.latestDraft),
             ),
+          ),
+        if (!_isWriting)
+          _OptionalInspiration(
+            question: question,
+            onUsePrompt: () => _write(prompt: question),
+            onNextQuestion: activities == null
+                ? null
+                : () => activities.nextJournalQuestion(
+                    day: today,
+                    count: journalQuestions.length,
+                  ),
           ),
         if (provider.entries.isEmpty && !_isWriting)
           _WritingIdeas(
@@ -345,17 +354,13 @@ class _TopBar extends StatelessWidget {
 class _Composer extends StatelessWidget {
   final Widget? editor;
   final VoidCallback onExpanded;
-  final String question;
   final VoidCallback onWrite;
-  final VoidCallback? onNextQuestion;
   final VoidCallback onMood;
   const _Composer({
     super.key,
     this.editor,
     required this.onExpanded,
-    required this.question,
     required this.onWrite,
-    required this.onNextQuestion,
     required this.onMood,
   });
 
@@ -372,39 +377,15 @@ class _Composer extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppDimensions.spacing12,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppDimensions.spacing8,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        question,
-                        style: AppTextStyles.titleLarge(
-                          color: context.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (onNextQuestion != null)
-                      IconButton(
-                        tooltip: 'Changer la question',
-                        onPressed: onNextQuestion,
-                        constraints: const BoxConstraints.tightFor(
-                          width: AppDimensions.controlSize,
-                          height: AppDimensions.controlSize,
-                        ),
-                        icon: Icon(
-                          Symbols.refresh_rounded,
-                          size: AppDimensions.iconSm,
-                          color: AppColors.primaryText(dark),
-                        ),
-                      ),
-                  ],
+                Text(
+                  'Écrire librement',
+                  style: AppTextStyles.titleLarge(color: context.textPrimary),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Écris ici…',
+                      'Écris ce qui te passe par la tête…',
                       style: AppTextStyles.bodyLarge(
                         color: context.textSecondary,
                       ),
@@ -486,14 +467,98 @@ class _Composer extends StatelessWidget {
   }
 }
 
+class _OptionalInspiration extends StatelessWidget {
+  final String question;
+  final VoidCallback onUsePrompt;
+  final VoidCallback? onNextQuestion;
+  const _OptionalInspiration({
+    required this.question,
+    required this.onUsePrompt,
+    required this.onNextQuestion,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: AppColors.journalEntry(dark),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimensions.radius14),
+        side: BorderSide(color: AppColors.journalEntryBorder(dark), width: .5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onUsePrompt,
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimensions.spacing16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppDimensions.spacing12,
+                  children: [
+                    Icon(
+                      Symbols.lightbulb_rounded,
+                      size: AppDimensions.iconSm,
+                      color: AppColors.journalAccent(dark),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppDimensions.spacing4,
+                        children: [
+                          Text(
+                            'Idée pour t’inspirer (facultatif)',
+                            style: AppTextStyles.bodySmall(
+                              color: context.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            question,
+                            style: AppTextStyles.bodyMedium(
+                              color: context.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (onNextQuestion != null)
+            IconButton(
+              tooltip: 'Changer la question',
+              onPressed: onNextQuestion,
+              constraints: const BoxConstraints.tightFor(
+                width: AppDimensions.controlSize,
+                height: AppDimensions.controlSize,
+              ),
+              icon: Icon(
+                Symbols.refresh_rounded,
+                size: AppDimensions.iconSm,
+                color: AppColors.journalAccent(dark),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TimelineEntry extends StatelessWidget {
   final List<JournalEntry> entries;
   final int index;
   final JournalEntry? memory;
+  final ValueChanged<JournalEntry> onMore;
   const _TimelineEntry({
     required this.entries,
     required this.index,
     required this.memory,
+    required this.onMore,
   });
 
   @override
@@ -550,6 +615,7 @@ class _TimelineEntry extends StatelessWidget {
                     child: JournalEntryCard(
                       entry: entry,
                       onTap: () => openJournalEntry(context, entry),
+                      onMore: () => onMore(entry),
                     ),
                   ),
                 ],
@@ -710,6 +776,10 @@ class _WritingIdeas extends StatelessWidget {
         Text(
           'Pour commencer',
           style: AppTextStyles.titleMedium(color: context.textPrimary),
+        ),
+        Text(
+          'Besoin d’un point de départ ? Ces idées sont facultatives.',
+          style: AppTextStyles.bodyMedium(color: context.textSecondary),
         ),
         for (final prompt in journalPrompts.where((text) => text != question))
           Material(

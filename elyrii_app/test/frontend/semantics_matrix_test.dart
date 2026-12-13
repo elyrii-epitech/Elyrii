@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import 'dart:ui' show FlutterView;
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,15 +34,69 @@ final results = <Map<String, Object?>>[];
 
 class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
   const _ScrolledTapTargetGuideline({required super.size, required super.link});
+
+  static bool _containsHeader(SemanticsNode node) {
+    if (node.flagsCollection.isHeader) return true;
+    var found = false;
+    node.visitChildren((child) {
+      if (_containsHeader(child)) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
+  static double _pinnedHeaderBottom(
+    SemanticsNode container,
+    SemanticsNode? exclude,
+    Rect viewport,
+  ) {
+    var bottom = viewport.top;
+    container.visitChildren((sibling) {
+      if (identical(sibling, exclude)) return true;
+      final siblingRect = sibling.transform == null
+          ? sibling.rect
+          : MatrixUtils.transformRect(sibling.transform!, sibling.rect);
+      if (siblingRect.top <= viewport.top + .001 &&
+          siblingRect.bottom > bottom &&
+          siblingRect.bottom < viewport.bottom - .001 &&
+          _containsHeader(sibling)) {
+        bottom = math.max(bottom, siblingRect.bottom);
+      }
+      return true;
+    });
+    return bottom;
+  }
+
   @override
   bool shouldSkipNode(SemanticsNode node) {
     if (super.shouldSkipNode(node)) return true;
     var bounds = node.rect;
     SemanticsNode? current = node;
+    SemanticsNode? branch;
     while (current != null) {
       if (current.flagsCollection.hasImplicitScrolling) {
         final viewport = current.rect;
-        if (bounds.top <= viewport.top + .001 ||
+        final topBoundary = _pinnedHeaderBottom(current, branch, viewport);
+        if (current.parent case final parent?) {
+          final parentViewport = current.transform == null
+              ? viewport
+              : MatrixUtils.transformRect(current.transform!, viewport);
+          final parentBounds = current.transform == null
+              ? bounds
+              : MatrixUtils.transformRect(current.transform!, bounds);
+          final pinnedBottom = _pinnedHeaderBottom(
+            parent,
+            current,
+            parentViewport,
+          );
+          if (parentBounds.top <= pinnedBottom + .001) {
+            return true;
+          }
+        }
+        if (bounds.top <= topBoundary + .001 ||
             bounds.bottom >= viewport.bottom - .001 ||
             bounds.left <= viewport.left + .001 ||
             bounds.right >= viewport.right - .001) {
@@ -51,6 +106,7 @@ class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
       if (current.transform case final transform?) {
         bounds = MatrixUtils.transformRect(transform, bounds);
       }
+      branch = current;
       current = current.parent;
     }
     return false;
@@ -108,6 +164,74 @@ void main() {
           link: 'https://developer.android.com/guide/topics/ui/accessibility/apps',
         );
         expect((await guideline.evaluate(tester)).passed, isFalse);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+  testWidgets(
+    'scrolled guideline skips a target clipped by a pinned SliverAppBar while rejecting a visible 44 px control below it',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(padding: EdgeInsets.only(top: 24)),
+              child: Scaffold(
+                body: CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    const SliverAppBar(
+                      pinned: true,
+                      expandedHeight: 150,
+                      toolbarHeight: 54,
+                      title: Text('Réglages'),
+                    ),
+                    SliverList.list(
+                      children: [
+                        Semantics(
+                          container: true,
+                          label: 'Clipped target',
+                          button: true,
+                          onTap: () {},
+                          child: const SizedBox(height: 60),
+                        ),
+                        const SizedBox(height: 24),
+                        Center(
+                          child: Semantics(
+                            container: true,
+                            label: 'Visible small target',
+                            button: true,
+                            onTap: () {},
+                            child: const SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Icon(Icons.add),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 1200),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        controller.jumpTo(140);
+        await tester.pump();
+        const guideline = _ScrolledTapTargetGuideline(
+          size: Size(48, 48),
+          link: 'https://developer.android.com/guide/topics/ui/accessibility/apps',
+        );
+        final evaluation = await guideline.evaluate(tester);
+        expect(evaluation.passed, isFalse);
+        expect(evaluation.reason, contains('Visible small target'));
+        expect(evaluation.reason, isNot(contains('Clipped target')));
       } finally {
         semantics.dispose();
       }

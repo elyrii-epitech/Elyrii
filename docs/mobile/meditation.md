@@ -7,7 +7,7 @@ and stays pinned beneath the compact title on scroll. It filters the featured
 practice and shelves. The all-practices section is no longer shown. Tapping an
 exercise expands its card toward the center of the screen. This preview shows
 its name, actual rhythm, and advice. Starting uses the capsule's duration.
-Each session starts in silence.
+Zen audio is enabled by default and can be muted or unmuted from the session header.
 
 The preview is an opaque card with four rounded corners. Tapping outside it,
 using its close button, or swiping down closes it without starting a session.
@@ -23,11 +23,16 @@ stretching the moon. The circle and Elyrii's pose follow practice phases and
 freeze on pause. Elyrii retains the user's outfit without added locked
 accessories. Reduced motion fixes the circle and pose without stopping the timer.
 
-The **Rivage** control toggles a bundled 40-second stereo loop
-(`assets/audio/rivage.mp3`). It combines synthesized waves and sustained tones.
-Playback follows the session timer, including pauses when the app leaves the
-foreground. It ends when the session finishes or the user exits. If playback
-fails, the timer and written instructions remain available.
+The header mute/unmute toggle controls the bundled zen audio system: a looping
+ambient bed (`assets/sounds/ambient_zen.wav`), a start/end bell
+(`assets/sounds/bell.wav`), and inhale/exhale breath phase chimes
+(`assets/sounds/chime_inhale.wav`, `assets/sounds/chime_exhale.wav`).
+Breathing practices lower the ambient bed while playing synchronized breath
+chimes, then raise it during recovery; guided practices play the full ambient
+bed without breath chimes. Playback follows the session timer, including pauses
+when the app leaves the foreground, persists the mute preference locally, and
+stops when the session finishes or the user exits. If playback fails, the timer
+and written instructions remain available.
 
 Closing an active session requires confirmation. Finishing records the end and
 opens a summary with actual elapsed time, complete cycles, and five feeling

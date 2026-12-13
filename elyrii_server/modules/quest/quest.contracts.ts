@@ -24,7 +24,20 @@ export class QuestRequestError extends Error {
 export function initialProgress(raw: unknown): ChallengeProgress {
     const parsed = conditionsSchema.safeParse(raw);
     if (!parsed.success) throw new QuestRequestError("Invalid challenge conditions", 422);
+    const now = new Date().toISOString();
     return Object.fromEntries(parsed.data.map((condition, i) => [`condition_${i}`, {
-        current: 0, target: condition.target, completed: false, updatedAt: new Date().toISOString(),
+        current: 0, target: condition.target, completed: false, updatedAt: now, startedAt: now,
     }]));
+}
+export function conditionsMet(
+    progress: ChallengeProgress,
+    conditionCount: number,
+    aggregator: string,
+): boolean {
+    if (conditionCount <= 0) return false;
+    const results = Array.from(
+        { length: conditionCount },
+        (_, i) => progress[`condition_${i}`]?.completed ?? false,
+    );
+    return aggregator === "ANY" ? results.some(Boolean) : results.every(Boolean);
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -11,7 +13,6 @@ import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
 import '../meditation_practices.dart';
-import 'meditation_sound.dart';
 
 class MeditationSessionView extends StatelessWidget {
   final MeditationController controller;
@@ -80,12 +81,24 @@ class MeditationSessionView extends StatelessWidget {
                           MeditationPractice.forId(exercise.id)?.title ??
                               exercise.title,
                           textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.titleSmall(
                             color: context.textPrimary,
                           ),
                         ),
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
+                      MeditationGlassControl(
+                        label: controller.soundEnabled
+                            ? 'Couper le son'
+                            : 'Activer le son',
+                        icon: controller.soundEnabled
+                            ? Symbols.volume_up_rounded
+                            : Symbols.volume_off_rounded,
+                        onPressed: () => unawaited(controller.toggleSound()),
+                      ),
+                      const SizedBox(width: AppDimensions.spacing8),
                       MeditationGlassControl(
                         label: controller.isFinished
                             ? 'Voir le résumé'
@@ -152,12 +165,6 @@ class MeditationSessionView extends StatelessWidget {
                                     color: AppColors.meditationCount(dark),
                                   ),
                                 ),
-                                if (!controller.isFinished) ...[
-                                  const SizedBox(
-                                    height: AppDimensions.spacing16,
-                                  ),
-                                  MeditationSound(controller: controller),
-                                ],
                                 if (controller.isGuidedPractice) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,

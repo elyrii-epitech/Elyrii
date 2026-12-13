@@ -8,11 +8,14 @@ import '../../data/repositories/meditation_repository.dart';
 import '../../domain/models/breath_phase.dart';
 import '../../domain/models/meditation_exercise.dart';
 import '../../domain/models/meditation_exercises.dart';
+import 'meditation_sound.dart';
 
 enum MeditationSessionState { setup, running, paused, finished }
 
 class MeditationController extends ChangeNotifier {
   final MeditationRepository? _repository;
+  final MeditationSoundPlayer? _sound;
+  bool _soundEnabled = true;
 
   int _selectedDurationMinutes = 5;
   MeditationExercise? _selectedExercise;
@@ -40,7 +43,25 @@ class MeditationController extends ChangeNotifier {
   Duration _lastSample = Duration.zero;
   Duration _fraction = Duration.zero;
 
-  MeditationController({this._repository, this._elapsed});
+  MeditationController({
+    this._repository,
+    this._elapsed,
+    MeditationSoundPlayer? sound,
+  }) : _sound = sound {
+    if (sound != null) {
+      _soundEnabled = sound.enabled;
+      if (sound is AudioMeditationSoundPlayer) {
+        final previous = sound.onChanged;
+        sound.onChanged = () {
+          previous?.call();
+          if (!_disposed) {
+            _soundEnabled = sound.enabled;
+            notifyListeners();
+          }
+        };
+      }
+    }
+  }
 
   int get selectedDurationMinutes => _selectedDurationMinutes;
   Duration get selectedDuration => Duration(minutes: _selectedDurationMinutes);
@@ -81,6 +102,19 @@ class MeditationController extends ChangeNotifier {
   bool get isSyncing => _pendingSaves > 0;
   Future<void> get synchronized => _completion;
   int? get selectedMoodIndex => _selectedMoodIndex;
+  bool get soundEnabled => _sound?.enabled ?? _soundEnabled;
+
+  Future<void> toggleSound() async {
+    if (_disposed) return;
+    final next = !soundEnabled;
+    _soundEnabled = next;
+    if (_sound != null) {
+      await _sound.setEnabled(next);
+    }
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
   bool get isRunning => _sessionState == MeditationSessionState.running;
   bool get isPaused => _sessionState == MeditationSessionState.paused;
@@ -164,6 +198,16 @@ class MeditationController extends ChangeNotifier {
     _backendSessionId = null;
 
     ElyriiHaptics.medium();
+    if (!_disposed && _sound != null) {
+      unawaited(_sound.playBell());
+      if (selectedBreathingType != null) {
+        unawaited(_sound.startAmbient(subtle: true));
+        final phase = currentPhase;
+        unawaited(_sound.playBreathPhase(phase.action, phase.seconds));
+      } else {
+        unawaited(_sound.startAmbient(subtle: false));
+      }
+    }
     _startTimer();
     notifyListeners();
 
@@ -178,6 +222,9 @@ class MeditationController extends ChangeNotifier {
     _clock.stop();
     _sessionState = MeditationSessionState.paused;
     ElyriiHaptics.light();
+    if (!_disposed && _sound != null) {
+      unawaited(_sound.pause());
+    }
     notifyListeners();
   }
 
@@ -185,6 +232,9 @@ class MeditationController extends ChangeNotifier {
     if (_sessionState != MeditationSessionState.paused) return;
     _sessionState = MeditationSessionState.running;
     ElyriiHaptics.light();
+    if (!_disposed && _sound != null) {
+      unawaited(_sound.resume());
+    }
     _startTimer();
     notifyListeners();
   }
@@ -194,11 +244,17 @@ class MeditationController extends ChangeNotifier {
     _timer?.cancel();
     _clock.stop();
     final registration = _registration;
+    if (!_disposed && _sound != null) {
+      unawaited(_sound.stop());
+    }
 
     if (finished) {
       _registration?.finished = true;
       _sessionState = MeditationSessionState.finished;
       ElyriiHaptics.success();
+      if (!_disposed && _sound != null) {
+        unawaited(_sound.playBell());
+      }
     } else {
       if (registration != null) registration.canceled = true;
       _sessionState = MeditationSessionState.setup;
@@ -288,6 +344,9 @@ class MeditationController extends ChangeNotifier {
   void resetToSetup() {
     _timer?.cancel();
     _clock.stop();
+    if (!_disposed && _sound != null) {
+      unawaited(_sound.stop());
+    }
     final previous = _registration;
     if (previous != null && !previous.finished && !previous.canceled) {
       previous.canceled = true;
@@ -339,6 +398,7 @@ class MeditationController extends ChangeNotifier {
     if (!isRunning || _disposed) return;
     final steps = seconds.clamp(0, _remainingSeconds);
     _remainingSeconds -= steps;
+    final wasRecovery = isBreathingRecovery;
     var changedPhase = false;
     final phases = selectedBreathingType?.phases;
     var pending = steps;
@@ -355,6 +415,19 @@ class MeditationController extends ChangeNotifier {
       changedPhase = true;
     }
     if (changedPhase) ElyriiHaptics.light();
+    if (_remainingSeconds > 0 &&
+        changedPhase &&
+        selectedBreathingType != null &&
+        !_disposed &&
+        _sound != null) {
+      if (isBreathingRecovery && !wasRecovery) {
+        unawaited(_sound.playBreathPhase(BreathAction.hold, 0));
+        unawaited(_sound.startAmbient(subtle: false));
+      } else if (!isBreathingRecovery) {
+        final phase = currentPhase;
+        unawaited(_sound.playBreathPhase(phase.action, phase.seconds));
+      }
+    }
     if (_remainingSeconds == 0) {
       unawaited(stopSession(finished: true));
     } else if (steps > 0) {
@@ -373,6 +446,10 @@ class MeditationController extends ChangeNotifier {
         !registration.canceled) {
       registration.canceled = true;
       unawaited(_persist(registration));
+    }
+    if (_sound != null) {
+      unawaited(_sound.stop());
+      unawaited(_sound.dispose());
     }
     super.dispose();
   }

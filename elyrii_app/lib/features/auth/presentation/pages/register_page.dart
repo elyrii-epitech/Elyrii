@@ -79,7 +79,6 @@ class _RegisterPageState extends State<RegisterPage> {
     final name = _name.text.trim();
     final success = await auth.register(
       firstName: name,
-      lastName: name,
       email: _email.text.trim(),
       password: _password.text,
     );

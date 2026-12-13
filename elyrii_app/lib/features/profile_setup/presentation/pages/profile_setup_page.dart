@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/mascot_themes.dart';
+import '../../../../core/constants/avatar_options.dart';
 import '../../../../core/constants/profile_option_labels.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -12,6 +14,7 @@ import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../core/widgets/accueil_scene.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../../routes/app_routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/widgets/arrival_widgets.dart';
@@ -24,7 +27,7 @@ import '../../../settings/providers/settings_provider.dart';
 import '../widgets/profile_controls.dart';
 
 enum _Step {
-  name('On fait connaissance', 'Ton prénom', Icons.waving_hand_outlined),
+  about('Faisons connaissance', 'Ton profil', Icons.person_outline_rounded),
   goal('Ton objectif', 'Choisis un objectif', Icons.favorite_outline_rounded),
   mood('Ton humeur du moment', 'Ton humeur', Icons.mood_rounded),
   look('L’apparence d’Elyrii', 'Décor et tenue', Icons.checkroom_rounded);
@@ -42,8 +45,15 @@ class ProfileSetupPage extends StatefulWidget {
 }
 
 class _ProfileSetupPageState extends State<ProfileSetupPage> {
-  _Step _step = _Step.name;
-  final _name = TextEditingController();
+  _Step _step = _Step.about;
+  final _aboutForm = GlobalKey<FormState>();
+  final _lastName = TextEditingController();
+  final _age = TextEditingController();
+  final _pronouns = TextEditingController();
+  final _bio = TextEditingController();
+  String? _pfp;
+  bool _pfpChanged = false;
+  String? _gender;
   String? _goal;
   MoodType? _mood;
   late MascotModel _draft;
@@ -57,7 +67,11 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   void initState() {
     super.initState();
     final user = context.read<UserProvider>().profile;
-    _name.text = user?.firstName ?? '';
+    _lastName.text = user?.lastName ?? '';
+    _pronouns.text = user?.pronouns ?? '';
+    _bio.text = user?.bio ?? '';
+    _pfp = user?.pfp;
+    _gender = normalizeProfileGender(user?.gender);
     _goal = user?.wellnessGoal;
     final mascot = context.read<MascotProvider>();
     _draft = _original = mascot.mascot;
@@ -67,8 +81,23 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
 
   @override
   void dispose() {
-    _name.dispose();
+    for (final controller in [_lastName, _age, _pronouns, _bio]) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _pickAvatar() async {
+    final result = await context.push<String>(
+      AppRoutes.avatarPicker,
+      extra: _pfp,
+    );
+    if (mounted && result != kAvatarPickerCancelled) {
+      setState(() {
+        _pfp = result;
+        _pfpChanged = true;
+      });
+    }
   }
 
   Future<void> _back() async {
@@ -104,13 +133,31 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
         await _finish();
         return;
       }
-      if (!skip && (_step == _Step.name || _step == _Step.goal)) {
-        final name = _name.text.trim();
-        if ((_step == _Step.name && name.isNotEmpty) ||
-            (_step == _Step.goal && _goal != null)) {
+      if (!skip && _step == _Step.about) {
+        if (!(_aboutForm.currentState?.validate() ?? true)) {
+          return;
+        }
+        final lastName = _lastName.text.trim();
+        final age = int.tryParse(_age.text.trim());
+        final pronouns = _pronouns.text.trim();
+        final bio = _bio.text.trim();
+        final gender = _gender;
+        final hasChanges =
+            lastName.isNotEmpty ||
+            age != null ||
+            pronouns.isNotEmpty ||
+            gender != null ||
+            bio.isNotEmpty ||
+            _pfpChanged;
+        if (hasChanges) {
           final saved = await user.updateProfile(
-            firstName: _step == _Step.name ? name : null,
-            wellnessGoal: _step == _Step.goal ? _goal : null,
+            lastName: lastName.isEmpty ? null : lastName,
+            age: age,
+            pronouns: pronouns.isEmpty ? null : pronouns,
+            gender: gender,
+            bio: bio.isEmpty ? null : bio,
+            pfp: _pfpChanged ? _pfp : null,
+            clearPfp: _pfpChanged && _pfp == null && user.profile?.pfp != null,
           );
           if (!saved) {
             if (mounted) {
@@ -122,6 +169,18 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             }
             return;
           }
+        }
+      }
+      if (!skip && _step == _Step.goal && _goal != null) {
+        final saved = await user.updateProfile(wellnessGoal: _goal);
+        if (!saved) {
+          if (mounted) {
+            setState(
+              () => _error =
+                  user.error ?? 'Ton profil n’a pas été enregistré. Réessaie.',
+            );
+          }
+          return;
         }
       }
       if (!skip && _step == _Step.mood && _mood != null) {
@@ -182,11 +241,13 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = dark ? AppColors.primaryDark : AppColors.primary;
-    final name = _name.text.trim();
+    final name = context.watch<UserProvider>().profile?.firstName?.trim() ?? '';
     final question = switch (_step) {
-      _Step.name => 'Salut, moi c’est Elyrii.\nComment je peux t’appeler ?',
-      _Step.goal =>
-        '${name.isEmpty ? 'Enchanté.' : 'Enchanté, $name.'}\nQu’est-ce qui t’amène ici ?',
+      _Step.about =>
+        name.isEmpty
+            ? 'Bienvenue.\nDis-m’en un peu plus sur toi (facultatif).'
+            : 'Bienvenue, $name.\nDis-m’en un peu plus sur toi (facultatif).',
+      _Step.goal => 'Qu’est-ce qui t’amène ici ?',
       _Step.mood => 'Comment tu te sens,\nlà, maintenant ?',
       _Step.look =>
         'Choisis l’apparence d’Elyrii.\nTu pourras la modifier plus tard.',
@@ -198,14 +259,14 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       },
       child: ArrivalFrame(
         key: ValueKey(_step),
-        title: _step == _Step.name
+        title: _step == _Step.about
             ? 'Bienvenue sur Elyrii'
-            : '${_step.index + 1} sur 4',
+            : '${_step.index + 1} sur ${_Step.values.length}',
         onBack: _back,
         onInfo: () => showArrivalSteps(context),
         mascot: _draft,
         decor: _decor,
-        scrollThreshold: _step == _Step.goal
+        scrollThreshold: _step == _Step.about
             ? AppDimensions.arrivalGoalThreshold
             : AppDimensions.arrivalStepThreshold,
         child: Column(
@@ -228,7 +289,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ),
             const SizedBox(height: AppDimensions.spacing8),
             Text(
-              '${_step.index + 1} sur 4 · ${_step.detail}',
+              '${_step.index + 1} sur ${_Step.values.length} · ${_step.detail}',
               style: AppTextStyles.labelSmall(color: context.textTertiary),
             ),
             const SizedBox(height: AppDimensions.spacing16),
@@ -251,15 +312,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ),
             const SizedBox(height: AppDimensions.spacing16),
             switch (_step) {
-              _Step.name => ArrivalField(
-                controller: _name,
-                label: 'Prénom',
-                icon: Icons.person_outline_rounded,
-                autofillHints: const [AutofillHints.givenName],
-                textInputAction: TextInputAction.done,
-                enabled: !_busy,
-                onSubmitted: (_) => _next(),
-              ),
+              _Step.about => _about(dark),
               _Step.goal => _goals(dark),
               _Step.mood => _moods(dark),
               _Step.look => _look(dark),
@@ -288,14 +341,13 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                 ],
               ),
             const SizedBox(height: AppDimensions.spacing12),
-            if (_step != _Step.goal)
+            if (_step == _Step.mood || _step == _Step.look)
               Text(
                 switch (_step) {
-                  _Step.name => 'Utilise le prénom ou le nom de ton choix.',
                   _Step.mood => 'Tu pourras me le dire chaque jour.',
                   _Step.look =>
                     'Tu pourras modifier l’apparence depuis l’Accueil.',
-                  _Step.goal => '',
+                  _Step.about || _Step.goal => '',
                 },
                 textAlign: TextAlign.center,
                 style: AppTextStyles.bodySmall(color: context.textTertiary),
@@ -305,6 +357,196 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       ),
     );
   }
+
+  static InputDecoration _aboutDecoration(
+    String hint, {
+    bool hideCounter = true,
+  }) => InputDecoration(
+    hintText: hint,
+    hintMaxLines: 3,
+    errorMaxLines: 3,
+    filled: false,
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    focusedBorder: InputBorder.none,
+    errorBorder: InputBorder.none,
+    focusedErrorBorder: InputBorder.none,
+    constraints: const BoxConstraints(minHeight: AppDimensions.controlSize),
+    contentPadding: const EdgeInsets.symmetric(
+      vertical: AppDimensions.spacing12,
+    ),
+    isDense: true,
+    counterText: hideCounter ? '' : null,
+  );
+
+  Widget _aboutField(
+    String label,
+    TextEditingController controller, {
+    required String hint,
+    bool numeric = false,
+    int? maxLength,
+    int? minLines,
+    int? maxLines = 1,
+    bool hideCounter = true,
+    String? Function(String?)? validator,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppDimensions.spacing16,
+      vertical: AppDimensions.spacing12,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: AppTextStyles.titleSmall(color: context.textPrimary),
+          ),
+        ),
+        const SizedBox(height: AppDimensions.spacing4),
+        Semantics(
+          label: label,
+          child: TextFormField(
+            controller: controller,
+            enabled: !_busy,
+            maxLength: maxLength,
+            minLines: minLines,
+            maxLines: maxLines,
+            keyboardType: numeric
+                ? TextInputType.number
+                : (minLines != null && minLines > 1
+                      ? TextInputType.multiline
+                      : TextInputType.text),
+            inputFormatters: numeric
+                ? [FilteringTextInputFormatter.digitsOnly]
+                : null,
+            style: AppTextStyles.bodyMedium(color: context.textPrimary),
+            decoration: _aboutDecoration(hint, hideCounter: hideCounter),
+            validator: validator,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _about(bool dark) => Form(
+    key: _aboutForm,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Choisir un avatar',
+              onPressed: _busy ? null : _pickAvatar,
+              icon: UserAvatar(
+                pfp: _pfp,
+                size: AppDimensions.profileEditAvatar,
+                showBorder: false,
+              ),
+            ),
+            TextButton(
+              onPressed: _busy ? null : _pickAvatar,
+              child: const Text('Choisir un avatar'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppDimensions.spacing16),
+        ProfileCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _aboutField('Nom', _lastName, hint: 'Facultatif', maxLength: 80),
+              const Divider(height: AppDimensions.profileHairline),
+              _aboutField(
+                'Âge',
+                _age,
+                hint: 'Facultatif',
+                numeric: true,
+                validator: (text) {
+                  final trimmed = text?.trim() ?? '';
+                  if (trimmed.isEmpty) return null;
+                  final age = int.tryParse(trimmed);
+                  return age == null || age < 1 || age > 120
+                      ? 'Entre 1 et 120 ans.'
+                      : null;
+                },
+              ),
+              const Divider(height: AppDimensions.profileHairline),
+              _aboutField(
+                'Pronoms',
+                _pronouns,
+                hint: 'Ex. elle, il, iel (facultatif)',
+                maxLength: 80,
+              ),
+              const Divider(height: AppDimensions.profileHairline),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.spacing16,
+                  vertical: AppDimensions.spacing12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ExcludeSemantics(
+                      child: Text(
+                        'Genre',
+                        style: AppTextStyles.titleSmall(
+                          color: context.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppDimensions.spacing4),
+                    Semantics(
+                      label: 'Genre',
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _gender,
+                        isExpanded: true,
+                        itemHeight: null,
+                        decoration: _aboutDecoration('Non renseigné'),
+                        style: AppTextStyles.bodyMedium(
+                          color: _gender == null
+                              ? context.textSecondary
+                              : context.textPrimary,
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('Non renseigné'),
+                          ),
+                          for (final value in {...profileGenders, ?_gender})
+                            DropdownMenuItem(value: value, child: Text(value)),
+                        ],
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() => _gender = value),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppDimensions.spacing12),
+        ProfileCard(
+          padding: EdgeInsets.zero,
+          child: _aboutField(
+            'Quelques mots sur toi',
+            _bio,
+            hint: 'Présente-toi en quelques mots (facultatif)',
+            maxLength: 200,
+            minLines: 2,
+            maxLines: 4,
+            hideCounter: false,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _goals(bool dark) => ProfileCard(
     padding: EdgeInsets.zero,
@@ -324,7 +566,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               enabled: !_busy,
               title: Text(
                 profileOptionLabel(goal),
-                style: AppTextStyles.bodyMedium(color: context.textPrimary),
+                style: AppTextStyles.titleSmall(color: context.textPrimary),
               ),
               secondary: Icon(
                 const [

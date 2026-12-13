@@ -95,6 +95,13 @@ class GamificationRepository {
     return decodeResponse(response, UserChallenge.fromJson);
   }
 
+  Future<UserChallenge> completeChallenge(String userChallengeId) async {
+    final response = await _client.post(
+      ApiConfig.completeChallengeUrl(userChallengeId),
+    );
+    return decodeResponse(response, UserChallenge.fromJson);
+  }
+
   Future<List<ChallengeTemplate>> getAvailableChallenges() async {
     return _pages(ApiConfig.availableChallengesUrl, ChallengeTemplate.fromJson);
   }

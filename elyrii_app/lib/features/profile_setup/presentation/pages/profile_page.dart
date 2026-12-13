@@ -15,7 +15,6 @@ import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/section_sky_header.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../routes/app_routes.dart';
-import '../../../settings/pages/account_sheets.dart';
 import '../../../settings/providers/settings_provider.dart';
 import '../widgets/profile_controls.dart';
 
@@ -212,19 +211,6 @@ class _ProfilePageState extends State<ProfilePage> {
                                           color: AppColors.violet(dark),
                                           onTap: () =>
                                               context.push(AppRoutes.settings),
-                                        ),
-                                        ProfileRow(
-                                          title: 'Mon bilan',
-                                          icon: Icons.bar_chart_rounded,
-                                          color: AppColors.teal(dark),
-                                          onTap: () =>
-                                              context.push(AppRoutes.reviews),
-                                        ),
-                                        ProfileRow(
-                                          title: 'Mes données',
-                                          icon: Icons.storage_rounded,
-                                          color: AppColors.teal(dark),
-                                          onTap: () => showAccountData(context),
                                         ),
                                       ],
                                     ),

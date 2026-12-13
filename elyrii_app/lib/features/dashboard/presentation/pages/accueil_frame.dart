@@ -264,7 +264,6 @@ class _AccueilHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>();
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -273,13 +272,10 @@ class _AccueilHeader extends StatelessWidget {
           child: _GlassControl(
             label: 'Profil',
             onTap: () => context.push(AppRoutes.profile),
-            child: ClipOval(
-              child: UserAvatar(
-                pfp: user.profile?.pfp,
-                name: user.profile?.displayName ?? '',
-                size: AppDimensions.controlSize - AppDimensions.spacing4,
-                showBorder: false,
-              ),
+            child: Icon(
+              Symbols.settings_rounded,
+              size: AppDimensions.iconMd,
+              color: context.textPrimary,
             ),
           ),
         ),

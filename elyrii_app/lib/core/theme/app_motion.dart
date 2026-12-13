@@ -11,6 +11,7 @@ abstract final class AppMotion {
   static const Duration dockPress = Duration(milliseconds: 180);
   static const Duration dockBubblePress = Duration(milliseconds: 100);
   static const Curve dockPressCurve = Curves.easeOutCubic;
+  static const Duration gardenTodayScroll = Duration(milliseconds: 445);
   static const Duration journalToast = Duration(seconds: 3);
   static const Duration profileToast = Duration(milliseconds: 3200);
   static const Duration profileSegment = Duration(milliseconds: 150);
@@ -35,6 +36,7 @@ abstract final class AppMotion {
   static const Duration dateChevron = Duration(milliseconds: 250);
   static const Duration ritualCheck = Duration(milliseconds: 240);
   static const Duration flowerGrow = Duration(milliseconds: 420);
+  static const Duration flowerRevealHold = Duration(milliseconds: 220);
   static const Duration flowerStagger = Duration(milliseconds: 60);
   static const Duration calendarRowRise = Duration(milliseconds: 220);
   static const Duration calendarRowStagger = Duration(milliseconds: 25);

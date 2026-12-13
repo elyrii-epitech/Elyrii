@@ -9,6 +9,7 @@ import '../../../routes/app_routes.dart';
 import '../data/repositories/meditation_repository.dart';
 import '../domain/models/breath_phase.dart';
 import 'controllers/meditation_controller.dart';
+import 'controllers/meditation_sound.dart';
 
 Future<void> launchBreathing(BuildContext context, Duration duration) =>
     launchSession(
@@ -25,6 +26,7 @@ Future<void> launchSession(
 }) async {
   final controller = MeditationController(
     repository: MeditationRepository(client: context.read<ApiClient>()),
+    sound: AudioMeditationSoundPlayer(),
   );
   try {
     configure(controller);

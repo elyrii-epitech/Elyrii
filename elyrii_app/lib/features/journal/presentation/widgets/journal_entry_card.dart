@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -13,11 +13,13 @@ import 'journal_sheets.dart';
 class JournalEntryCard extends StatelessWidget {
   final JournalEntry entry;
   final VoidCallback onTap;
+  final VoidCallback? onMore;
   final String highlight;
   const JournalEntryCard({
     super.key,
     required this.entry,
     required this.onTap,
+    this.onMore,
     this.highlight = '',
   });
 
@@ -42,33 +44,32 @@ class JournalEntryCard extends StatelessWidget {
             spacing: AppDimensions.spacing8,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text.rich(
-                      _marked(
-                        entry.title,
-                        AppTextStyles.titleSmall(color: context.textPrimary),
-                        dark,
+                    child: Padding(
+                      padding: onMore != null
+                          ? const EdgeInsets.only(top: AppDimensions.spacing8)
+                          : EdgeInsets.zero,
+                      child: Text.rich(
+                        _marked(
+                          entry.title,
+                          AppTextStyles.titleSmall(color: context.textPrimary),
+                          dark,
+                        ),
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Modifier la note',
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: AppDimensions.iconSm,
+                  if (onMore != null)
+                    IconButton(
+                      tooltip: 'Actions de la note',
+                      onPressed: onMore,
+                      icon: Icon(
+                        Symbols.more_horiz_rounded,
+                        size: AppDimensions.iconSm,
+                        color: context.textSecondary,
+                      ),
                     ),
-                    color: AppColors.journalAccent(dark),
-                    constraints: const BoxConstraints.tightFor(
-                      width: AppDimensions.spacing48,
-                      height: AppDimensions.spacing48,
-                    ),
-                    onPressed: () => showJournalEditor(
-                      context,
-                      provider: context.read<JournalProvider>(),
-                      entry: entry,
-                    ),
-                  ),
                 ],
               ),
               if ((entry.content ?? '').trim().isNotEmpty)

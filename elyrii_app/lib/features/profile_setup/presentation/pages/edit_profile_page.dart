@@ -34,13 +34,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   String? _pfp;
   String? _gender;
   String? _goal;
-  static const _genders = [
-    'Homme',
-    'Femme',
-    'Non binaire',
-    'Autre',
-    'Je préfère ne pas le dire',
-  ];
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -53,13 +46,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _bio.text = profile.bio ?? '';
     _pfp = profile.pfp;
     _goal = profile.wellnessGoal;
-    _gender = switch (profile.gender) {
-      'Feminin' => 'Femme',
-      'Masculin' => 'Homme',
-      'Non-binaire' => 'Non binaire',
-      'Je prefere ne pas le dire' => 'Je préfère ne pas le dire',
-      final value => value,
-    };
+    _gender = normalizeProfileGender(profile.gender);
     _initialized = true;
   }
 
@@ -111,18 +98,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
     if (success) context.pop();
   }
 
-  static const _inputDecoration = InputDecoration(
-    hintText: 'Facultatif',
-    filled: false,
-    border: InputBorder.none,
-    enabledBorder: InputBorder.none,
-    focusedBorder: InputBorder.none,
-    errorBorder: InputBorder.none,
-    focusedErrorBorder: InputBorder.none,
-    contentPadding: EdgeInsets.symmetric(vertical: AppDimensions.spacing12),
-    isDense: true,
-    counterText: '',
-  );
+  static InputDecoration _decoration({required bool required}) =>
+      InputDecoration(
+        hintText: required ? 'Obligatoire' : 'Facultatif',
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: AppDimensions.spacing12,
+        ),
+        isDense: true,
+        counterText: '',
+      );
   bool get _stackFields =>
       MediaQuery.textScalerOf(context).scale(14) > 18 ||
       MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth;
@@ -168,7 +158,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
     TextEditingController controller, {
     FocusNode? focus,
     bool numeric = false,
+    bool required = false,
     int? maxLength,
+    ValueChanged<String>? onChanged,
   }) => _identityRow(
     label,
     TextFormField(
@@ -181,8 +173,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ? [FilteringTextInputFormatter.digitsOnly]
           : null,
       style: AppTextStyles.bodyMedium(color: context.textPrimary),
-      decoration: _inputDecoration,
-      validator: numeric
+      decoration: _decoration(required: required),
+      autovalidateMode: required ? AutovalidateMode.onUserInteraction : null,
+      onChanged: onChanged,
+      validator: required
+          ? (text) => (text?.trim().isEmpty ?? true)
+                ? 'Ton prénom est obligatoire.'
+                : null
+          : numeric
           ? (text) {
               if (text == null || text.isEmpty) return null;
               final age = int.tryParse(text);
@@ -198,6 +196,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>();
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final canSave = _initialized && _firstName.text.trim().isNotEmpty;
     return PushedPage(
       title: 'Mon profil',
       trailing: _saving
@@ -205,14 +204,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
           : _stackFields
           ? IconButton(
               tooltip: 'Enregistrer',
-              onPressed: _initialized ? _save : null,
+              onPressed: canSave ? _save : null,
               icon: const Icon(Icons.check_rounded),
             )
           : TextButton(
-              onPressed: _initialized ? _save : null,
+              onPressed: canSave ? _save : null,
               child: Text(
                 'Enregistrer',
-                style: AppTextStyles.pillLabel(color: context.textPrimary),
+                style: AppTextStyles.pillLabel(
+                  color: canSave ? context.textPrimary : context.textTertiary,
+                ),
               ),
             ),
       children: [
@@ -268,6 +269,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           _firstName,
                           focus: _firstFocus,
                           maxLength: 40,
+                          required: true,
+                          onChanged: (_) => setState(() {}),
                         ),
                         const Divider(height: AppDimensions.profileHairline),
                         _field('Nom', _lastName),
@@ -283,7 +286,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             isExpanded: true,
                             itemHeight: null,
                             isDense: !_stackFields,
-                            decoration: _inputDecoration,
+                            decoration: _decoration(required: false),
                             style: AppTextStyles.bodyMedium(
                               color: context.textSecondary,
                             ),
@@ -292,7 +295,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                 value: null,
                                 child: Text('Non renseigné'),
                               ),
-                              for (final value in {..._genders, ?_gender})
+                              for (final value in {...profileGenders, ?_gender})
                                 DropdownMenuItem(
                                   value: value,
                                   child: Text(value),

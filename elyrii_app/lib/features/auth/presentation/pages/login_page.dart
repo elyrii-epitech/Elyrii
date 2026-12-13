@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../app/app_dependencies.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -61,7 +62,12 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _demo() async {
     final auth = context.read<AuthProvider>();
     if (auth.isLoading) return;
-    await auth.startDemoSession();
+    final deps = context.read<AppDependencies?>();
+    if (deps != null) {
+      await deps.startFreshDemoSession();
+    } else {
+      await auth.startDemoSession();
+    }
     if (!mounted) return;
     if (!auth.isDemoSession) {
       setState(
@@ -69,8 +75,8 @@ class _LoginPageState extends State<LoginPage> {
       );
       return;
     }
-    context.read<ValueNotifier<bool>>().value = true;
-    context.go(AppRoutes.home);
+    context.read<ValueNotifier<bool>?>()?.value = false;
+    context.go(AppRoutes.profileSetup);
   }
 
   @override

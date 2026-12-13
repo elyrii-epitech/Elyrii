@@ -83,8 +83,17 @@ class ContentCipher {
     );
   }
 
-  Future<void> deleteOwner(String owner) async {
-    _revoked.add(owner);
+  Future<void> deleteOwner(String owner) =>
+      _deleteOwner(owner, permanent: true);
+
+  /// Clears stored encryption keys for [owner] without permanently revoking
+  /// future writes (used when resetting the reusable local demo scope).
+  static Future<void> resetOwner(ContentCipher cipher, String owner) =>
+      cipher._deleteOwner(owner, permanent: false);
+
+  Future<void> _deleteOwner(String owner, {required bool permanent}) async {
+    if (permanent) _revoked.add(owner);
+    // Finish a key creation that may already have entered platform storage.
     try {
       await _keys[owner];
     } catch (_) {}

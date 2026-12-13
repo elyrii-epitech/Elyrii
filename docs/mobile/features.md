@@ -54,7 +54,8 @@ the full texts are not published yet; publication is required before production.
 
 Chat exposes emergency resources independently of local distress detection.
 This heuristic does not replace professional assessment. Meditation sessions
-use written instructions with an optional local sound loop.
+use written instructions with bundled zen audio (ambient loop, start/end bell,
+and breath chimes) controlled by a header mute toggle.
 
 Coach presents guided programs at `/parcours`. Selecting a program and
 completing a step are explicit actions. Replacing a journey requires confirmation;

@@ -1,3 +1,20 @@
+const profileGenders = [
+  'Homme',
+  'Femme',
+  'Non binaire',
+  'Autre',
+  'Je préfère ne pas le dire',
+];
+
+String? normalizeProfileGender(String? value) => switch (value) {
+  'Feminin' => 'Femme',
+  'Masculin' => 'Homme',
+  'Non-binaire' => 'Non binaire',
+  'Je prefere ne pas le dire' => 'Je préfère ne pas le dire',
+  final other => other,
+};
+
+/// Display French labels without changing existing saved/server values.
 String profileOptionLabel(String value) =>
     const {
       'Feminin': 'Féminin',
