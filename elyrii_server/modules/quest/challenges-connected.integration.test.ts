@@ -4,6 +4,8 @@ import {db} from "../../config/db.config";
 import {challengesTable, userChallengesTable} from "../../config/db/quest.table";
 import {pointsLedgerTable} from "../../config/db/reward.table";
 import {notificationsTable} from "../../config/db/notification.table";
+import {moodLogsTable, userTable} from "../../config/db/user.table";
+import {journalEntriesTable} from "../../config/db/journal.table";
 import AuthRepository from "../../repository/auth.repository";
 import UserRepository from "../../repository/user.repository";
 import QuestRepository from "../../repository/quest.repository";
@@ -220,6 +222,59 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         expect((await json("/challenge/completed")).some((row: any) => row.id === completed.id)).toBe(true);
         expect(await ledger(started.userChallenge.id)).toHaveLength(1);
     });
+    test("worker fixtures use owned weekly counts and still require one action on acceptance", async () => {
+        const fixtures = await Bun.file(new URL("../../../elyrii_ai/test/fixtures/quest_generation_v1.json", import.meta.url)).json();
+        const repository = new QuestRepository();
+        const userId = accounts[1]!.id;
+        const old = new Date(Date.now() - 8 * 86400000);
+        await db.insert(journalEntriesTable).values([
+            {userId, title: "Deleted", deletedAt: new Date()},
+            {userId, title: "Old", createdAt: old},
+        ]);
+        await db.insert(moodLogsTable).values({userId, moodType: "happy", createdAt: old});
+        for (const {context, proposal} of fixtures) {
+            await db.update(userTable).set({wellnessGoal: context.wellnessGoal}).where(eq(userTable.id, userId));
+            await new UserRepository().updateUserSettings(userId, {language: context.language});
+            const request = await repository.registerGenerationRequest(userId);
+            expect(await repository.getGenerationJob(accounts[0]!.id, request.requestId)).toBeNull();
+            expect(await repository.getGenerationJob(userId, request.requestId)).toEqual({...request, context});
+            expect(await handleProposalMessage({
+                key: Buffer.from(request.requestId), value: Buffer.from(JSON.stringify({...request, proposal})),
+            })).toBe("created");
+            expect(await repository.getGenerationJob(userId, request.requestId)).toBeNull();
+            const [pending] = await json("/challenge/proposals", 1);
+            const active = await json("/challenge/proposals/" + pending.id + "/accept", 1, {});
+            const condition = proposal.conditions[0];
+            expect(active.status).toBe("ACTIVE");
+            expect(active.progress.condition_0).toMatchObject({current: condition.target - 1, target: condition.target});
+            if (condition.type === "journal_count") {
+                await json("/journal", 1, {title: "Private title", content: "Private body"});
+                for (let i = 0; i < 3; i++) await json("/user/mood", 1, {moodType: "neutral"});
+            } else {
+                await json("/user/mood", 1, {moodType: "happy"});
+            }
+            expect((await json("/challenge/completed", 1)).some((row: any) => row.id === active.id)).toBe(true);
+        }
+    });
+
+    test("generation skips missing goals, strict privacy and suppressed activity sources", async () => {
+        const repository = new QuestRepository();
+        const userId = accounts[1]!.id;
+        const {requestId} = await repository.registerGenerationRequest(userId);
+        const job = () => repository.getGenerationJob(userId, requestId);
+        await db.update(userTable).set({wellnessGoal: "   "}).where(eq(userTable.id, userId));
+        expect(await job()).toBeNull();
+        await db.update(userTable).set({wellnessGoal: "Prendre soin de moi"}).where(eq(userTable.id, userId));
+        const settings = new UserRepository();
+        await settings.updateUserSettings(userId, {privacyMode: "STRICT"});
+        expect(await job()).toBeNull();
+        await settings.updateUserSettings(userId, {privacyMode: "STANDARD"});
+        await db.insert(moodLogsTable).values({userId, moodType: "sad", contextSuppressed: true});
+        expect((await job())?.context.week.mood_count).toBeNull();
+        await db.insert(journalEntriesTable).values({userId, title: "Excluded", contextSuppressed: true});
+        expect(await job()).toBeNull();
+    });
+
     test("account deletion removes private proposal templates and rewards while retaining shared and system challenges", async () => {
         const make = async () => {
             const result = await json("/challenge/proposals", 0, {title: "Private deletion fixture",
