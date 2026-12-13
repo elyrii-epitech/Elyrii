@@ -74,6 +74,21 @@ services:
     networks:
       - elyrii_net
 
+  quest-worker:
+    build:
+      context: .
+      dockerfile: BridgeDockerfile
+    command: ["python", "quest_worker.py"]
+    environment:
+      - KAFKA_BROKER=host.docker.internal:9092
+      - AI_BASE_URL=http://host.docker.internal:11434
+      - AI_MODEL=${AI_MODEL:-mistral}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks:
+      - elyrii_net
+
   context-extractor:
     build:
       context: .
