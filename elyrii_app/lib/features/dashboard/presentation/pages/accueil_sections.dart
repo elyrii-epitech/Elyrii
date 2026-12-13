@@ -385,18 +385,7 @@ class _AnswerCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  padding: const EdgeInsets.all(AppDimensions.spacing4),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.cardDark
-                        : AppColors.cardLight,
-                  ),
-                  child: Image.asset('assets/splash_icon.png'),
-                ),
+                const ElyriiMark(size: 36),
                 const SizedBox(width: AppDimensions.spacing12),
                 Expanded(
                   child: Column(

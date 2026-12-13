@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../core/widgets/elyrii_mark.dart';
 import '../../core/widgets/glass_bubble_button.dart';
 import '../../core/widgets/glass_navigation_bar.dart';
 import '../../core/theme/app_dimensions.dart';
@@ -76,7 +77,10 @@ class AppShell extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(item.icon, size: AppDimensions.iconSm),
+                  if (item.index == 5)
+                    const ElyriiMark(size: AppDimensions.iconSm)
+                  else
+                    Icon(item.icon, size: AppDimensions.iconSm),
                   Text(
                     item.index == 5 ? 'Chat' : item.label,
                     semanticsLabel: item.label,
@@ -93,7 +97,9 @@ class AppShell extends StatelessWidget {
         child: TextButton.icon(
           style: style,
           onPressed: select,
-          icon: Icon(item.icon),
+          icon: item.index == 5
+              ? const ElyriiMark(size: AppDimensions.spacing24)
+              : Icon(item.icon),
           label: Text(item.label),
         ),
       );
@@ -176,7 +182,7 @@ class AppShell extends StatelessWidget {
                                 isDark: isDark,
                                 isSelected: currentIndex == 5,
                                 tooltip: 'Chat Elyrii',
-                                iconAsset: 'assets/brand/mascot_nav.png',
+                                iconAsset: ElyriiMark.asset,
                                 iconAssetSize: AppDimensions.dockAvatar,
                               ),
                             ],

@@ -22,6 +22,7 @@ import 'core/services/theme_provider.dart';
 import 'core/widgets/error_boundary.dart';
 import 'core/widgets/mascot_poster.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/launch/launch_splash.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/journal/presentation/providers/journal_provider.dart';
 import 'features/chatbot/presentation/providers/chatbot_provider.dart';
@@ -86,9 +87,8 @@ Future<AppDependencies> initializeApplication() async {
   }
 }
 
-/// The native launch screen stays up until startup resolves, so no default
-/// Material frame flashes between it and the launch scene. Failures have an
-/// explicit retry path; late initialization attempts are disposed.
+/// Keep the native image until the matching Flutter artwork is decoded.
+/// Startup continues behind the animation, including session restoration.
 class ApplicationBootstrap extends StatefulWidget {
   final Future<AppDependencies> Function()? initialize;
   const ApplicationBootstrap({super.key, this.initialize});
@@ -99,6 +99,7 @@ class ApplicationBootstrap extends StatefulWidget {
 class _ApplicationBootstrapState extends State<ApplicationBootstrap> {
   AppDependencies? _dependencies;
   bool _failed = false;
+  bool _showSplash = true;
   bool _firstFrameDeferred = true;
   int _attempt = 0;
   @override
@@ -144,7 +145,6 @@ class _ApplicationBootstrapState extends State<ApplicationBootstrap> {
         _attempt++;
         setState(() => _failed = true);
       }
-    } finally {
       _releaseFirstFrame();
     }
   }
@@ -159,40 +159,47 @@ class _ApplicationBootstrapState extends State<ApplicationBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    final services = _dependencies;
-    if (services == null) {
+    if (_failed) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
-        // Leave the platform's initial deep link to GoRouter after startup.
         builder: (context, _) => Scaffold(
           body: SafeArea(
             child: Center(
-              child: _failed
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Impossible d’ouvrir Elyrii pour le moment.',
-                        ),
-                        const SizedBox(height: AppDimensions.spacing16),
-                        FilledButton(
-                          onPressed: () => unawaited(_start()),
-                          child: const Text('Réessayer'),
-                        ),
-                      ],
-                    )
-                  : Image.asset(
-                      'assets/optimized/mascot_poster.png',
-                      width: AppDimensions.accueilHeroSize,
-                      height: AppDimensions.accueilHeroSize,
-                      semanticLabel: 'Ouverture d’Elyrii',
-                    ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Impossible d’ouvrir Elyrii pour le moment.'),
+                  const SizedBox(height: AppDimensions.spacing16),
+                  FilledButton(
+                    onPressed: () => unawaited(_start()),
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
+    final services = _dependencies;
+    return Stack(
+      fit: StackFit.expand,
+      textDirection: TextDirection.ltr,
+      children: [
+        if (services != null) _application(services),
+        if (_showSplash)
+          LaunchSplash(
+            key: const ValueKey('launch'),
+            ready: services != null,
+            onArtworkReady: _releaseFirstFrame,
+            onDismissed: () => setState(() => _showSplash = false),
+          ),
+      ],
+    );
+  }
+
+  Widget _application(AppDependencies services) {
     return LiquidGlassWidgets.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
       adaptiveQuality: true,

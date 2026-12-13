@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../routes/app_routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -235,11 +236,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               padding: const EdgeInsets.all(AppDimensions.spacing12),
               child: Row(
                 children: [
-                  Image.asset(
-                    'assets/splash_icon.png',
-                    width: AppDimensions.journalTool,
-                    height: AppDimensions.journalTool,
-                  ),
+                  const ElyriiMark(size: AppDimensions.journalTool),
                   const SizedBox(width: AppDimensions.spacing12),
                   Expanded(
                     child: Text(

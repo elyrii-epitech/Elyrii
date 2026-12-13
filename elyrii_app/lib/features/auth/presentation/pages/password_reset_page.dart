@@ -7,6 +7,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../routes/app_routes.dart';
@@ -112,12 +113,8 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
           key: ValueKey(_step),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Image.asset(
-                'assets/splash_icon.png',
-                width: AppDimensions.profileEditAvatar,
-                height: AppDimensions.profileEditAvatar,
-              ),
+            const Center(
+              child: ElyriiMark(size: AppDimensions.profileEditAvatar),
             ),
             const SizedBox(height: AppDimensions.spacing24),
             Text(

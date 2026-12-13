@@ -65,7 +65,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/rivage.mp3
-    - assets/splash_icon.png
+    - assets/brand/launcher_bear.png
     - assets/optimized/mascot.glb
     - assets/optimized/mascot_wardrobe.glb
     - assets/optimized/mascot_poster.png
@@ -88,8 +88,8 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/icon_black_bg.png"
+  image_path: "assets/brand/launcher.png"
   remove_alpha_ios: true
-  adaptive_icon_background: "#141314"
-  adaptive_icon_foreground: "assets/splash_icon.png"
-  adaptive_icon_foreground_inset: 0
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/brand/launcher_bear.png"
+  adaptive_icon_foreground_inset: 20

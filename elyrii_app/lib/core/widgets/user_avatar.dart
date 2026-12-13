@@ -1,3 +1,4 @@
+import 'elyrii_mark.dart';
 import 'local_avatar_image.dart';
 
 import 'package:flutter/material.dart';
@@ -83,12 +84,7 @@ class UserAvatar extends StatelessWidget {
                           ),
                   )
                 : useMascot
-                ? Image.asset(
-                    'assets/splash_icon.png',
-                    fit: BoxFit.cover,
-                    cacheWidth: decodeSize,
-                    cacheHeight: decodeSize,
-                  )
+                ? ElyriiMark(size: size)
                 : isLocalFile
                 ? LocalAvatarImage(
                     path: localAvatarFilePath(pfp!),
@@ -114,12 +110,7 @@ class UserAvatar extends StatelessWidget {
                         ),
                       );
                     },
-                    errorBuilder: (context, error, stackTrace) {
-                      return Image.asset(
-                        'assets/splash_icon.png',
-                        fit: BoxFit.cover,
-                      );
-                    },
+                    errorBuilder: (_, _, _) => ElyriiMark(size: size),
                   ),
           ),
         ),

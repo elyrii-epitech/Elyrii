@@ -72,8 +72,8 @@ without a horizontal strip.
 | `dockLabel` | 11, w500 | Dock tabs, zero letter spacing |
 
 The dock is 64 points high, with a circular 64-point chat bubble and a 44-point
-color avatar. `assets/brand/mascot_nav.png` crops the mascot without the launch
-image's large transparent margins. The dock stays centered within the 600-point
+color avatar. `assets/brand/mascot_nav.png` is the small Opale mark shared
+with chat, account recovery and default avatars. The dock stays centered within the 600-point
 content column, with 16-point side margins and a 20-point bottom margin.
 The navigation role of `ElyriiGlassSurface` applies v2 glass, blur 22,
 saturation 1.7, and a 0.5 border, without refraction, shadow, halo, or gradient.
@@ -120,8 +120,22 @@ own sources and rebuilding tools. Bundled fonts and portraits remain in
 
 ## Icons and launch
 
-Sources are `assets/splash_icon.png` for launch and `assets/icon_black_bg.png`
-for the app icon. From `elyrii_app`:
+The open-eyed bear rests on a lilac wave on solid white (`#FFFFFF`). Both
+native themes use `assets/splash_icon.png`. Keep the artwork within the
+central 768 px circle of the 1152 px canvas for Android 12 and later.
+
+The iOS and legacy Android icons use the opaque `assets/brand/launcher.png`.
+The adaptive Android icon places `launcher_bear.png` over white with a 20%
+foreground inset. Let the OS apply its own launcher mask.
+
+Flutter reuses `launcher_bear.png` in `lib/features/launch/`. The native
+screen stays in place until the first Flutter frame has the artwork.
+The landscape appears while the session loads. After at least 850 ms the
+wave reveals the actual route over 720 ms, once that route is ready. Taps
+cannot dismiss the overlay or activate controls beneath it. Reduced motion
+and accessible navigation show a still image only until the route is ready.
+
+Regenerate from `elyrii_app` with the following commands.
 
 ```bash
 dart run flutter_native_splash:create
