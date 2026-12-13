@@ -1,5 +1,14 @@
 import { producer } from "../../config/kafka.config";
 import { CompressionTypes } from "kafkajs";
+import type {z} from "zod";
+import type {generationJobSchema} from "./quest.contracts";
+
+export async function sendGenerationJob(job: z.infer<typeof generationJobSchema>) {
+    await producer.send({
+        topic: "elyrii.ai.quest-requests.v1",
+        messages: [{key: job.requestId, value: JSON.stringify(job)}],
+    });
+}
 
 export async function sendQuestEvent(eventType: string, payload: any) {
     const shouldUseKafka =
