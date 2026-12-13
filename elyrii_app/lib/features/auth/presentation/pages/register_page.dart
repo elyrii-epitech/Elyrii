@@ -19,6 +19,7 @@ class RegisterPage extends StatefulWidget {
     super.key,
     this.optionalLastName = const bool.fromEnvironment(
       'ELYRII_OPTIONAL_LAST_NAME',
+      defaultValue: true,
     ),
   });
   @override

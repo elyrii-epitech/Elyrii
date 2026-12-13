@@ -43,18 +43,6 @@ void main() {
       activityRefresh = garden.refreshAfterActivity();
     }
 
-    Future<void> finishActivity() async {
-      await activityRefresh;
-      if (garden.activeChallenges.isEmpty) return;
-      final ready = garden.activeChallenges.single;
-      expect(ready.isReadyToComplete, isTrue);
-      expect(
-        await garden.completeChallenge(ready.id),
-        isTrue,
-        reason: garden.error,
-      );
-    }
-
     final dashboard = DashboardProvider(
       apiClient: api,
       onMoodSaved: activitySaved,
@@ -106,7 +94,16 @@ void main() {
       isTrue,
       reason: dashboard.error,
     );
-    await finishActivity();
+    await activityRefresh;
+    expect(garden.completedChallenges, isEmpty);
+    expect(garden.activeChallenges.single.template?.title, 'Premier pas');
+    expect(garden.activeChallenges.single.progressFraction, 1);
+    expect(garden.activeChallenges.single.isReadyToComplete, isTrue);
+    expect(
+      await garden.completeChallenge(garden.activeChallenges.single.id),
+      isTrue,
+      reason: garden.error,
+    );
     expect(garden.completedChallenges.single.template?.title, 'Premier pas');
     expect(garden.completedChallenges.single.progressFraction, 1);
     expect(garden.activeChallenges, isEmpty);
@@ -123,7 +120,15 @@ void main() {
       isNotNull,
       reason: journal.error,
     );
-    await finishActivity();
+    await activityRefresh;
+    expect(garden.completedChallenges, hasLength(1));
+    expect(garden.activeChallenges.single.template?.title, 'Première page');
+    expect(garden.activeChallenges.single.isReadyToComplete, isTrue);
+    expect(
+      await garden.completeChallenge(garden.activeChallenges.single.id),
+      isTrue,
+      reason: garden.error,
+    );
     expect(garden.completedChallenges, hasLength(2));
     expect(garden.activeChallenges, isEmpty);
 
@@ -154,7 +159,7 @@ void main() {
       garden.activeChallenges.single.displayTitle,
       'Proposition fixture 0',
     );
-    expect(garden.activeChallenges.single.progressFraction, 0.1);
+    expect(garden.activeChallenges.single.progressFraction, 0.0);
     expect(await garden.rejectChallenge(rejected), isTrue);
     await garden.loadAll(force: true);
     expect(garden.proposals, isEmpty);

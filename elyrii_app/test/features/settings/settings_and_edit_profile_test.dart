@@ -60,7 +60,7 @@ void main() {
   });
 
   testWidgets(
-    'SettingsPage keeps data access and orders À propos, Compte, and account deletion',
+    'SettingsPage hides Confidentialité/Mes données and orders À propos, Compte, and account deletion',
     (tester) async {
       tester.view.physicalSize = const Size(430, 1600);
       tester.view.devicePixelRatio = 1;
@@ -82,8 +82,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Confidentialité'), findsOneWidget);
-      expect(find.text('Mes données'), findsOneWidget);
+      expect(find.text('Confidentialité'), findsNothing);
+      expect(find.text('Mes données'), findsNothing);
       expect(find.text('Modifier mon profil'), findsNothing);
 
       final aPropos = find.text('À propos');
@@ -104,7 +104,7 @@ void main() {
       );
       expect(
         find.descendant(of: compteSection, matching: exportRow),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         find.descendant(of: compteSection, matching: logoutRow),
@@ -120,8 +120,8 @@ void main() {
         lessThan(tester.getTopLeft(compte).dy),
       );
       expect(
-        tester.getTopLeft(exportRow).dy,
-        lessThan(tester.getTopLeft(compte).dy),
+        tester.getTopLeft(compte).dy,
+        lessThan(tester.getTopLeft(exportRow).dy),
       );
       expect(
         tester.getTopLeft(exportRow).dy,
@@ -137,7 +137,7 @@ void main() {
   );
 
   testWidgets(
-    'SettingsPage separates logout from destructive deletion and supports cancellation',
+    'SettingsPage styles Se déconnecter as destructive and orders logout confirmation buttons',
     (tester) async {
       tester.view.physicalSize = const Size(430, 1600);
       tester.view.devicePixelRatio = 1;
@@ -164,7 +164,7 @@ void main() {
         matching: find.byType(ProfileRow),
       );
       expect(logoutRowFinder, findsOneWidget);
-      expect(tester.widget<ProfileRow>(logoutRowFinder).destructive, isFalse);
+      expect(tester.widget<ProfileRow>(logoutRowFinder).destructive, isTrue);
       final delete = find.ancestor(
         of: find.text('Supprimer mon compte'),
         matching: find.byType(ProfileRow),
@@ -176,8 +176,18 @@ void main() {
 
       expect(find.text('Se déconnecter ?'), findsOneWidget);
 
-      expect(find.widgetWithText(TextButton, 'Se déconnecter'), findsOneWidget);
-      final cancel = find.widgetWithText(ProfileButton, 'Annuler');
+      final confirmLogout = find.byWidgetPredicate(
+        (widget) => widget is ProfileButton && widget.label == 'Se déconnecter',
+      );
+      final cancel = find.widgetWithText(TextButton, 'Annuler');
+
+      expect(confirmLogout, findsOneWidget);
+      expect(tester.widget<ProfileButton>(confirmLogout).danger, isTrue);
+      expect(cancel, findsOneWidget);
+      expect(
+        tester.getTopLeft(confirmLogout).dy,
+        lessThan(tester.getTopLeft(cancel).dy),
+      );
       await tester.tap(cancel);
       await tester.pumpAndSettle();
 
@@ -232,30 +242,31 @@ void main() {
     },
   );
 
-  testWidgets('ProfilePage keeps direct access to reviews and account data', (
-    tester,
-  ) async {
-    final client = _mockApiClient();
-    final user = UserProvider(client: client);
-    addTearDown(() {
-      user.dispose();
-      client.dispose();
-    });
-    await user.loadProfile();
+  testWidgets(
+    'ProfilePage shows only Modifier mon profil and Réglages without duplicate Mon bilan or Mes données',
+    (tester) async {
+      final client = _mockApiClient();
+      final user = UserProvider(client: client);
+      addTearDown(() {
+        user.dispose();
+        client.dispose();
+      });
+      await user.loadProfile();
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<UserProvider>.value(
-        value: user,
-        child: const MaterialApp(home: ProfilePage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ChangeNotifierProvider<UserProvider>.value(
+          value: user,
+          child: const MaterialApp(home: ProfilePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Modifier mon profil'), findsOneWidget);
-    expect(find.text('Réglages'), findsOneWidget);
-    expect(find.text('Mon bilan'), findsOneWidget);
-    expect(find.text('Mes données'), findsOneWidget);
+      expect(find.text('Modifier mon profil'), findsOneWidget);
+      expect(find.text('Réglages'), findsOneWidget);
+      expect(find.text('Mon bilan'), findsNothing);
+      expect(find.text('Mes données'), findsNothing);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

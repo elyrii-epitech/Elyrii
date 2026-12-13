@@ -88,8 +88,8 @@ class AuthController {
                 const newUser = await this.authRepository.createUser({
                     email,
                     password,
-                    lastName,
-                    firstName,
+                    lastName: (lastName ?? "").trim(),
+                    firstName: firstName.trim(),
                     age: age ?? 18
                 });
                 

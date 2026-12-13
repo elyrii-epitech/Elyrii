@@ -36,6 +36,7 @@ abstract final class AppMotion {
   static const Duration ritualCheck = Duration(milliseconds: 240);
   static const Duration gardenTodayScroll = Duration(milliseconds: 350);
   static const Duration flowerGrow = Duration(milliseconds: 420);
+  static const Duration flowerRevealHold = Duration(milliseconds: 220);
   static const Duration flowerStagger = Duration(milliseconds: 60);
   static const Duration calendarRowRise = Duration(milliseconds: 220);
   static const Duration calendarRowStagger = Duration(milliseconds: 25);

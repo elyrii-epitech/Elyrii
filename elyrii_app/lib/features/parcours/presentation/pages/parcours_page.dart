@@ -451,7 +451,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
         ),
         _link(
           label: 'Parler à Elyrii',
-          onPressed: () => context.push(AppRoutes.chatbot),
+          onPressed: () => context.go(AppRoutes.chatbot),
         ),
       ],
     );
@@ -490,7 +490,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
           JourneyButton(
             label: 'Parler à Elyrii · facultatif',
             primary: false,
-            onPressed: () => context.push(AppRoutes.chatbot),
+            onPressed: () => context.go(AppRoutes.chatbot),
           ),
         TextButton.icon(
           onPressed: () => showJourneyHelp(context),

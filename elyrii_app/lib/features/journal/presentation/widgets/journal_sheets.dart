@@ -54,27 +54,94 @@ Future<MoodType?> showJournalMoodPicker(BuildContext context) =>
       child: const _MoodPicker(),
     );
 
-Future<String?> showJournalPromptPicker(
+Future<String?> showJournalPromptPicker(BuildContext context) =>
+    showJournalSheet<String>(
+      context,
+      title: 'Idées pour écrire',
+      child: JournalRowGroup(
+        children: [
+          JournalRow(
+            label: journalFreePrompt,
+            onTap: () => Navigator.of(context, rootNavigator: true).pop(''),
+          ),
+          for (final prompt in journalPrompts)
+            JournalRow(
+              label: prompt,
+              onTap: () =>
+                  Navigator.of(context, rootNavigator: true).pop(prompt),
+            ),
+        ],
+      ),
+    );
+
+Future<void> showJournalEntryActions(
   BuildContext context, {
-  required bool canRemove,
-}) => showJournalSheet<String>(
-  context,
-  title: 'Idées pour écrire',
-  child: JournalRowGroup(
-    children: [
-      if (canRemove)
-        JournalRow(
-          label: 'Retirer l’idée',
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(''),
-        ),
-      for (final prompt in journalPrompts)
-        JournalRow(
-          label: prompt,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(prompt),
-        ),
-    ],
-  ),
-);
+  required JournalProvider provider,
+  required JournalEntry entry,
+  bool includePrivacy = false,
+  VoidCallback? onDeleted,
+}) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return showJournalSheet<void>(
+    context,
+    title: 'Cette note',
+    child: Builder(
+      builder: (sheet) => JournalRowGroup(
+        children: [
+          JournalRow(
+            label: 'Modifier',
+            leading: JournalSquare(
+              Symbols.edit_rounded,
+              color: AppColors.journalPaper(dark),
+            ),
+            onTap: () {
+              Navigator.of(sheet).pop();
+              showJournalEditor(context, provider: provider, entry: entry);
+            },
+          ),
+          if (includePrivacy)
+            JournalRow(
+              label: 'Confidentialité',
+              leading: JournalSquare(
+                Symbols.lock_rounded,
+                color: AppColors.journalPaper(dark),
+              ),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                showJournalPrivacy(context, provider);
+              },
+            ),
+          JournalRow(
+            label: 'Supprimer',
+            labelColor: AppColors.rose(dark),
+            leading: JournalSquare(
+              Symbols.delete_rounded,
+              color: AppColors.journalPaper(dark),
+            ),
+            onTap: () async {
+              Navigator.of(sheet).pop();
+              if (!await confirmJournalDelete(context) || !context.mounted) {
+                return;
+              }
+              final deleted = await provider.deleteEntry(entry.id);
+              if (!context.mounted) return;
+              if (!deleted) {
+                showJournalToast(context, 'La suppression a échoué. Réessaie.');
+                return;
+              }
+              showJournalToast(context, 'Note supprimée de ton journal.');
+              onDeleted?.call();
+              // A leftover draft of a deleted entry is harmless; cleanup is best effort.
+              unawaited(
+                provider.deleteDraft(entry.id).catchError((Object _) {}),
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 Future<bool> confirmJournalDelete(BuildContext context) async {
   final dark = Theme.of(context).brightness == Brightness.dark;

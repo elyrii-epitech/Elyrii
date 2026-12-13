@@ -305,7 +305,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             isDense: !_stackFields,
                             decoration: _decoration(required: false),
                             style: AppTextStyles.bodyMedium(
-                              color: context.textSecondary,
+                              color: _gender == null
+                                  ? context.textSecondary
+                                  : context.textPrimary,
                             ),
                             items: [
                               const DropdownMenuItem<String>(

@@ -23,7 +23,7 @@ the deployed gateway, mail delivery or moderation.
 | Chat | Conversations, correlated replies, retry, copy, report | Bearer WebSocket; encrypted SQLite history, 50-item pages |
 | Challenges | Challenges to complete, today's actions, monthly gardens, completed challenges | API challenges grouped by completion date; local actions shown read-only |
 | Programs | Explicit selection, ordered steps, pause/resume, secondary access to existing challenges | Coach API for connected accounts and encrypted local progress |
-| Meditation | 12 domain practices, 1–1,439 minute durations, pause/resume, summary | Monotonic controller; API session synchronization and optional offline audio |
+| Meditation | 12 domain practices, 1–1,439 minute durations, pause/resume, summary | Monotonic controller; API session synchronization and toggleable offline zen audio |
 | Mascot | Colors, finishes, 15 accessories across four zones, explicit save | Shared GLB scene; account-scoped preferences and progression |
 | Settings | Dark/light/system appearance, optional daily reminder, haptics, privacy, export, diagnostics, account deletion | Preferences, installed version, API, user-initiated native sharing |
 
@@ -54,7 +54,9 @@ with a new request ID. Messages over 16,000 UTF-16 code units stay in the compos
 
 Chat exposes emergency resources independently of local distress detection.
 This heuristic does not replace professional assessment. Meditation sessions
-use written instructions with an optional local sound loop.
+pair breathing guidance or written instructions with bundled offline zen audio
+(start/end bell, looping ambient bed, and inhale/exhale chimes), enabled by
+default with a header toggle.
 
 Coach presents guided programs at `/parcours`. Selecting a program and
 completing a step are explicit actions. Replacing a journey requires confirmation;

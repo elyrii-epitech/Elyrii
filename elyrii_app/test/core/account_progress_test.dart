@@ -209,7 +209,6 @@ void main() {
       expect(repository.calls, 4);
     },
   );
-
   test(
     'un défi en attente ne relance pas le chargement du compte suivant',
     () async {
@@ -318,6 +317,7 @@ void main() {
       gamification.onUserChanged(userId: DevSession.userId, isDemo: true);
       await gamification.loadAll();
 
+      // Prior mood before starting the challenge must not count toward it.
       expect(await dashboard.selectMood(MoodType.happy), isTrue);
       expect(dashboard.demoMoodCount, 1);
 
@@ -329,6 +329,7 @@ void main() {
       expect(started.isReadyToComplete, isFalse);
       expect(await gamification.completeChallenge(started.id), isFalse);
 
+      // A new mood after starting advances the challenge to 1 / 1.
       expect(await dashboard.selectMood(MoodType.neutral), isTrue);
       await gamification.refreshAfterActivity();
       expect(gamification.activeChallenges, hasLength(1));
@@ -344,6 +345,81 @@ void main() {
     },
   );
 
+  test('startFreshDemoSession réinitialise défis, humeurs, journal et activités à zéro', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'cache_dashboard_data_demo_30d': 'aesgcm1:stale',
+    });
+    final storage = SecureStorageService();
+    final api = ApiClient(
+      storage: storage,
+      client: MockClient((_) async => http.Response('{}', 200)),
+    );
+    final app = AppDependencies(
+      storage: storage,
+      api: api,
+      theme: ThemeProvider(),
+    );
+    addTearDown(() async {
+      await app.chat.ready;
+      await app.mascot.flushed;
+      await app.accueilActivities.flushed;
+      app.dispose();
+      await app.chat.flushed;
+      await app.history.close();
+      await app.journalStore.close();
+    });
+
+    await app.startFreshDemoSession();
+    await app.chat.ready;
+    await app.accueilActivities.flushed;
+    expect(app.auth.isDemoSession, isTrue);
+    expect(app.profileSetupDone.value, isFalse);
+
+    await app.gamification.loadAll();
+    expect(await app.gamification.startChallenge('demo-tpl-mood-1'), isTrue);
+    expect(await app.dashboard.selectMood(MoodType.happy), isTrue);
+    await app.accueilActivities.flushed;
+    await app.gamification.refreshAfterActivity();
+    expect(
+      await app.gamification.completeChallenge(
+        app.gamification.activeChallenges.single.id,
+      ),
+      isTrue,
+    );
+    final entry = await app.journal.createEntry(
+      title: 'Note démo',
+      content: 'Contenu local',
+    );
+    expect(entry, isNotNull);
+    expect(app.gamification.completedChallenges, hasLength(1));
+    expect(app.dashboard.selectedMood, MoodType.happy);
+    expect(app.dashboard.demoMoodCount, 1);
+    expect(app.dashboard.currentStreak, 1);
+    expect(app.journal.entries, hasLength(1));
+    expect(app.accueilActivities.snapshot.moodDays, isNotEmpty);
+
+    await app.startFreshDemoSession();
+    await app.chat.ready;
+    await app.accueilActivities.flushed;
+    await app.gamification.loadAll();
+    await app.dashboard.loadDashboardData();
+    await app.journal.loadEntries();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('cache_dashboard_data_demo_30d'), isNull);
+    expect(app.auth.isDemoSession, isTrue);
+    expect(app.profileSetupDone.value, isFalse);
+    expect(app.gamification.completedChallenges, isEmpty);
+    expect(app.gamification.activeChallenges, isEmpty);
+    expect(app.gamification.availableChallenges, hasLength(4));
+    expect(app.dashboard.selectedMood, isNull);
+    expect(app.dashboard.demoMoodCount, 0);
+    expect(app.dashboard.currentStreak, 0);
+    expect(app.dashboard.history, isEmpty);
+    expect(app.journal.entries, isEmpty);
+    expect(app.accueilActivities.snapshot.moodDays, isEmpty);
+  });
   test(
     'le dashboard de démonstration reste local, cohérent et réinitialisable',
     () async {

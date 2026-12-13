@@ -14,6 +14,7 @@ String? normalizeProfileGender(String? value) => switch (value) {
   final other => other,
 };
 
+/// Display French labels without changing existing saved/server values.
 String profileOptionLabel(String value) =>
     const {
       'Feminin': 'Féminin',

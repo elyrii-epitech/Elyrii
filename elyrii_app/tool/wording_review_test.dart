@@ -222,7 +222,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         if (page is LoginPage && stage == 1) {
-          await tapText(tester, ['Commencer', 'Entrer dans Elyrii']);
+          await tapText(tester, [
+            'Se connecter',
+            'Commencer',
+            'Entrer dans Elyrii',
+          ]);
         }
         if (page is ProfileSetupPage) {
           for (var i = 0; i < stage; i++) {
@@ -271,7 +275,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
         if (page is SettingsPage && stage == 1) {
-          showAccountData(tester.element(find.byType(SettingsPage)));
+          exportAccount(tester.element(find.byType(SettingsPage)));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
         }

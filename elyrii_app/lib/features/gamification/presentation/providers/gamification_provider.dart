@@ -116,10 +116,16 @@ class GamificationProvider extends ChangeNotifier {
     _availableChallenges = _local.available;
     _activeChallenges = _local.active;
     _completedChallenges = _local.completed;
+    _proposals = const [];
+    _isLoading = false;
+    _error = null;
     _updateCelebration(_completedChallenges.length);
     _loadedAt = _now();
     _notify();
   }
+
+  @visibleForTesting
+  void applyDevProgress() => _loadDemo();
 
   List<ChallengeTemplate> get availableChallenges => _availableChallenges;
   List<UserChallenge> get activeChallenges => _activeChallenges;

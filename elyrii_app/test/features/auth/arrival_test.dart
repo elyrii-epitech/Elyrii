@@ -12,6 +12,7 @@ import 'package:elyrii_app/features/auth/presentation/pages/password_reset_page.
 import 'package:elyrii_app/features/auth/presentation/pages/register_page.dart';
 import 'package:elyrii_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:elyrii_app/features/mascot/presentation/providers/mascot_provider.dart';
+import 'package:elyrii_app/features/settings/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,7 @@ import 'package:provider/provider.dart';
 void main() {
   late ApiClient api;
   late AuthProvider auth;
+  late UserProvider user;
   late List<http.Request> requests;
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -53,14 +55,17 @@ void main() {
       }),
     );
     auth = AuthProvider(client: api, storage: storage);
+    user = UserProvider(client: api);
   });
   tearDown(() {
+    user.dispose();
     auth.dispose();
   });
   Widget withServices(Widget child) => MultiProvider(
     providers: [
       Provider<ApiClient>.value(value: api),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      ChangeNotifierProvider<UserProvider>.value(value: user),
       ChangeNotifierProvider(create: (_) => MascotProvider()),
     ],
     child: child,
@@ -380,7 +385,7 @@ void main() {
   testWidgets('registration requires password confirmation to match', (
     tester,
   ) async {
-    await tester.pumpWidget(host(const RegisterPage(optionalLastName: true)));
+    await tester.pumpWidget(host(const RegisterPage()));
     await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
     await tester.enterText(
       find.byType(TextFormField).at(1),
@@ -452,7 +457,7 @@ void main() {
   testWidgets('registration submits firstName without duplicating lastName', (
     tester,
   ) async {
-    await tester.pumpWidget(host(const RegisterPage(optionalLastName: true)));
+    await tester.pumpWidget(host(const RegisterPage()));
     await tester.enterText(find.byType(TextFormField).at(0), 'Camille');
     await tester.enterText(
       find.byType(TextFormField).at(1),

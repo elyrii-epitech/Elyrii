@@ -115,6 +115,7 @@ class UserChallenge {
   String get displayTitle => template?.title ?? 'Défi';
   String get displayDescription => template?.description ?? '';
 
+  bool get isActive => status == 'ACTIVE';
   bool get isCompleted => status == 'COMPLETED';
   late final _conditions = _readProgress(progress);
 
@@ -127,7 +128,7 @@ class UserChallenge {
   }
 
   bool get isReadyToComplete {
-    if (status != 'ACTIVE' || _conditions.isEmpty) return false;
+    if (!isActive || _conditions.isEmpty) return false;
     if (template?.aggregator == 'ANY') {
       return _conditions.any((item) => item.done);
     }

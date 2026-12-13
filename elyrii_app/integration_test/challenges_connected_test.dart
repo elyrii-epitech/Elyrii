@@ -201,7 +201,7 @@ void main() {
         final ready = garden.activeChallenges.singleWhere(
           (item) => item.isReadyToComplete,
         );
-        await tap(action(ready.displayTitle, 'Faire pousser ma fleur'));
+        await tap(action(ready.displayTitle, 'Valider le défi'));
         await waitFor(
           tester,
           () => tester
@@ -210,6 +210,7 @@ void main() {
               .any((flower) => flower.challengeId == ready.id),
           description: 'the confirmed flower to appear after scrolling',
         );
+        await tap(find.text('Super'));
       }
 
       await mood('Bien', MoodType.happy, services);

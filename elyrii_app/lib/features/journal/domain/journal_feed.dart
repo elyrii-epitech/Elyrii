@@ -18,6 +18,8 @@ const journalPrompts = [
   'De quoi as-tu envie pour la suite ?',
 ];
 
+const journalFreePrompt = 'Écriture libre';
+
 const journalFallbackTitle = 'Sans titre';
 
 MoodType? parseJournalMood(String? raw) {

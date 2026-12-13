@@ -7,8 +7,8 @@ and stays pinned beneath the compact title on scroll. It filters the featured
 practice and shelves. The all-practices section is no longer shown. Tapping an
 exercise expands its card toward the center of the screen. This preview shows
 its name, actual rhythm, and advice. Starting uses the capsule's duration.
-The first session starts in silence. The device remembers an explicit sound
-choice for later sessions.
+Sound is enabled by default and can be toggled from the session header. The
+device remembers an explicit sound choice for later sessions.
 
 The preview is an opaque card with four rounded corners. Tapping outside it,
 using its close button, or swiping down closes it without starting a session.
@@ -24,16 +24,22 @@ stretching the moon. The circle and Elyrii's pose follow practice phases and
 freeze on pause. Elyrii retains the user's outfit without added locked
 accessories. Reduced motion fixes the circle and pose without stopping the timer.
 
-The sound button in the header plays the bundled 30-second ambient loop. Guided breathing
-adds a chime at the start of each inhale and exhale. Holds are silent apart
-from the ambient track. A bell marks the end of a session when sound is on.
-Pausing or leaving the app silences playback. Exiting releases both players.
-If audio fails, the timer and written instructions remain available.
+The sound button in the header toggles bundled offline zen audio managed by
+`MeditationController` (`AudioMeditationSoundPlayer`). When sound is on, a zen
+bell marks both the start and completion of a session, and a 30-second zen
+ambient loop plays throughout. Guided breathing plays the ambient bed at reduced
+volume with chimes at the start of each inhale and exhale; holds silence the
+breath cue while keeping the ambient track, and 4-7-8 natural breathing recovery
+raises the ambient bed to full volume. Written guidance practices play the
+ambient bed at full volume. Pausing or leaving the app pauses playback, resuming
+continues it, and exiting stops and disposes the bell, ambient, and breath
+players. If audio fails, the timer and written instructions remain available.
 
 Closing an active session requires confirmation. Finishing records the end and
-opens a summary with actual elapsed time, complete cycles, and five feeling
-choices. The optional feeling stays with the session and leaves the Home mood
-unchanged. The summary can be closed and reopened without restarting a session. It does not display a daily streak because no fresh confirmation
+opens a summary with actual elapsed time, complete cycles (for breathing
+practices), and five feeling choices. Selecting a feeling records it with the
+session and also syncs the current Home mood when `DashboardProvider` is
+available. The summary can be closed and reopened without restarting a session. It does not display a daily streak because no fresh confirmation
 is available after saving.
 
 The library offers only the capsule's four durations, without custom input.
@@ -64,7 +70,7 @@ final return. It does not impose a breathing cadence. Pause freezes time and
 the current step. Resume continues from that point. Guidance is text-only.
 
 Session titles remain between stop and pause controls. Long instructions scroll.
-The summary shows zero breathing cycles for written guidance practices.
+The summary omits the breathing cycles counter for written guidance practices.
 
 ## References and review status
 

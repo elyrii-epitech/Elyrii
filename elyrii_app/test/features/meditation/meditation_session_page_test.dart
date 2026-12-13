@@ -13,6 +13,7 @@ import 'package:elyrii_app/features/mascot/presentation/providers/mascot_provide
 import 'package:elyrii_app/features/meditation/domain/models/breath_phase.dart';
 import 'package:elyrii_app/features/meditation/domain/models/meditation_exercises.dart';
 import 'package:elyrii_app/features/meditation/presentation/controllers/meditation_controller.dart';
+import 'package:elyrii_app/features/meditation/presentation/controllers/meditation_sound.dart';
 import 'package:elyrii_app/features/meditation/presentation/pages/meditation_session_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -20,6 +21,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeSessionSoundPlayer implements MeditationSoundPlayer {
+  @override
+  bool enabled = true;
+  final List<String> events = [];
+  final List<bool> setEnabledCalls = [];
+
+  @override
+  Future<void> setEnabled(bool value) async {
+    enabled = value;
+    setEnabledCalls.add(value);
+    events.add('enabled:$value');
+  }
+
+  @override
+  Future<void> playBell() async {
+    if (enabled) events.add('bell');
+  }
+
+  @override
+  Future<void> startAmbient({bool subtle = false}) async {
+    events.add(subtle ? 'ambient:subtle' : 'ambient:full');
+  }
+
+  @override
+  Future<void> playBreathPhase(BreathAction action, int durationSeconds) async {
+    events.add('breath:${action.name}:$durationSeconds');
+  }
+
+  @override
+  Future<void> pause() async {
+    events.add('pause');
+  }
+
+  @override
+  Future<void> resume() async {
+    events.add('resume');
+  }
+
+  @override
+  Future<void> stop() async {
+    events.add('stop');
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
 
 class PendingCancelRepository extends MeditationRepository {
   PendingCancelRepository()
@@ -251,6 +299,56 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('4'), findsOneWidget);
     expect(find.text('1 min 16 s'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('le bouton son bascule entre Couper le son et Activer le son', (
+    tester,
+  ) async {
+    final sound = _FakeSessionSoundPlayer();
+    final controller = MeditationController(sound: sound)
+      ..setBreathingType(BreathingType.coherence)
+      ..setDuration(1);
+    addTearDown(controller.dispose);
+    await openSession(tester, controller);
+
+    expect(sound.events, equals(['bell', 'ambient:subtle', 'breath:expand:5']));
+    expect(controller.soundEnabled, isTrue);
+    expect(find.byTooltip('Couper le son'), findsOneWidget);
+    expect(find.byTooltip('Activer le son'), findsNothing);
+
+    await tester.tap(find.byTooltip('Couper le son'));
+    await tester.pump();
+    expect(controller.soundEnabled, isFalse);
+    expect(sound.setEnabledCalls, equals([false]));
+    expect(find.byTooltip('Activer le son'), findsOneWidget);
+    expect(find.byTooltip('Couper le son'), findsNothing);
+
+    await tester.tap(find.byTooltip('Activer le son'));
+    await tester.pump();
+    expect(controller.soundEnabled, isTrue);
+    expect(sound.setEnabledCalls, equals([false, true]));
+    expect(find.byTooltip('Couper le son'), findsOneWidget);
+    expect(find.byTooltip('Activer le son'), findsNothing);
+
+    await tester.tap(find.byTooltip('Mettre en pause'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Reprendre'));
+    await tester.pump();
+    await controller.stopSession(finished: false);
+    expect(
+      sound.events,
+      equals([
+        'bell',
+        'ambient:subtle',
+        'breath:expand:5',
+        'enabled:false',
+        'enabled:true',
+        'pause',
+        'resume',
+        'stop',
+      ]),
+    );
     expect(tester.takeException(), isNull);
   });
 }

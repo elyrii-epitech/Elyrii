@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
 import 'package:elyrii_app/core/widgets/elyrii_page_header.dart';
@@ -13,15 +14,69 @@ final results = <Map<String, Object?>>[];
 
 class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
   const _ScrolledTapTargetGuideline({required super.size, required super.link});
+
+  static bool _containsHeader(SemanticsNode node) {
+    if (node.flagsCollection.isHeader) return true;
+    var found = false;
+    node.visitChildren((child) {
+      if (_containsHeader(child)) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
+  static double _pinnedHeaderBottom(
+    SemanticsNode container,
+    SemanticsNode? exclude,
+    Rect viewport,
+  ) {
+    var bottom = viewport.top;
+    container.visitChildren((sibling) {
+      if (identical(sibling, exclude)) return true;
+      final siblingRect = sibling.transform == null
+          ? sibling.rect
+          : MatrixUtils.transformRect(sibling.transform!, sibling.rect);
+      if (siblingRect.top <= viewport.top + .001 &&
+          siblingRect.bottom > bottom &&
+          siblingRect.bottom < viewport.bottom - .001 &&
+          _containsHeader(sibling)) {
+        bottom = math.max(bottom, siblingRect.bottom);
+      }
+      return true;
+    });
+    return bottom;
+  }
+
   @override
   bool shouldSkipNode(SemanticsNode node) {
     if (super.shouldSkipNode(node)) return true;
     var bounds = node.rect;
     SemanticsNode? current = node;
+    SemanticsNode? branch;
     while (current != null) {
       if (current.flagsCollection.hasImplicitScrolling) {
         final viewport = current.rect;
-        if (bounds.top <= viewport.top + .001 ||
+        final topBoundary = _pinnedHeaderBottom(current, branch, viewport);
+        if (current.parent case final parent?) {
+          final parentViewport = current.transform == null
+              ? viewport
+              : MatrixUtils.transformRect(current.transform!, viewport);
+          final parentBounds = current.transform == null
+              ? bounds
+              : MatrixUtils.transformRect(current.transform!, bounds);
+          final pinnedBottom = _pinnedHeaderBottom(
+            parent,
+            current,
+            parentViewport,
+          );
+          if (parentBounds.top <= pinnedBottom + .001) {
+            return true;
+          }
+        }
+        if (bounds.top <= topBoundary + .001 ||
             bounds.bottom >= viewport.bottom - .001 ||
             bounds.left <= viewport.left + .001 ||
             bounds.right >= viewport.right - .001) {
@@ -31,6 +86,7 @@ class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
       if (current.transform case final transform?) {
         bounds = MatrixUtils.transformRect(transform, bounds);
       }
+      branch = current;
       current = current.parent;
     }
     return false;

@@ -369,61 +369,66 @@ void main() {
       await open(tester);
       expect(find.text('Marcher à mon rythme'), findsOneWidget);
       expect(find.text('Prêt à valider'), findsNothing);
-      expect(find.text('Faire pousser ma fleur'), findsNothing);
+      expect(find.text('Valider le défi'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
 
-  testWidgets(
-    'ready active challenge shows a single action without a duplicate badge',
-    (tester) async {
-      repository.active = [
-        _assignment(
-          'active-walk',
-          _idea('walk', 'Marcher à mon rythme'),
-          'ACTIVE',
-          progress: {
-            'walk': {'current': 7, 'target': 7},
-          },
-        ),
-        _assignment(
-          'active-note',
-          _idea('note', 'Première page'),
-          'ACTIVE',
-          progress: {
-            'note': {'current': 1, 'target': 1, 'completed': true},
-          },
-        ),
-      ];
-      await open(tester);
-      expect(find.text('Prêt à valider'), findsNothing);
-      expect(find.text('Faire pousser ma fleur'), findsNWidgets(2));
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+  testWidgets('ready active challenge shows ready badge and complete button', (
+    tester,
+  ) async {
+    repository.active = [
+      _assignment(
+        'active-walk',
+        _idea('walk', 'Marcher à mon rythme'),
+        'ACTIVE',
+        progress: {
+          'walk': {'current': 7, 'target': 7},
+        },
+      ),
+      _assignment(
+        'active-note',
+        _idea('note', 'Première page'),
+        'ACTIVE',
+        progress: {
+          'note': {'current': 1, 'target': 1, 'completed': true},
+        },
+      ),
+    ];
+    await open(tester);
+    expect(find.text('Prêt à valider'), findsNWidgets(2));
+    expect(find.text('Valider le défi'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
-    'a confirmed claim is announced in Coach without an extra dialog',
+    'tapping Valider le défi completes challenge, shows celebration sheet, and Super dismisses it',
     (tester) async {
       repository.active = [
         _assignment(
-          'first',
-          _idea('idea', 'Premier pas'),
+          'active-first',
+          _idea('first', 'Premier pas', rewardPoints: 25),
           'ACTIVE',
           progress: {
-            'mood': {'current': 1, 'target': 1},
+            'mood': {'current': 1, 'target': 1, 'completed': true},
           },
         ),
       ];
       await open(tester);
-      await tap(tester, find.text('Faire pousser ma fleur'));
-      expect(repository.commands, ['complete:first']);
-      expect(
-        find.text('Une nouvelle fleur pousse dans ton jardin.'),
-        findsOneWidget,
-      );
-      expect(find.text('Super'), findsNothing);
-      expect(provider.celebration, (before: 0, after: 1));
+      await tap(tester, find.text('Valider le défi'));
+      expect(repository.commands, ['complete:active-first']);
+      expect(provider.activeChallenges, isEmpty);
+      expect(provider.completedChallenges.single.id, 'active-first');
+      expect(find.text('Défi réussi'), findsOneWidget);
+      expect(find.textContaining('points'), findsNothing);
+      expect(find.textContaining('nouvelle fleur'), findsOneWidget);
+      expect(find.text('Tu as débloqué'), findsOneWidget);
+      expect(find.textContaining('Chapeau de diplômé'), findsOneWidget);
+      await tester.tap(find.text('Super'));
+      await tester.pumpAndSettle();
+      expect(find.text('Défi réussi'), findsNothing);
+      expect(provider.celebration, isNull);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
@@ -442,11 +447,8 @@ void main() {
       ];
       await open(tester);
       repository.loadError = true;
-      await tap(tester, find.text('Faire pousser ma fleur'));
-      expect(
-        find.text('Une nouvelle fleur pousse dans ton jardin.'),
-        findsNothing,
-      );
+      await tap(tester, find.text('Valider le défi'));
+      expect(find.text('Défi réussi'), findsNothing);
       expect(provider.completedChallenges, isEmpty);
       expect(find.text('Défis indisponibles'), findsOneWidget);
       repository.loadError = false;
@@ -455,10 +457,43 @@ void main() {
       expect(provider.completedChallenges.single.id, 'active-first');
       expect(provider.celebration, (before: 0, after: 1));
       expect(find.text('Défis indisponibles'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
-  testWidgets('pending complete command disables Faire pousser ma fleur', (
+  testWidgets(
+    'celebration sheet shows next cosmetic hint when no reward unlocks',
+    (tester) async {
+      repository.completed = [
+        for (var i = 0; i < 5; i++)
+          _assignment('done-$i', _idea('done-$i', 'Défi $i'), 'COMPLETED'),
+      ];
+      repository.active = [
+        _assignment(
+          'active-sixth',
+          _idea('sixth', 'Sixième pas', rewardPoints: 50),
+          'ACTIVE',
+          progress: {
+            'mood': {'current': 1, 'target': 1, 'completed': true},
+          },
+        ),
+      ];
+      await open(tester);
+      await tap(tester, find.text('Valider le défi'));
+      expect(find.text('Défi réussi'), findsOneWidget);
+      expect(find.textContaining('points'), findsNothing);
+      expect(find.textContaining('nouvelle fleur'), findsOneWidget);
+      expect(find.text('Tu as débloqué'), findsNothing);
+      expect(find.textContaining('Prochain cosmétique'), findsOneWidget);
+      expect(find.textContaining('Couronne d’étoiles'), findsOneWidget);
+      await tester.tap(find.text('Super'));
+      await tester.pumpAndSettle();
+      expect(find.text('Défi réussi'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('pending complete command disables Valider le défi', (
     tester,
   ) async {
     repository.active = [
@@ -474,16 +509,16 @@ void main() {
     repository.completeGate = Completer<void>();
     await open(tester);
     await Scrollable.ensureVisible(
-      tester.element(find.text('Faire pousser ma fleur')),
+      tester.element(find.text('Valider le défi')),
       alignment: .5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Faire pousser ma fleur'));
+    await tester.tap(find.text('Valider le défi'));
     await tester.pump();
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Faire pousser ma fleur'),
+            find.widgetWithText(FilledButton, 'Valider le défi'),
           )
           .onPressed,
       isNull,
@@ -493,10 +528,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(provider.activeChallenges, isEmpty);
     expect(provider.completedChallenges.single.id, 'active-first');
-    expect(
-      find.text('Une nouvelle fleur pousse dans ton jardin.'),
-      findsOneWidget,
-    );
+    expect(find.text('Défi réussi'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

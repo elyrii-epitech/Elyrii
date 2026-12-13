@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -36,59 +34,6 @@ Future<void> openJournalEntry(BuildContext context, JournalEntry entry) =>
 class JournalEntryPage extends StatelessWidget {
   final JournalEntry entry;
   const JournalEntryPage({super.key, required this.entry});
-
-  Future<void> _delete(BuildContext context, JournalProvider provider) async {
-    if (!await confirmJournalDelete(context) || !context.mounted) return;
-    final deleted = await provider.deleteEntry(entry.id);
-    if (!context.mounted) return;
-    if (!deleted) {
-      showJournalToast(context, 'La suppression a échoué. Réessaie.');
-      return;
-    }
-    showJournalToast(context, 'Note supprimée de ton journal.');
-    Navigator.of(context).pop();
-    unawaited(provider.deleteDraft(entry.id).catchError((Object _) {}));
-  }
-
-  void _more(
-    BuildContext context,
-    JournalProvider provider,
-    JournalEntry shown,
-  ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    showJournalSheet<void>(
-      context,
-      title: 'Cette note',
-      child: Builder(
-        builder: (sheet) => JournalRowGroup(
-          children: [
-            JournalRow(
-              label: 'Modifier',
-              leading: JournalSquare(
-                Symbols.edit_rounded,
-                color: AppColors.journalPaper(dark),
-              ),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                showJournalEditor(context, provider: provider, entry: shown);
-              },
-            ),
-            JournalRow(
-              label: 'Confidentialité',
-              leading: JournalSquare(
-                Symbols.lock_rounded,
-                color: AppColors.journalPaper(dark),
-              ),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                showJournalPrivacy(context, provider);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -183,20 +128,6 @@ class JournalEntryPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppDimensions.spacing20),
-                  JournalRowGroup(
-                    children: [
-                      JournalRow(
-                        label: 'Supprimer',
-                        labelColor: AppColors.rose(dark),
-                        leading: JournalSquare(
-                          Symbols.delete_rounded,
-                          color: AppColors.journalPaper(dark),
-                        ),
-                        onTap: () => _delete(context, provider),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -211,7 +142,15 @@ class JournalEntryPage extends StatelessWidget {
             trailing: GlassBarButton(
               icon: Symbols.more_horiz_rounded,
               tooltip: 'Actions de la note',
-              onPressed: () => _more(context, provider, shown),
+              onPressed: () => showJournalEntryActions(
+                context,
+                provider: provider,
+                entry: shown,
+                includePrivacy: true,
+                onDeleted: () {
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
             ),
           ),
         ],
@@ -278,10 +217,8 @@ class JournalBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      SizedBox(
-                        width: AppDimensions.controlSize,
-                        child: trailing,
-                      ),
+                      trailing ??
+                          const SizedBox(width: AppDimensions.controlSize),
                     ],
                   ),
             ),
