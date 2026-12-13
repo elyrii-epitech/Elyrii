@@ -202,7 +202,7 @@ void main() {
     await tester.ensureVisible(find.text('Relire cette note'));
     await tester.pump();
     await tester.tap(find.text('Relire cette note'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Supprimer'), findsOneWidget);
     expect(find.textContaining('Mal ·'), findsOneWidget);
@@ -343,13 +343,12 @@ void main() {
     expect(find.text('Pour commencer'), findsNothing);
 
     await tester.tap(find.text('Une place à table'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Supprimer la note'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     expect(find.text('Une place à table'), findsNothing);
     expect(repository.items, isEmpty);
@@ -376,7 +375,7 @@ void main() {
     ]);
 
     await tester.tap(find.byTooltip('Rechercher dans le journal'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'oral');
     await tester.pump();
     expect(find.text('2 notes pour « oral »'), findsOneWidget);
@@ -393,7 +392,79 @@ void main() {
     await tester.enterText(find.byType(TextField), 'introuvable');
     await tester.pump();
     expect(find.textContaining('Aucune note avec ces mots.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Effacer la recherche'));
+    await tester.pump();
+    expect(find.text('1 note'), findsOneWidget);
+    expect(find.text('Le bus'), findsNothing);
   });
+
+  testWidgets('empty search explains when notes will appear', (tester) async {
+    await _mount(tester, [], reduced: true);
+    await tester.tap(find.byTooltip('Rechercher dans le journal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ton journal est encore vide'), findsOneWidget);
+    expect(find.text('Tous les mois'), findsNothing);
+    expect(find.text('0 notes'), findsNothing);
+  });
+
+  testWidgets('search filters fit a narrow screen and expose touch targets', (
+    tester,
+  ) async {
+    await _mount(tester, [
+      _entry('a', 'Promenade', 'Dans le parc.', now, mood: 'veryHappy'),
+    ], scale: 2);
+    tester.view.physicalSize = const Size(280, 568);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Rechercher dans le journal'));
+    await tester.pumpAndSettle();
+    for (final mood in MoodType.values) {
+      final filter = find.bySemanticsLabel(
+        'Filtrer les notes ${mood.label.toLowerCase()}',
+      );
+      expect(tester.getSize(filter), const Size.square(48));
+    }
+    await tester.enterText(find.byType(TextField), 'arbre');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Effacer la recherche'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'editing keeps the text and focus when the keyboard opens and rotates',
+    (tester) async {
+      await _mount(tester, [_entry('a', 'Promenade', 'Dans le parc.', now)]);
+      await tester.ensureVisible(find.byTooltip('Modifier la note'));
+      await tester.tap(find.byTooltip('Modifier la note'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).first);
+      await tester.pump();
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(568, 320);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 184);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).last)
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      expect(find.text('Dans le parc.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the question of the day changes and stays for that day', (
     tester,

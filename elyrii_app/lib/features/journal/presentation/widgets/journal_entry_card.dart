@@ -82,18 +82,20 @@ class JournalEntryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 spacing: AppDimensions.spacing8,
                 children: [
                   if (mood != null) ...[
                     JournalMoodDot(mood),
-                    Text(
-                      mood.label,
-                      style: AppTextStyles.bodySmall(
-                        color: context.textSecondary,
+                    Expanded(
+                      child: Text(
+                        mood.label,
+                        style: AppTextStyles.bodySmall(
+                          color: context.textSecondary,
+                        ),
                       ),
                     ),
                   ],
-                  const Spacer(),
                   Text(
                     AppDates.format(entry.createdAt.toLocal(), 'HH:mm'),
                     style: AppTextStyles.bodySmall(color: context.textTertiary),

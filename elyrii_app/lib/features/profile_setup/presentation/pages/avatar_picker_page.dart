@@ -1,28 +1,24 @@
-import '../../../../core/widgets/user_avatar.dart';
-import '../../../../core/media/avatar_files.dart';
-import '../../../../core/diagnostics/app_diagnostics.dart';
-import '../../../../core/services/secure_storage_service.dart';
-
-import 'package:provider/provider.dart';
-
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
-
-import '../../../../core/widgets/accessible_action.dart';
-
-import 'package:image_picker/image_picker.dart';
 import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../core/constants/avatar_options.dart';
+import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
+import '../../../../core/media/avatar_files.dart';
+import '../../../../core/services/secure_storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/constants/avatar_options.dart';
+import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/widgets/pushed_page.dart';
-import '../widgets/profile_controls.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../settings/providers/settings_provider.dart';
-import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../widgets/profile_controls.dart';
 
 class AvatarPickerPage extends StatefulWidget {
   final String? currentPfp;
@@ -179,6 +175,78 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
     Navigator.pop(context, kAvatarPickerCancelled);
   }
 
+  Widget _option(AvatarOption option, String name, bool dark) {
+    final selected =
+        _customImagePath == null &&
+        _customAvatarUrl == null &&
+        _selectedId == option.id;
+    final accent = AppColors.primaryText(dark);
+    return Center(
+      child: AccessibleAction(
+        label: option.label,
+        selected: selected,
+        excludeChildSemantics: true,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
+        onPressed: _isProcessing
+            ? null
+            : () {
+                ElyriiHaptics.selection();
+                setState(() {
+                  _customImagePath = null;
+                  _customAvatarUrl = null;
+                  _selectedId = option.id;
+                });
+              },
+        child: Stack(
+          children: [
+            Container(
+              width: AppDimensions.profileAvatarTile,
+              height: AppDimensions.profileAvatarTile,
+              padding: const EdgeInsets.all(AppDimensions.spacing4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.profileAvatar(dark),
+                border: Border.all(
+                  width: AppDimensions.borderWidthMedium,
+                  color: selected ? accent : Colors.transparent,
+                ),
+              ),
+              child: UserAvatar(
+                pfp: option.url,
+                name: name,
+                size: AppDimensions.profileAvatarTile - AppDimensions.spacing12,
+                showBorder: false,
+              ),
+            ),
+            if (selected)
+              PositionedDirectional(
+                bottom: 0,
+                end: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent,
+                    border: Border.all(
+                      color: AppColors.sectionBody(dark),
+                      width: AppDimensions.borderWidthMedium,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppDimensions.spacing2),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: AppDimensions.iconXs,
+                      color: AppColors.onTint(dark),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -231,63 +299,24 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
             style: AppTextStyles.bodySmall(color: context.textTertiary),
           ),
           const SizedBox(height: AppDimensions.spacing16),
-          GridView.count(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 4,
-            mainAxisSpacing: AppDimensions.spacing16,
-            crossAxisSpacing: AppDimensions.spacing12,
-            children: [
-              for (final option in kAvatarOptions)
-                Center(
-                  child: AccessibleAction(
-                    label: option.isMascot
-                        ? 'Mes initiales'
-                        : 'Avatar ${option.id}',
-                    selected:
-                        _customImagePath == null &&
-                        _customAvatarUrl == null &&
-                        _selectedId == option.id,
-                    onPressed: _isProcessing
-                        ? null
-                        : () {
-                            ElyriiHaptics.selection();
-                            setState(() {
-                              _customImagePath = null;
-                              _customAvatarUrl = null;
-                              _selectedId = option.id;
-                            });
-                          },
-                    child: Container(
-                      width: AppDimensions.profileAvatarTile,
-                      height: AppDimensions.profileAvatarTile,
-                      padding: const EdgeInsets.all(AppDimensions.spacing8),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.profileAvatar(dark),
-                        border: Border.all(
-                          width: AppDimensions.borderWidthMedium,
-                          color:
-                              _customImagePath == null &&
-                                  _customAvatarUrl == null &&
-                                  _selectedId == option.id
-                              ? AppColors.primaryText(dark)
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: UserAvatar(
-                        pfp: option.url,
-                        name: name,
-                        size:
-                            AppDimensions.profileAvatarTile -
-                            AppDimensions.spacing16,
-                        showBorder: false,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppDimensions.profileAvatarPreview * 2,
+              ),
+              child: GridView.count(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 3,
+                mainAxisSpacing: AppDimensions.spacing8,
+                crossAxisSpacing: AppDimensions.spacing8,
+                children: [
+                  for (final option in kAvatarOptions)
+                    _option(option, name, dark),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: AppDimensions.spacing24),
           ProfileButton(

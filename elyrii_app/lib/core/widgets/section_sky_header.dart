@@ -1,12 +1,10 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
+import '../glass/elyrii_glass_surface.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_text_styles.dart';
-
 import 'atmosphere.dart';
 
 export 'atmosphere.dart';
@@ -54,93 +52,104 @@ class SectionSkyHeader extends StatelessWidget {
   }
 }
 
-class SectionSkyBar extends StatelessWidget {
-  final ScrollController scroll;
-  final String title;
-  final Widget trailing;
-  const SectionSkyBar({
+class SectionTitleBand extends StatelessWidget {
+  const SectionTitleBand({
     super.key,
-    required this.scroll,
     required this.title,
-    required this.trailing,
+    this.reserveActions = false,
   });
+
+  final String title;
+  final bool reserveActions;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: ElyriiGlassSurface(
+          role: GlassRole.navigation,
+          borderRadius: BorderRadius.zero,
+          border: Border(
+            bottom: BorderSide(
+              color: dark ? AppColors.dividerDark : AppColors.dividerLight,
+              width: AppDimensions.glassStroke,
+            ),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: Container(
+              height: AppDimensions.accueilBarHeight,
+              alignment: Alignment.center,
+              padding: EdgeInsets.symmetric(
+                horizontal:
+                    AppDimensions.pageHorizontalPadding +
+                    (reserveActions ? AppDimensions.controlSize : 0),
+              ),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.navTitle(color: context.textPrimary),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SectionSkyBar extends StatelessWidget {
+  final ScrollController scroll;
+  final String title;
+  final Widget? trailing;
+  const SectionSkyBar({
+    super.key,
+    required this.scroll,
+    required this.title,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: AnimatedBuilder(
-        animation: scroll,
-        builder: (context, child) {
-          final compact =
-              scroll.hasClients &&
-              scroll.offset > AppDimensions.sectionScrollThreshold;
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: compact ? 1 : 0,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : AppMotion.bandFade,
-                    curve: AppMotion.accueilEase,
-                    child: ClipRect(
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: dark
-                                ? AppColors.glassBackgroundDark
-                                : AppColors.glassBackgroundLight,
-                            border: Border(
-                              bottom: BorderSide(
-                                color: dark
-                                    ? AppColors.dividerDark
-                                    : AppColors.dividerLight,
-                                width: .5,
-                              ),
-                            ),
-                          ),
-                          child: SafeArea(
-                            bottom: false,
-                            child: Center(
-                              child: Text(
-                                title,
-                                style: AppTextStyles.navTitle(
-                                  color: context.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+      child: Stack(
+        children: [
+          AnimatedBuilder(
+            animation: scroll,
+            child: SectionTitleBand(
+              title: title,
+              reserveActions: trailing != null,
+            ),
+            builder: (context, child) => AnimatedOpacity(
+              opacity:
+                  scroll.hasClients &&
+                      scroll.offset > AppDimensions.sectionScrollThreshold
+                  ? 1
+                  : 0,
+              duration: reduced ? Duration.zero : AppMotion.bandFade,
+              curve: AppMotion.accueilEase,
+              child: child,
+            ),
+          ),
+          if (trailing != null)
+            SafeArea(
+              bottom: false,
+              child: Container(
+                height: AppDimensions.accueilBarHeight,
+                alignment: AlignmentDirectional.centerEnd,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.pageHorizontalPadding,
                 ),
+                child: trailing,
               ),
-              SafeArea(
-                bottom: false,
-                child: SizedBox(
-                  height: AppDimensions.accueilBarHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.pageHorizontalPadding,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [child!],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-        child: trailing,
+            ),
+        ],
       ),
     );
   }

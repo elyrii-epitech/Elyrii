@@ -1,16 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
-import '../../../../core/localization/app_dates.dart';
-
 import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../data/entities/chat_session.dart';
 import '../providers/chatbot_provider.dart';
 
@@ -51,7 +50,15 @@ class ChatHistorySheet extends StatelessWidget {
           physics: const ClampingScrollPhysics(),
           slivers: [
             if (provider.loadingSession || provider.loadingHistory)
-              const SliverToBoxAdapter(child: LinearProgressIndicator()),
+              SliverToBoxAdapter(
+                child: MediaQuery.disableAnimationsOf(context)
+                    ? const SectionStatus.loading(
+                        'Chargement de la conversation…',
+                      )
+                    : const LinearProgressIndicator(
+                        semanticsLabel: 'Chargement de la conversation…',
+                      ),
+              ),
             if (sessions.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -84,7 +91,15 @@ class ChatHistorySheet extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(AppDimensions.spacing20),
-                  child: Text(provider.error!),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      provider.error!,
+                      style: AppTextStyles.bodyMedium(
+                        color: AppColors.errorText(isDark),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             if (provider.hasLegacyHistory)
@@ -97,8 +112,18 @@ class ChatHistorySheet extends StatelessWidget {
               ),
             if (sessions.isEmpty &&
                 !provider.loadingHistory &&
+                !provider.loadingSession &&
                 provider.error == null)
-              SliverToBoxAdapter(child: _buildEmptyState(context)),
+              const SliverPadding(
+                padding: EdgeInsets.all(AppDimensions.spacing20),
+                sliver: SliverToBoxAdapter(
+                  child: SectionStatus.empty(
+                    'Aucune conversation pour le moment',
+                    detail: 'Tu retrouveras tes échanges ici après ton premier message à Elyrii.',
+                    icon: Icons.forum_outlined,
+                  ),
+                ),
+              ),
             if (sessions.isNotEmpty)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
@@ -170,28 +195,6 @@ class ChatHistorySheet extends StatelessWidget {
     if (confirmed == true) await provider.importLegacyHistory();
   }
 
-  Widget _buildEmptyState(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.spacing24,
-        vertical: AppDimensions.spacing48,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.forum_outlined, size: 44, color: context.textTertiary),
-          const SizedBox(height: AppDimensions.spacing12),
-          Text(
-            'Aucune conversation pour l\'instant.\n'
-            'Écris ton premier message à Elyrii.',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium(color: context.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSessionTile(
     BuildContext context, {
     required ChatbotProvider provider,
@@ -206,7 +209,8 @@ class ChatHistorySheet extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Conversation : $title, $subtitle',
+      selected: isActive,
+      label: 'Conversation $title, $subtitle',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -229,18 +233,16 @@ class ChatHistorySheet extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppDimensions.radius16),
                 border: isActive
-                    ? Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.4),
-                      )
+                    ? Border.all(color: AppColors.primaryText(isDark))
                     : null,
               ),
               child: Row(
                 children: [
                   Icon(
                     isActive ? Icons.chat_bubble_rounded : Icons.forum_outlined,
-                    size: 20,
+                    size: AppDimensions.iconSm,
                     color: isActive
-                        ? AppColors.primary
+                        ? AppColors.primaryText(isDark)
                         : (isDark
                               ? AppColors.iconDefaultDark
                               : AppColors.iconDefaultLight),

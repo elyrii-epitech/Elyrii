@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:elyrii_app/core/content/account_information.dart';
-import 'package:elyrii_app/features/auth/data/native_identity.dart';
 import 'package:elyrii_app/app/router/app_router.dart';
+import 'package:elyrii_app/core/content/account_information.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/core/widgets/atmosphere.dart';
 import 'package:elyrii_app/core/widgets/mascot_contact_shadow.dart';
+import 'package:elyrii_app/features/auth/data/native_identity.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/password_reset_page.dart';
 import 'package:elyrii_app/features/auth/presentation/pages/register_page.dart';
@@ -427,10 +427,23 @@ void main() {
         find.byType(TextFormField).at(2),
         'Une phrase très longue 9',
       );
+      await tester.pump();
+      expect(
+        find.text('Les trois règles du mot de passe sont respectées.'),
+        findsOneWidget,
+      );
+      expect(find.text('Les mots de passe correspondent.'), findsOneWidget);
       await tap(tester, 'Modifier mon mot de passe');
       expect(
         find.text('Colle le code complet reçu par email.'),
         findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .focusNode
+            .hasFocus,
+        isTrue,
       );
       expect(requests, isEmpty);
     },

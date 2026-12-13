@@ -1,51 +1,35 @@
 class AvatarOption {
   final String id;
-  final String? url;
-  final bool isMascot;
-  const AvatarOption({required this.id, this.url, this.isMascot = false});
-  static const AvatarOption mascot = AvatarOption(
-    id: '__mascotte__',
-    isMascot: true,
-  );
+  final String label;
+  const AvatarOption(this.id, this.label);
+
+  bool get isMascot => id == kMascotAvatarId;
+  String? get url => isMascot
+      ? null
+      : 'https://api.dicebear.com/9.x/thumbs/png?seed=$id&radius=50';
+  String? get asset => isMascot ? null : 'assets/avatars/$id.png';
+
+  static const mascot = AvatarOption(kMascotAvatarId, 'Mes initiales');
 }
 
 const String kMascotAvatarId = '__mascotte__';
 
 const List<AvatarOption> kAvatarOptions = [
   AvatarOption.mascot,
-  AvatarOption(
-    id: 'calmlotus',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=calmlotus&radius=50',
-  ),
-  AvatarOption(
-    id: 'softbreeze',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=softbreeze&radius=50',
-  ),
-  AvatarOption(
-    id: 'gentlesun',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=gentlesun&radius=50',
-  ),
-  AvatarOption(
-    id: 'peacedove',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=peacedove&radius=50',
-  ),
-  AvatarOption(
-    id: 'warmharbor',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=warmharbor&radius=50',
-  ),
-  AvatarOption(
-    id: 'quietsky',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=quietsky&radius=50',
-  ),
-  AvatarOption(
-    id: 'kindfern',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=kindfern&radius=50',
-  ),
-  AvatarOption(
-    id: 'mellowbloom',
-    url: 'https://api.dicebear.com/9.x/thumbs/png?seed=mellowbloom&radius=50',
-  ),
+  AvatarOption('calmlotus', 'Bisou orange'),
+  AvatarOption('softbreeze', 'Clin d’œil crème'),
+  AvatarOption('gentlesun', 'Sourire bleu'),
+  AvatarOption('peacedove', 'Sourire turquoise'),
+  AvatarOption('warmharbor', 'Rire aux yeux fermés'),
+  AvatarOption('quietsky', 'Yeux en cœur'),
+  AvatarOption('kindfern', 'Visage paisible'),
+  AvatarOption('mellowbloom', 'Bisou aux yeux plissés'),
 ];
+
+AvatarOption? avatarOptionFromPfp(String? pfp) {
+  if (isMascotAvatar(pfp)) return AvatarOption.mascot;
+  return kAvatarOptions.where((option) => option.url == pfp).firstOrNull;
+}
 
 bool isMascotAvatar(String? pfp) {
   if (pfp == null || pfp.isEmpty) return true;
@@ -67,10 +51,5 @@ String localAvatarFilePath(String pfp) {
 
 const String kAvatarPickerCancelled = '__avatar_picker_cancelled__';
 
-String avatarIdFromPfp(String? pfp) {
-  if (isMascotAvatar(pfp)) return kMascotAvatarId;
-  for (final option in kAvatarOptions) {
-    if (option.url == pfp) return option.id;
-  }
-  return '__custom__';
-}
+String avatarIdFromPfp(String? pfp) =>
+    avatarOptionFromPfp(pfp)?.id ?? '__custom__';

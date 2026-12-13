@@ -9,14 +9,15 @@ import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
-import '../../../../core/theme/app_text_styles.dart';
-import '../../../mascot/data/models/mascot_accessory.dart';
 import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart';
 import '../../../dashboard/domain/civil_day.dart';
+import '../../../mascot/data/models/mascot_accessory.dart';
 import '../../../meditation/presentation/launch_session.dart';
 import '../providers/gamification_provider.dart';
 import '../widgets/challenge_collection.dart';
@@ -223,10 +224,13 @@ class _ChallengesPageState extends State<ChallengesPage>
                                     onClaim: _claim,
                                   ),
                                   _recordedGestures(snapshot, dark),
-                                  const Divider(
-                                    height: AppDimensions.spacing32,
-                                  ),
-                                  _monthlyGarden(garden, snapshot, dark),
+                                  if (garden.hasLoadedData ||
+                                      garden.error != null) ...[
+                                    const Divider(
+                                      height: AppDimensions.spacing32,
+                                    ),
+                                    _monthlyGarden(garden, snapshot, dark),
+                                  ],
                                   Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -259,11 +263,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                   ],
                 ),
               ),
-              SectionSkyBar(
-                scroll: _scroll,
-                title: 'Défis',
-                trailing: const SizedBox(width: AppDimensions.controlSize),
-              ),
+              SectionSkyBar(scroll: _scroll, title: 'Défis'),
             ],
           ),
         ),
@@ -277,12 +277,10 @@ class _ChallengesPageState extends State<ChallengesPage>
     bool dark,
   ) {
     if (!garden.hasLoadedData) {
-      return garden.error != null
-          ? Text(
-              'Tes fleurs apparaîtront dès que ton jardin sera synchronisé.',
-              style: AppTextStyles.bodyMedium(color: context.textSecondary),
-            )
-          : const Center(child: CircularProgressIndicator());
+      return Text(
+        'Tes fleurs apparaîtront dès que ton jardin sera synchronisé.',
+        style: AppTextStyles.bodyMedium(color: context.textSecondary),
+      );
     }
     final completed = garden.completedChallenges;
     final end = _month.lastDay.isAfter(_today) ? _today : _month.lastDay;
@@ -419,21 +417,11 @@ class _ChallengesPageState extends State<ChallengesPage>
         ),
         const SizedBox(height: AppDimensions.spacing12),
         if (snapshot.isLoading)
-          const Center(child: CircularProgressIndicator())
-        else if (snapshot.error != null)
-          Column(
-            children: [
-              Text(
-                snapshot.error!,
-                style: AppTextStyles.bodyMedium(
-                  color: AppColors.errorText(dark),
-                ),
-              ),
-              TextButton(
-                onPressed: () => context.read<AccueilActivities>().reload(),
-                child: const Text('Réessayer'),
-              ),
-            ],
+          const SectionStatus.loading('Chargement des activités…')
+        else if (snapshot.error case final error?)
+          SectionStatus.retry(
+            error,
+            onRetry: context.read<AccueilActivities>().reload,
           )
         else
           Material(

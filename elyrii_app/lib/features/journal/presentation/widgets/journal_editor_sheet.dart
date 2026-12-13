@@ -513,6 +513,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         ),
       );
     }
+    final available =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical;
+    final compact = available < 440 || media.textScaler.scale(16) > 24;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -520,7 +523,9 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       },
       child: Padding(
         padding: EdgeInsets.only(
-          top: media.padding.top + AppDimensions.accueilBarHeight,
+          top:
+              media.padding.top +
+              (compact ? 0 : AppDimensions.accueilBarHeight),
         ),
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -551,18 +556,33 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
                     AppDimensions.spacing20,
                     media.viewInsets.bottom +
                         media.padding.bottom +
-                        AppDimensions.spacing24,
+                        (compact
+                            ? AppDimensions.spacing8
+                            : AppDimensions.spacing24),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: AppDimensions.spacing8,
                     children: [
-                      const JournalGrabber(),
+                      if (!compact) const JournalGrabber(),
                       _head(dark, date),
-                      if (_isNew) _promptChip(dark),
-                      Expanded(child: _page(dark)),
-                      _toolbar(dark),
-                      _status(dark),
+                      Expanded(
+                        key: const ValueKey('journal-writing-area'),
+                        child: SingleChildScrollView(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppDimensions.spacing12,
+                            children: [
+                              if (_isNew) _promptChip(dark),
+                              _page(dark),
+                              if (compact) ...[_toolbar(dark), _status(dark)],
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!compact) ...[_toolbar(dark), _status(dark)],
                     ],
                   ),
                 ),

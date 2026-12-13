@@ -36,6 +36,7 @@ class PushedPage extends StatelessWidget {
             maxWidth: AppDimensions.maxContentWidth,
           ),
           child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverAppBar(
                 pinned: true,

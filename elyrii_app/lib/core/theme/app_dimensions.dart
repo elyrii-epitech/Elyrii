@@ -90,7 +90,6 @@ class AppDimensions {
   static const double journalMonthGap = 40;
   static const double journalTool = 36;
   static const double journalMoodDot = 8;
-  static const double journalFilterDot = 12;
   static const double journalPill = 24;
   static const double journalSquare = 32;
   static const double journalSquareRadius = 9;
@@ -100,7 +99,6 @@ class AppDimensions {
   static const double journalMoodColumn = 58;
   static const double journalBodyMinHeight = 220;
   static const double journalToastTop = 112;
-  static const double journalSearchField = 40;
   static const double meditationChipHeight = 36;
   static const double meditationCircle = 248;
   static const double meditationCircleMinScale = .84;

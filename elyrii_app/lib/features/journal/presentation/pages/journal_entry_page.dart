@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/glass/elyrii_glass_surface.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../dashboard/presentation/mood_presentation.dart';
@@ -16,11 +19,15 @@ import '../widgets/journal_sheets.dart';
 
 Future<void> pushJournalPage(BuildContext context, Widget page) =>
     Navigator.of(context, rootNavigator: true).push<void>(
-      PageRouteBuilder(
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => page,
-      ),
+      MediaQuery.disableAnimationsOf(context)
+          ? PageRouteBuilder<void>(
+              transitionDuration: AppMotion.modalFade,
+              reverseTransitionDuration: AppMotion.modalFade,
+              pageBuilder: (_, _, _) => page,
+              transitionsBuilder: (_, animation, _, child) =>
+                  FadeTransition(opacity: animation, child: child),
+            )
+          : CupertinoPageRoute<void>(builder: (_) => page),
     );
 
 Future<void> openJournalEntry(BuildContext context, JournalEntry entry) =>
@@ -97,7 +104,7 @@ class JournalEntryPage extends StatelessWidget {
         .where((p) => p.trim().isNotEmpty);
     final safe = MediaQuery.paddingOf(context);
     return Scaffold(
-      backgroundColor: dark ? AppColors.scaffoldDark : AppColors.scaffoldLight,
+      backgroundColor: AppColors.sectionBody(dark),
       body: Stack(
         children: [
           Center(
@@ -109,7 +116,7 @@ class JournalEntryPage extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(
                   AppDimensions.pageHorizontalPadding,
                   safe.top +
-                      AppDimensions.accueilBarHeight +
+                      JournalBar.heightOf(context) +
                       AppDimensions.spacing12,
                   AppDimensions.pageHorizontalPadding,
                   safe.bottom + AppDimensions.spacing48,
@@ -118,7 +125,9 @@ class JournalEntryPage extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
-                      height: AppDimensions.journalPill,
+                      constraints: const BoxConstraints(
+                        minHeight: AppDimensions.journalPill,
+                      ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppDimensions.spacing8,
                       ),
@@ -133,13 +142,15 @@ class JournalEntryPage extends StatelessWidget {
                         spacing: AppDimensions.spacing4,
                         children: [
                           if (mood != null) JournalMoodDot(mood),
-                          Text(
-                            [
-                              ?mood?.label,
-                              AppDates.format(created, 'HH:mm'),
-                            ].join(' · '),
-                            style: AppTextStyles.pillLabel(
-                              color: context.textSecondary,
+                          Flexible(
+                            child: Text(
+                              [
+                                ?mood?.label,
+                                AppDates.format(created, 'HH:mm'),
+                              ].join(' · '),
+                              style: AppTextStyles.pillLabel(
+                                color: context.textSecondary,
+                              ),
                             ),
                           ),
                         ],
@@ -210,6 +221,14 @@ class JournalEntryPage extends StatelessWidget {
 }
 
 class JournalBar extends StatelessWidget {
+  static double heightOf(BuildContext context) {
+    final line = MediaQuery.textScalerOf(context).scale(16) * 1.5;
+    return (line + AppDimensions.spacing16).clamp(
+      AppDimensions.accueilBarHeight,
+      double.infinity,
+    );
+  }
+
   final String? title;
   final Widget? leading;
   final Widget? trailing;
@@ -224,19 +243,18 @@ class JournalBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: ColoredBox(
-        color: dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
+      child: ElyriiGlassSurface(
+        role: GlassRole.navigation,
+        borderRadius: BorderRadius.zero,
+        border: const Border(),
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: AppDimensions.accueilBarHeight,
+            height: heightOf(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimensions.spacing12,
@@ -252,6 +270,8 @@ class JournalBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           title ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTextStyles.navTitle(
                             color: context.textPrimary,

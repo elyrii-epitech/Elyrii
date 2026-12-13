@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../../routes/app_routes.dart';
 import '../../domain/journey.dart';
 import '../providers/journey_provider.dart';
@@ -102,33 +103,31 @@ class _ParcoursPageState extends State<ParcoursPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               spacing: AppDimensions.spacing16,
                               children: [
-                                JourneyFeedback(
-                                  error: provider.error,
-                                  loading: provider.isLoading,
-                                  writing: provider.isWriting,
-                                  onRetry: () => provider.load(force: true),
-                                ),
-                                if (!provider.hasLoadedData) ...[
+                                if (!provider.hasLoadedData)
                                   if (provider.isLoading)
-                                    const JourneyNote(
+                                    const SectionStatus.loading(
                                       'Chargement de tes programmes…',
-                                      live: true,
                                     )
-                                  else if (provider.error == null) ...[
-                                    const JourneyNote(
-                                      'Tes programmes ne sont pas disponibles pour le moment.',
+                                  else
+                                    SectionStatus.retry(
+                                      provider.error ?? 'Tes programmes ne sont pas disponibles pour le moment.',
+                                      onRetry: () => provider.load(force: true),
+                                    )
+                                else ...[
+                                  if (provider.isLoading ||
+                                      provider.isWriting ||
+                                      provider.error != null)
+                                    JourneyFeedback(
+                                      error: provider.error,
+                                      loading: provider.isLoading,
+                                      writing: provider.isWriting,
+                                      onRetry: () => provider.load(force: true),
                                     ),
-                                    JourneyButton(
-                                      label: 'Réessayer',
-                                      primary: false,
-                                      onPressed: () =>
-                                          provider.load(force: true),
-                                    ),
-                                  ],
-                                ] else if (provider.current case final current?)
-                                  _currentBoard(context, provider, current)
-                                else
-                                  _catalog(context, provider),
+                                  if (provider.current case final current?)
+                                    _currentBoard(context, provider, current)
+                                  else
+                                    _catalog(context, provider),
+                                ],
                                 _secondary(context, provider),
                                 JourneyNote(provider.persistenceNote),
                               ],
@@ -139,11 +138,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     ],
                   ),
                 ),
-                SectionSkyBar(
-                  scroll: _scroll,
-                  title: 'Coach',
-                  trailing: const SizedBox.shrink(),
-                ),
+                SectionSkyBar(scroll: _scroll, title: 'Coach'),
               ],
             ),
           ),

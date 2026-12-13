@@ -12,13 +12,14 @@ import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/civil_day.dart';
 import '../../../dashboard/presentation/mood_presentation.dart';
 import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
-import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_editor_sheet.dart';
+import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_sheets.dart';
 import 'journal_entry_page.dart';
 import 'journal_search_page.dart';
@@ -140,6 +141,8 @@ class _JournalPageState extends State<JournalPage> {
             children: [
               CustomScrollView(
                 controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 physics: const ClampingScrollPhysics(),
                 slivers: [
                   SliverToBoxAdapter(
@@ -159,7 +162,7 @@ class _JournalPageState extends State<JournalPage> {
                           child: SectionSkyBody(
                             bottomPadding: AppDimensions.accueilSectionGap,
                             child: showEmptyStatus
-                                ? _withoutEntries(provider)
+                                ? _status(provider)
                                 : _compose(provider, activities, today, dark),
                           ),
                         ),
@@ -187,32 +190,11 @@ class _JournalPageState extends State<JournalPage> {
                         AppDimensions.pageHorizontalPadding,
                         AppShell.bottomClearanceOf(context),
                       ),
-                      child: Column(
-                        children: [
-                          if (!showEmptyStatus) ...[
-                            if (provider.loadingMore)
-                              const Center(child: CircularProgressIndicator())
-                            else if (provider.error case final error?)
-                              Column(
-                                children: [
-                                  Text(
-                                    error,
-                                    textAlign: TextAlign.center,
-                                    style: AppTextStyles.bodySmall(
-                                      color: context.textSecondary,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: provider.hasMore
-                                        ? provider.loadMore
-                                        : provider.loadEntries,
-                                    child: const Text('Réessayer'),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ],
-                      ),
+                      child:
+                          showEmptyStatus ||
+                              (!provider.loadingMore && provider.error == null)
+                          ? null
+                          : _status(provider),
                     ),
                   ),
                 ],
@@ -229,30 +211,14 @@ class _JournalPageState extends State<JournalPage> {
     );
   }
 
-  Widget _withoutEntries(JournalProvider provider) {
-    if (provider.isLoading) {
-      return const Padding(
-        padding: EdgeInsets.all(AppDimensions.spacing48),
-        child: Center(child: CircularProgressIndicator()),
-      );
+  Widget _status(JournalProvider provider) {
+    if (provider.loadingMore || provider.isLoading) {
+      return const SectionStatus.loading('Chargement des notes…');
     }
-    if (provider.error case final error?) {
-      return Column(
-        spacing: AppDimensions.spacing12,
-        children: [
-          Text(
-            error,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium(color: context.textSecondary),
-          ),
-          TextButton(
-            onPressed: provider.loadEntries,
-            child: const Text('Réessayer'),
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
+    return SectionStatus.retry(
+      provider.error!,
+      onRetry: provider.hasMore ? provider.loadMore : provider.loadEntries,
+    );
   }
 
   Widget _compose(

@@ -13,6 +13,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../routes/app_routes.dart';
 import '../../../settings/pages/account_sheets.dart';
@@ -173,25 +174,14 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: SectionSkyBody(
                           bottomPadding: safe.bottom + AppDimensions.spacing32,
                           child: profile == null
-                              ? Center(
-                                  child: user.error == null
-                                      ? const CupertinoActivityIndicator()
-                                      : Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              user.error!,
-                                              style: AppTextStyles.bodyMedium(
-                                                color: context.textPrimary,
-                                              ),
-                                            ),
-                                            TextButton(
-                                              onPressed: user.loadProfile,
-                                              child: const Text('Réessayer'),
-                                            ),
-                                          ],
-                                        ),
-                                )
+                              ? user.error == null
+                                    ? const SectionStatus.loading(
+                                        'Chargement du profil…',
+                                      )
+                                    : SectionStatus.retry(
+                                        user.error!,
+                                        onRetry: user.loadProfile,
+                                      )
                               : Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,

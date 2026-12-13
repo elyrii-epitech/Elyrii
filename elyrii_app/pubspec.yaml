@@ -67,6 +67,7 @@ flutter:
     - assets/optimized/mascot_poster.png
     - assets/optimized/chat_horizon.webp
     - assets/scenes/
+    - assets/avatars/
     - assets/accessory_portraits/
     - assets/brand/mascot_nav.png
     - assets/sounds/

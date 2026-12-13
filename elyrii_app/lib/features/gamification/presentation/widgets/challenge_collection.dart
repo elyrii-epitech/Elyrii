@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../data/models/gamification_models.dart';
 import '../providers/gamification_provider.dart';
 
@@ -86,22 +87,12 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                 ),
               ),
             if (provider.isLoading)
-              const Center(child: CircularProgressIndicator()),
-            if (provider.error != null) ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  provider.error!,
-                  style: AppTextStyles.bodyMedium(
-                    color: AppColors.errorText(dark),
-                  ),
-                ),
+              const SectionStatus.loading('Chargement des défis…')
+            else if (provider.error case final error?)
+              SectionStatus.retry(
+                error,
+                onRetry: () => provider.loadAll(force: true),
               ),
-              TextButton(
-                onPressed: _busy ? null : () => provider.loadAll(force: true),
-                child: const Text('Réessayer'),
-              ),
-            ],
             if (provider.hasLoadedData) ...[
               if (provider.activeChallenges.isNotEmpty)
                 Text(

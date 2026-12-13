@@ -45,7 +45,7 @@ void main() {
       expect(repository.calls, ['7d', '23d']);
       repository.pending[0].complete(DashboardStats.empty());
       repository.pending[1].completeError(StateError('offline'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(
         find.text('Impossible de charger le bilan pour le moment.'),
         findsOneWidget,
@@ -53,7 +53,7 @@ void main() {
       await tester.tap(find.text('Trimestre'));
       await tester.pump();
       repository.pending[2].complete(DashboardStats.empty());
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(repository.calls.last, '90d');
       expect(find.text('Rien de noté sur cette période'), findsOneWidget);
       expect(find.text('Humeur'), findsNothing);

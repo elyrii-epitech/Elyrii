@@ -98,9 +98,10 @@ class _LoginPageState extends State<LoginPage> {
     if (_sendingLink ||
         _pendingProvider != null ||
         auth.isLoading ||
-        !_form.currentState!.validate()) {
+        !validateArrivalForm(_form.currentState!)) {
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => _error = null);
     final success = await auth.login(
       email: _email.text.trim(),

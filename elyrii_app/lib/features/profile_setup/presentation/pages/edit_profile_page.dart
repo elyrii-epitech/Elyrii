@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/pushed_page.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../routes/app_routes.dart';
 import '../../../settings/providers/settings_provider.dart';
@@ -215,12 +216,25 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ? const CupertinoActivityIndicator()
           : _stackFields
           ? IconButton(
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.glassSurface(context),
+                foregroundColor: context.textPrimary,
+              ),
               tooltip: 'Enregistrer',
               onPressed: canSave ? _save : null,
               icon: const Icon(Icons.check_rounded),
             )
           : TextButton(
               onPressed: canSave ? _save : null,
+              style: TextButton.styleFrom(
+                backgroundColor: AppColors.glassSurface(context),
+                side: BorderSide(
+                  color: dark
+                      ? AppColors.glassBorderDark
+                      : AppColors.glassBorderLight,
+                  width: AppDimensions.glassStroke,
+                ),
+              ),
               child: Text(
                 'Enregistrer',
                 style: AppTextStyles.pillLabel(
@@ -230,19 +244,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ),
       children: [
         if (!_initialized)
-          Center(
-            child: user.error == null
-                ? const CupertinoActivityIndicator()
-                : Column(
-                    children: [
-                      Text(user.error!),
-                      TextButton(
-                        onPressed: user.loadProfile,
-                        child: const Text('Réessayer'),
-                      ),
-                    ],
-                  ),
-          )
+          if (user.error == null)
+            const SectionStatus.loading('Chargement du profil…')
+          else
+            SectionStatus.retry(user.error!, onRetry: user.loadProfile)
         else
           Form(
             key: _form,

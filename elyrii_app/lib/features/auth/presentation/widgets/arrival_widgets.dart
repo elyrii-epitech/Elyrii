@@ -6,14 +6,14 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/accessible_action.dart';
-import '../../../../core/widgets/atmosphere.dart';
-import '../../../../core/widgets/glass_bar_button.dart';
+import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/atmosphere.dart';
 import '../../../../core/widgets/document_link.dart';
-import '../../../../core/widgets/mascot_with_accessories.dart';
+import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/mascot_contact_shadow.dart';
+import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/night_painter.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../mascot/data/models/mascot_model.dart';
@@ -320,9 +320,8 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                   ),
                 SingleChildScrollView(
                   controller: _scroll,
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -456,6 +455,20 @@ class _ArrivalFrameState extends State<ArrivalFrame>
   }
 }
 
+bool validateArrivalForm(FormState form) {
+  final invalid = form.validateGranularly();
+  if (invalid.isEmpty) return true;
+  final first = invalid.first;
+  first.context
+      .findAncestorStateOfType<_ArrivalFieldState>()
+      ?._focus
+      .requestFocus();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (first.mounted) Scrollable.ensureVisible(first.context, alignment: .25);
+  });
+  return false;
+}
+
 class ArrivalField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
@@ -463,7 +476,6 @@ class ArrivalField extends StatefulWidget {
   final bool password;
   final bool enabled;
   final String? helperText;
-  final FocusNode? focusNode;
   final String? Function(String?)? validator;
   final List<String>? autofillHints;
   final TextInputType? keyboardType;
@@ -478,7 +490,6 @@ class ArrivalField extends StatefulWidget {
     this.password = false,
     this.enabled = true,
     this.helperText,
-    this.focusNode,
     this.validator,
     this.autofillHints,
     this.keyboardType,
@@ -492,6 +503,14 @@ class ArrivalField extends StatefulWidget {
 
 class _ArrivalFieldState extends State<ArrivalField> {
   bool _visible = false;
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -500,7 +519,7 @@ class _ArrivalFieldState extends State<ArrivalField> {
       borderSide: BorderSide.none,
     );
     return TextFormField(
-      focusNode: widget.focusNode,
+      focusNode: _focus,
       controller: widget.controller,
       enabled: widget.enabled,
       obscureText: widget.password && !_visible,

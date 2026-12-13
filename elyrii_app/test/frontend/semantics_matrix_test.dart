@@ -1,31 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
-
-import 'dart:ui' show FlutterView;
 import 'dart:convert';
 import 'dart:io';
-
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/date_symbol_data_local.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/register_page.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/password_reset_page.dart';
-import 'package:elyrii_app/features/chatbot/presentation/pages/chatbot_page.dart';
-import 'package:elyrii_app/features/parcours/presentation/pages/parcours_page.dart';
-import 'package:elyrii_app/features/dashboard/presentation/pages/dashboard_page.dart';
-import 'package:elyrii_app/features/gamification/presentation/pages/challenges_page.dart';
-import 'package:elyrii_app/features/journal/presentation/pages/journal_page.dart';
-import 'package:elyrii_app/features/meditation/presentation/pages/meditation_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_setup_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/edit_profile_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/avatar_picker_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_page.dart';
-import 'package:elyrii_app/features/reviews/presentation/pages/reviews_page.dart';
-import 'package:elyrii_app/features/settings/pages/settings_page.dart';
+import 'dart:ui' show FlutterView;
 
 import 'package:elyrii_app/core/widgets/elyrii_page_header.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import '../support/accessibility_fixture.dart';
 
@@ -120,48 +100,9 @@ void main() {
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(results));
   });
-  setUpAll(() async {
-    PackageInfo.setMockInitialValues(
-      appName: 'Elyrii',
-      packageName: 'com.elyrii.app',
-      version: '1.0.0',
-      buildNumber: '1',
-      buildSignature: '',
-    );
-    await initializeDateFormatting('fr');
-    final fonts = FontLoader('Poppins')
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Bold.ttf'));
-    await fonts.load();
-    await (FontLoader(
-      'MaterialIcons',
-    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-    await (FontLoader('CupertinoIcons')..addFont(
-          rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
-        ))
-        .load();
-  });
-  final pages = <String, Widget>{
-    'login': const LoginPage(),
-    'register': const RegisterPage(),
-    'password-reset': const PasswordResetPage(),
-    'dashboard': const DashboardPage(),
-    'challenges': const ChallengesPage(),
-    'journal': const JournalPage(),
-    'chat': const ChatbotPage(),
-    'parcours': const ParcoursPage(),
-    'meditation': const MeditationPage(),
-    'profile-setup': const ProfileSetupPage(),
-    'profile': const ProfilePage(),
-    'profile-edit': const EditProfilePage(),
-    'avatar': const AvatarPickerPage(),
-    'settings': const SettingsPage(),
-    'reviews': const ReviewsPage(),
-  };
+  setUpAll(initializeAudit);
   for (final dark in [false, true]) {
-    for (final page in pages.entries) {
+    for (final page in auditPages.entries) {
       testWidgets('${page.key} names, targets and contrast, dark=$dark', (
         tester,
       ) async {
@@ -183,6 +124,7 @@ void main() {
             await app.mascot.flushed;
           });
           await tester.pump();
+          await loadVisibleImages(tester);
           expect(tester.takeException(), isNull);
           for (final viewport in ['top', 'bottom']) {
             if (viewport == 'bottom') {

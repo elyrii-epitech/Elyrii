@@ -19,8 +19,8 @@ extension _JournalEditorControls on _JournalEditorSheetState {
         tooltip: 'Fermer l’éditeur',
         onPressed: _close,
         constraints: const BoxConstraints.tightFor(
-          width: AppDimensions.journalTool,
-          height: AppDimensions.journalTool,
+          width: AppDimensions.controlSize,
+          height: AppDimensions.controlSize,
         ),
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
@@ -36,20 +36,30 @@ extension _JournalEditorControls on _JournalEditorSheetState {
         child: Text(
           '${date[0].toUpperCase()}${date.substring(1)}',
           textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppTextStyles.editorDate(color: context.textPrimary),
         ),
       ),
-      TextButton(
-        onPressed: _done,
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.spacing4,
+      if (MediaQuery.textScalerOf(context).scale(16) > 24 ||
+          MediaQuery.sizeOf(context).width < 340)
+        IconButton(
+          tooltip: _doneLabel,
+          onPressed: _isSaving ? null : _done,
+          icon: const Icon(Icons.check_rounded),
+        )
+      else
+        TextButton(
+          onPressed: _isSaving ? null : _done,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimensions.spacing4,
+            ),
+            foregroundColor: AppColors.primaryText(dark),
+            textStyle: AppTextStyles.buttonSmall(),
           ),
-          foregroundColor: AppColors.primaryText(dark),
-          textStyle: AppTextStyles.buttonSmall(),
+          child: Text(_doneLabel),
         ),
-        child: Text(_doneLabel),
-      ),
     ],
   );
 
@@ -99,13 +109,15 @@ extension _JournalEditorControls on _JournalEditorSheetState {
 
   Widget _page(bool dark) {
     final hint = _mutedInk();
-    final page = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           label: 'Titre optionnel',
           child: TextField(
             controller: _titleController,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _bodyFocus.requestFocus(),
             maxLines: null,
             textCapitalization: TextCapitalization.sentences,
             style: AppTextStyles.titleLarge(color: context.textPrimary),
@@ -145,12 +157,6 @@ extension _JournalEditorControls on _JournalEditorSheetState {
         ),
       ],
     );
-    return _inline
-        ? page
-        : SingleChildScrollView(
-            padding: const EdgeInsets.only(top: AppDimensions.spacing16),
-            child: page,
-          );
   }
 
   Widget _toolbar(bool dark) {

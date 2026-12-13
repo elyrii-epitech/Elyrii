@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -13,8 +12,8 @@ import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
 import '../controllers/meditation_controller.dart';
 import '../meditation_practices.dart';
-import 'meditation_practice_preview.dart';
 import 'meditation_duration_capsule.dart';
+import 'meditation_practice_preview.dart';
 
 class MeditationLibrary extends StatefulWidget {
   final MeditationController controller;
@@ -200,49 +199,13 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
             if (!inlineDuration) ...[
               ValueListenableBuilder<double>(
                 valueListenable: _offset,
-                builder: (context, offset, _) {
-                  final compact = offset >= rest - pinned;
-                  return IgnorePointer(
-                    child: AnimatedOpacity(
-                      opacity: compact ? 1 : 0,
-                      duration: reduced ? Duration.zero : AppMotion.bandFade,
-                      curve: AppMotion.accueilEase,
-                      child: ClipRect(
-                        child: BackdropFilter(
-                          filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                          child: Container(
-                            height:
-                                MediaQuery.paddingOf(context).top +
-                                AppDimensions.accueilBarHeight,
-                            alignment: Alignment.bottomCenter,
-                            padding: const EdgeInsets.only(
-                              bottom: AppDimensions.spacing12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? AppColors.glassBackgroundDark
-                                  : AppColors.glassBackgroundLight,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: dark
-                                      ? AppColors.dividerDark
-                                      : AppColors.dividerLight,
-                                  width: .5,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              'Méditer',
-                              style: AppTextStyles.navTitle(
-                                color: context.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                child: const SectionTitleBand(title: 'Méditer'),
+                builder: (context, offset, child) => AnimatedOpacity(
+                  opacity: offset >= rest - pinned ? 1 : 0,
+                  duration: reduced ? Duration.zero : AppMotion.bandFade,
+                  curve: AppMotion.accueilEase,
+                  child: child,
+                ),
               ),
               ValueListenableBuilder<double>(
                 valueListenable: _offset,

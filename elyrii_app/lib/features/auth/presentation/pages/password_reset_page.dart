@@ -5,13 +5,14 @@ import 'package:provider/provider.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/elyrii_mark.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../routes/app_routes.dart';
 import '../widgets/arrival_widgets.dart';
+import '../widgets/new_password_fields.dart';
 
 enum _ResetStep { request, confirm, done }
 
@@ -49,7 +50,8 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || !validateArrivalForm(_form.currentState!)) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
@@ -158,6 +160,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               ArrivalField(
                 controller: _code,
                 label: 'Code reçu par email',
+                autofillHints: const [AutofillHints.oneTimeCode],
                 icon: Icons.key_rounded,
                 enabled: !_busy,
                 validator: (value) =>
@@ -166,29 +169,12 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                     : 'Colle le code complet reçu par email.',
               ),
               const SizedBox(height: AppDimensions.spacing12),
-              ArrivalField(
-                controller: _password,
+              NewPasswordFields(
+                password: _password,
+                confirmation: _confirmation,
                 label: 'Nouveau mot de passe',
-                icon: Icons.lock_outline_rounded,
-                helperText: NewPassword.hint,
-                password: true,
                 enabled: !_busy,
-                autofillHints: const [AutofillHints.newPassword],
-                validator: NewPassword.validate,
-              ),
-              const SizedBox(height: AppDimensions.spacing12),
-              ArrivalField(
-                controller: _confirmation,
-                label: 'Confirmer le mot de passe',
-                icon: Icons.lock_outline_rounded,
-                password: true,
-                enabled: !_busy,
-                autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                validator: (value) => value == _password.text
-                    ? null
-                    : 'Les mots de passe doivent être identiques.',
+                onSubmit: _submit,
               ),
             ],
             const SizedBox(height: AppDimensions.spacing12),

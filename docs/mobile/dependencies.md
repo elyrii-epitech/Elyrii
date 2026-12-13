@@ -30,7 +30,11 @@ Flutter **3.47.4** / Dart **3.13.3** are used locally and in CI;
 | flutter_launcher_icons, flutter_native_splash | Icon and splash generation from source assets |
 
 Chat transport uses `dart:io` for the Bearer-authenticated WebSocket.
-Poppins fonts are bundled; Google Fonts are not downloaded.
+Poppins fonts and eight [DiceBear Thumbs](https://www.dicebear.com/styles/thumbs/)
+presets are bundled. The avatars in `assets/avatars/` are by DiceBear under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The app keeps the
+existing preset URLs as profile identifiers and resolves them locally so the
+picker works offline.
 The app uses native SQLite, authenticated WebSockets, and image cropping.
 
 Upgrades must pass asset tests, iOS/Android builds, and native flows before merge.

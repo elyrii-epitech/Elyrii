@@ -46,10 +46,17 @@ below the button bar: it scales with text settings and wraps instead of shrinkin
 On scroll, the same title appears centered in the bar as `navTitle`, as on
 pushed pages and chat. Overlong bar titles end with an ellipsis.
 
-Garden, Journal, Meditation, and Journeys share `SectionSkyHeader`. Their titles
-have matching alignment and no subtitle. Journal keeps its full-width window
+Garden, Journal, Meditation and Journeys share `SectionTitleBand` for the
+compact title. It uses the navigation glass surface and disables blur when
+high contrast is enabled. Journal reserves space for the search button. Journal keeps its full-width window
 without a strip beneath its sill. Journey arches extend to the rounded content
 without a horizontal strip.
+
+`SectionStatus` pairs short loading messages with a progress indicator or a
+static icon under reduced motion. Empty states explain when content will
+appear. Recoverable errors offer a visible retry action. Journal search uses
+the same five mood faces as Home, with 48-point touch targets. The month
+filter moves above the count on narrow screens or with enlarged text.
 
 | Role | Size and weight | Use |
 | --- | --- | --- |

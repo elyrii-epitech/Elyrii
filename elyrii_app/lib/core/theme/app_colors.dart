@@ -141,6 +141,12 @@ class AppColors {
 
   static const Color scaffoldLight = backgroundLight;
   static const Color scaffoldDark = backgroundDark;
+  static Color glassSurface(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (MediaQuery.highContrastOf(context)) return sectionBody(dark);
+    return dark ? glassBackgroundDark : glassBackgroundLight;
+  }
+
   static const Color glassBackgroundLight = Color(0xBDFAF9FD);
   static const Color glassBackgroundDark = Color(0xA81C1928);
   static const Color glassBorderLight = Color(0xE6FFFFFF);
