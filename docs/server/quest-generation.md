@@ -1,13 +1,37 @@
 # F27 challenge generation
 
-The server registers a request with `QuestRepository.registerGenerationRequest`.
-`getGenerationJob(userId, requestId)` returns a v1 job only for the owner of an
-unfulfilled request. The job carries the registered version, request ID and user ID
+## Opening Challenges
+
+On opening or returning to the Challenges tab, the signed-in app refreshes its
+lists and independently sends `POST /challenge/proposals/generate`. Resuming
+the app on that tab does the same. Demo sessions skip the command. Pull to
+refresh and `GET /challenge/proposals` only read the lists.
+
+The command uses the authenticated user ID and server-side profile. It takes
+the same PostgreSQL account lock as proposal creation and transitions, then
+reserves one request before publishing to Kafka. Concurrent opens on other
+devices see that reservation. Apply migration `0012_quest_generation_cooldown`
+after `0011_quest_generation_requests`. Earlier manual requests have a null
+`requested_at` and stay outside the automatic schedule.
+
+- An existing pending proposal blocks generation for as long as it remains pending.
+- A successful request starts a 24-hour cooldown measured from the request time.
+  Accepting keeps that schedule. Rejecting starts a fresh 24 hours from rejection.
+- An unanswered request expires after 15 minutes. The next eligible open can
+  try again, including after a provider skip, timeout or lost Kafka acknowledgement.
+  Results arriving after expiry are discarded.
+- The command returns 202 with the request ID when queued, 200 when skipped,
+  and 503 if dispatch fails. The app keeps generation errors separate from
+  list and action errors. Refresh after delivery to see the suggestion.
+
+`QuestRepository.reserveGenerationJob` builds a v1 job only for the owner of an
+eligible request. The job carries the registered version, request ID and user ID
 plus a context containing the saved wellness goal, display language and two
 rolling seven-day counts. The worker consumes `elyrii.ai.quest-requests.v1`
 and publishes the v1 result to `elyrii.ai.quest-proposals` keyed by request ID.
-The server validates the result and persists it through the #291 transaction.
-Dispatch from the Challenges screen and scheduling are tracked in #293.
+The server rechecks privacy, pending and rejected proposals, and the selected
+weekly count before persisting the result through the #291 transaction.
+If the count changed during generation, the server discards the stale result.
 
 ## Selection and privacy
 
@@ -45,6 +69,22 @@ to the Kafka handler and exercised acceptance and completion through HTTP.
 | I want to understand my feelings by tracking my mood. One entry and three check-ins. | `mood_count` · **Checking in with my mood** · Log your mood 4 times in total in a rolling 7-day period. | Pass. The suggested action matches mood tracking. Three check-ins already counted, so acceptance showed 3/4. One more check-in through the mood API completed it. |
 
 ## Reproduction
+
+For the connected deterministic check, install the bridge requirements in
+the Python environment, prepare the Flutter packages, and provide Docker,
+Bun and PostgreSQL server tools. Run from `elyrii_server` with
+`QUEST_PYTHON` pointing to the bridge interpreter if it differs from `python3`.
+
+```sh
+bun run test:quest-generation
+```
+
+The runner starts disposable PostgreSQL and Redpanda, the HTTP API, the
+Python worker and a local Ollama fixture. It exercises concurrent opens,
+an unavailable provider, expiry, replay and rejection. The Flutter provider
+test saves a fictional goal, requests a suggestion, refreshes, switches
+accounts and accepts the owner's suggestion with 0/1 progress. The page
+widget test covers tab visibility and background request failure.
 
 From the repository root, use the bridge requirements, Bun and PostgreSQL
 server tools. The live check requires the named model in local Ollama.
