@@ -493,22 +493,6 @@ class ChatHistoryService {
     });
   }
 
-  Future<void> clearMessages(String owner, ChatSession session) async {
-    _ensureOwner(owner);
-    await (await _db).transaction((txn) async {
-      await txn.delete(
-        'messages',
-        where: 'owner = ? AND sessionId = ?',
-        whereArgs: [owner, session.id],
-      );
-      await _upsert(txn, owner, session);
-      await txn.rawUpdate(
-        'UPDATE sessions SET messageCount = 0 WHERE owner = ? AND id = ?',
-        [owner, session.id],
-      );
-    });
-  }
-
   Future<bool> hasLegacyHistory() async =>
       (await SharedPreferences.getInstance()).containsKey('chat_history_v1');
 

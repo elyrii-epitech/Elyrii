@@ -30,12 +30,6 @@ class JournalEntryModel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'title': title,
-    'content': content,
-    'mood': mood,
-  };
-
   Map<String, dynamic> toCacheJson() => {
     'id': id,
     'userId': userId,

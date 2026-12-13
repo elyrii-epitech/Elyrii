@@ -412,13 +412,11 @@ class CalendarCell {
 }
 
 class CalendarMonth {
-  final CivilMonth month;
   final int leadingBlanks;
   final List<CalendarCell> cells;
   final int presentDays;
   final int elapsedDays;
   const CalendarMonth({
-    required this.month,
     required this.leadingBlanks,
     required this.cells,
     required this.presentDays,
@@ -472,7 +470,6 @@ CalendarMonth buildCalendarMonth({
       ),
   ];
   return CalendarMonth(
-    month: month,
     leadingBlanks: month.firstDay.weekday - 1,
     cells: cells,
     presentDays: cells.where((cell) => cell.isPresent).length,
@@ -485,12 +482,7 @@ enum StreakDayState { done, missed, upcoming }
 class StreakDay {
   final CivilDay day;
   final StreakDayState state;
-  final bool isToday;
-  const StreakDay({
-    required this.day,
-    required this.state,
-    required this.isToday,
-  });
+  const StreakDay({required this.day, required this.state});
 }
 
 List<StreakDay> buildStreakWeek({
@@ -512,7 +504,7 @@ List<StreakDay> buildStreakWeek({
             : day.isBefore(today)
             ? StreakDayState.missed
             : StreakDayState.upcoming;
-        return StreakDay(day: day, state: state, isToday: day == today);
+        return StreakDay(day: day, state: state);
       }(),
   ];
 }

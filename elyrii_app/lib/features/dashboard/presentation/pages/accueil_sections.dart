@@ -28,7 +28,7 @@ class _AccueilSections extends StatelessWidget {
     final social = activities.socialWeeks[monday];
     final parts = <Widget>[
       _MoodPicker(
-        part: dayPartOf(now),
+        question: moodQuestion(now),
         mood: mood,
         busy: dashboard.isSavingMood,
         onSelect: dashboard.selectMood,

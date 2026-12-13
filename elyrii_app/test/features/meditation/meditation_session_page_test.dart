@@ -204,7 +204,7 @@ void main() {
       expect(tester.getTopLeft(close).dy, closeTo(expectedTop, 1));
       expect(tester.getTopLeft(pause).dy, closeTo(expectedTop, 1));
       expect(tester.getSize(close).height, AppDimensions.controlSize);
-      expect(find.text('2:00 restantes · cycle 1 sur 7'), findsOneWidget);
+      expect(find.text('02:00 restantes · cycle 1 sur 7'), findsOneWidget);
       for (var i = 0; i < 12; i++) {
         controller.tick();
       }

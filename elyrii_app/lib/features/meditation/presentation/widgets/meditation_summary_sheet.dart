@@ -19,7 +19,9 @@ class MeditationSummarySheet extends StatelessWidget {
         controller.selectedDurationMinutes * 60 - controller.remainingSeconds;
     final minutes = elapsed ~/ 60;
     final seconds = elapsed % 60;
-    final duration = minutes == 0
+    final duration = controller.remainingSeconds == 0
+        ? controller.selectedDurationLabel
+        : minutes == 0
         ? '$seconds s'
         : seconds == 0
         ? '$minutes min'

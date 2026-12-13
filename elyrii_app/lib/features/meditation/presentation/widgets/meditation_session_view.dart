@@ -51,8 +51,6 @@ class MeditationSessionView extends StatelessWidget {
       1,
       totalCycles == 0 ? 1 : totalCycles,
     );
-    final remaining =
-        '${controller.remainingSeconds ~/ 60}:${(controller.remainingSeconds % 60).toString().padLeft(2, '0')}';
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(
@@ -206,7 +204,7 @@ class MeditationSessionView extends StatelessWidget {
                               ),
                               const SizedBox(height: AppDimensions.spacing12),
                               Text(
-                                '$remaining restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
+                                '${controller.formattedRemainingTime} restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
                                 style: AppTextStyles.bodySmall(
                                   color: context.textSecondary,
                                 ),

@@ -48,18 +48,6 @@ class UserProfile {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'firstName': firstName,
-    'lastName': lastName,
-    'age': age,
-    'pfp': pfp,
-    'bio': bio,
-    'gender': gender,
-    'pronouns': pronouns,
-    'wellnessGoal': wellnessGoal,
-    'timezone': timezone,
-  };
-
   String get displayName {
     if (firstName != null && firstName!.isNotEmpty) {
       final last = (lastName != null && lastName!.isNotEmpty)

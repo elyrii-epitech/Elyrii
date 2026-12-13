@@ -157,8 +157,6 @@ abstract final class MascotAccessories {
     return List.unmodifiable(pieces);
   }
 
-  static int get maxRequiredChallenges => progression.last.requiredChallenges;
-
   static String? variantFor(Iterable<String> ids) {
     final selection = sanitizeSelection(ids);
     return selection.isEmpty ? null : selection.join('+');

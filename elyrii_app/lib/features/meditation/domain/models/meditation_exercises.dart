@@ -1,118 +1,32 @@
-import 'package:flutter/material.dart';
-
 import 'breath_phase.dart';
 import 'meditation_exercise.dart';
 
 class MeditationExercises {
   MeditationExercises._();
 
-  static const nhsBreathing = MeditationSource(
-    'NHS · Breathing exercises for stress',
-    'https://www.nhs.uk/mental-health/self-help/guides-tools-and-activities/breathing-exercises-for-stress/',
-  );
-  static const vaBreathing = MeditationSource(
-    'VA Whole Health · Diaphragmatic breathing',
-    'https://www.va.gov/WHOLEHEALTHLIBRARY/tools/diaphragmatic-breathing.asp',
-  );
-  static const weilBreathing = MeditationSource(
-    'Dr Andrew Weil · Breathing exercises',
-    'https://www.drweil.com/health-wellness/body-mind-spirit/stress-anxiety/breathing-three-exercises/',
-  );
-  static const mindfulBreathing = MeditationSource(
-    'UC Berkeley · Mindful breathing',
-    'https://ggia.berkeley.edu/practice/mindful_breathing',
-  );
-  static const bodyScan = MeditationSource(
-    'UC Berkeley · Body scan meditation',
-    'https://ggia.berkeley.edu/practice/body_scan_meditation',
-  );
-  static const lovingKindness = MeditationSource(
-    'UC Berkeley · Loving-kindness meditation',
-    'https://ggia.berkeley.edu/practice/loving_kindness_meditation',
-  );
-  static const selfCompassion = MeditationSource(
-    'UC Berkeley · Self-compassion break',
-    'https://ggia.berkeley.edu/practice/self_compassion_break',
-  );
-  static const mindfulness = MeditationSource(
-    'NHS · Mindfulness',
-    'https://www.nhs.uk/mental-health/self-help/tips-and-support/mindfulness/',
-  );
-  static const nccih = MeditationSource(
-    'NCCIH · Meditation and mindfulness',
-    'https://www.nccih.nih.gov/health/meditation-and-mindfulness-effectiveness-and-safety',
-  );
-  static const nccihYoga = MeditationSource(
-    'NCCIH · Yoga: What you need to know',
-    'https://www.nccih.nih.gov/health/yoga-what-you-need-to-know',
-  );
-  static const boxBreathing = MeditationSource(
-    'Cleveland Clinic · Box breathing',
-    'https://health.clevelandclinic.org/box-breathing-benefits',
-  );
-
   static final List<MeditationExercise> all = List.unmodifiable([
-    _breathing(
-      BreathingType.facile,
-      'Découverte',
-      'Souffle doux 3–3',
-      'Découvre un rythme court et régulier, sans retenir ton souffle.',
-      [nhsBreathing],
-    ),
-    _breathing(
-      BreathingType.coherence,
-      'Équilibre',
-      'Cohérence 5–5',
-      'Inspire et expire sur un même rythme, six fois par minute.',
-      [vaBreathing, nhsBreathing],
-    ),
-    _breathing(
-      BreathingType.expirationLongue,
-      'Ralentir',
-      'Expiration 4–6',
-      'Prends le temps d’expirer, avec un repère doux sans rétention.',
-      [vaBreathing],
-    ),
-    _breathing(
-      BreathingType.diaphragmatique,
-      'Ventre détendu',
-      'Respiration ventrale',
-      'Pose une main sur ton ventre et observe son mouvement.',
-      [vaBreathing],
-    ),
+    _breathing(BreathingType.facile, 'Découverte'),
+    _breathing(BreathingType.coherence, 'Équilibre'),
+    _breathing(BreathingType.expirationLongue, 'Ralentir'),
+    _breathing(BreathingType.diaphragmatique, 'Ventre détendu'),
     _breathing(
       BreathingType.carree,
       'Focus',
-      'Respiration carrée',
-      'Quatre phases de même durée pour suivre un repère régulier.',
-      [boxBreathing],
       tip: 'Les rétentions restent confortables. Tu peux choisir une pratique sans rétention.',
     ),
     _breathing(
       BreathingType.relaxation478,
       'Pause 4–7–8',
-      'Quatre cycles, puis souffle libre',
-      'Après quatre cycles guidés, la séance continue au rythme naturel.',
-      [weilBreathing],
       tip: 'Quatre cycles maximum par séance, suivis d’un temps de respiration libre. Les secondes sont un repère adapté pour Elyrii.',
     ),
     _breathing(
       BreathingType.ujjayi,
       'Souffle océan',
-      'Inspiration du yoga',
-      'Écoute un souffle légèrement sonore, en gardant la gorge détendue.',
-      [nccihYoga],
       tip: 'Le rythme 6–6 est une adaptation pour le guidage. Garde un souffle facile, sans serrer la gorge.',
     ),
     const MeditationExercise(
       id: 'mindful-breathing',
       title: 'Souffle conscient',
-      subtitle: 'Observer, sans contrôler',
-      description: 'Porte ton attention sur le souffle naturel, sans compter les secondes.',
-      category: MeditationCategory.mindfulness,
-      icon: Icons.spa_rounded,
-      color: Color(0xFFA8D5BA),
-      sources: [mindfulBreathing],
       steps: [
         MeditationStep(
           'Prendre place',
@@ -141,12 +55,6 @@ class MeditationExercises {
     const MeditationExercise(
       id: 'body-scan',
       title: 'Scan corporel',
-      subtitle: 'Parcourir les sensations',
-      description: 'Déplace ton attention dans le corps, sans chercher à changer ce que tu ressens.',
-      category: MeditationCategory.body,
-      icon: Icons.accessibility_new_rounded,
-      color: Color(0xFF93B8DA),
-      sources: [bodyScan],
       steps: [
         MeditationStep(
           'S’installer',
@@ -186,12 +94,6 @@ class MeditationExercises {
     const MeditationExercise(
       id: 'sound-awareness',
       title: 'Écoute des sons',
-      subtitle: 'Revenir à ce qui est là',
-      description: 'Accueille les sons proches et lointains comme un point d’attention au présent.',
-      category: MeditationCategory.mindfulness,
-      icon: Icons.hearing_rounded,
-      color: Color(0xFFFDD876),
-      sources: [mindfulness, nccih],
       steps: [
         MeditationStep(
           'Trouver ses appuis',
@@ -221,12 +123,6 @@ class MeditationExercises {
     const MeditationExercise(
       id: 'loving-kindness',
       title: 'Bienveillance',
-      subtitle: 'Cultiver des souhaits doux',
-      description: 'Adresse-toi des souhaits bienveillants, puis étends-les à une personne de ton choix.',
-      category: MeditationCategory.kindness,
-      icon: Icons.favorite_border_rounded,
-      color: Color(0xFFFFB5A8),
-      sources: [lovingKindness],
       steps: [
         MeditationStep(
           'Se poser',
@@ -256,12 +152,6 @@ class MeditationExercises {
     const MeditationExercise(
       id: 'self-compassion',
       title: 'Auto-compassion',
-      subtitle: 'Se parler avec douceur',
-      description: 'Fais une pause pour reconnaître ce que tu vis et t’adresser un peu de soutien.',
-      category: MeditationCategory.kindness,
-      icon: Icons.volunteer_activism_rounded,
-      color: Color(0xFFA99AF0),
-      sources: [selfCompassion],
       steps: [
         MeditationStep(
           'S’ancrer',
@@ -292,20 +182,11 @@ class MeditationExercises {
 
   static MeditationExercise _breathing(
     BreathingType type,
-    String title,
-    String subtitle,
-    String description,
-    List<MeditationSource> sources, {
+    String title, {
     String tip = 'Le rythme est un repère : garde un souffle confortable, sans chercher à remplir les poumons au maximum.',
   }) => MeditationExercise(
     id: type.name,
     title: title,
-    subtitle: subtitle,
-    description: description,
-    category: MeditationCategory.breathing,
-    icon: type.icon,
-    color: type.color,
-    sources: sources,
     breathingType: type,
     practiceTip: tip,
   );

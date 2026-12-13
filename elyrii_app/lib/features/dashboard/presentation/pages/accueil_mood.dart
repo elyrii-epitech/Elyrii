@@ -1,28 +1,23 @@
 part of 'dashboard_page.dart';
 
 class _MoodPicker extends StatelessWidget {
-  final DayPart part;
+  final String question;
   final MoodType? mood;
   final bool busy;
   final Future<bool> Function(MoodType) onSelect;
   const _MoodPicker({
-    required this.part,
+    required this.question,
     required this.mood,
     required this.busy,
     required this.onSelect,
   });
   @override
   Widget build(BuildContext context) {
-    final moment = switch (part) {
-      DayPart.morning => 'ce matin',
-      DayPart.afternoon => 'cet après-midi',
-      DayPart.evening => 'ce soir',
-    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Comment te sens-tu $moment ?',
+          question,
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
         const SizedBox(height: AppDimensions.spacing12),

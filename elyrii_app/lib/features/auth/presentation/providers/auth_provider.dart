@@ -95,14 +95,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> revalidateSession({
-    void Function(Map<String, dynamic>)? onProfile,
-  }) async {
-    if (isAuthenticated && !isDemoSession) {
-      await fetchProfile(onProfile: onProfile);
-    }
-  }
-
   static const _demoUser = UserModel(
     id: DevSession.userId,
     email: DevSession.email,
