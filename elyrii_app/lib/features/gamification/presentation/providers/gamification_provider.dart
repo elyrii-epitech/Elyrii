@@ -39,6 +39,14 @@ class GamificationProvider extends ChangeNotifier {
   List<UserChallenge> _activeChallenges = const [];
   List<UserChallenge> _completedChallenges = const [];
   List<UserChallenge> _proposals = const [];
+  int? _previousCount;
+  ({int before, int after})? _celebration;
+  ({int before, int after})? get celebration => _celebration;
+  void dismissCelebration() {
+    _celebration = null;
+    _notify();
+  }
+
   bool _isLoading = false;
   String? _error;
 
@@ -66,6 +74,8 @@ class GamificationProvider extends ChangeNotifier {
     _loadRevision++;
     _loadFuture = null;
     _loadedAt = null;
+    _previousCount = null;
+    _celebration = null;
     _commands.clear();
     _rejectedProposalIds.clear();
     _userId = null;
@@ -183,6 +193,14 @@ class GamificationProvider extends ChangeNotifier {
           (proposal) => !_rejectedProposalIds.contains(proposal.id),
         ),
       );
+      final previous = _previousCount;
+      final count = completedIds.length;
+      if (previous != null && count > previous) {
+        _celebration = (before: _celebration?.before ?? previous, after: count);
+      } else if (previous != null && count < previous) {
+        _celebration = null;
+      }
+      _previousCount = count;
       _loadedAt = _now();
     } catch (e) {
       if (_isCurrent(session) && request == _loadRevision) {

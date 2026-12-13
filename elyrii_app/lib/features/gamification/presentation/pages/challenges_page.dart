@@ -9,6 +9,8 @@ import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../mascot/data/models/mascot_accessory.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
 import '../../../dashboard/data/accueil_activities.dart';
@@ -266,6 +268,13 @@ class _ChallengesPageState extends State<ChallengesPage>
           onMonth: _selectMonth,
           onFlower: _openFlower,
         ),
+        if (garden.celebration case final rewards?)
+          _ChallengeFeedback(
+            key: ValueKey(rewards),
+            before: rewards.before,
+            after: rewards.after,
+            onClose: garden.dismissCelebration,
+          ),
         _completedList(flowers, dark),
         if (undated > 0)
           Text(
@@ -462,6 +471,63 @@ class _RitualRow extends StatelessWidget {
         style: AppTextStyles.bodySmall(color: context.textSecondary),
       ),
       trailing: trailing,
+    );
+  }
+}
+
+class _ChallengeFeedback extends StatelessWidget {
+  const _ChallengeFeedback({
+    super.key,
+    required this.before,
+    required this.after,
+    required this.onClose,
+  });
+  final int before;
+  final int after;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = [
+      for (final item in MascotAccessories.all)
+        if (!item.isUnlocked(before) && item.isUnlocked(after)) item.name,
+      if (before < MascotDecorRules.clearingChallenges &&
+          after >= MascotDecorRules.clearingChallenges)
+        'Décor Clairière',
+    ];
+    final count = after - before;
+    final message = count == 1
+        ? 'Bravo, tu as terminé un défi.'
+        : 'Bravo, tu as terminé $count défis.';
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppMotion.bandFade,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          spacing: AppDimensions.spacing8,
+          children: [
+            Icon(Symbols.local_florist_rounded, color: context.textPrimary),
+            Expanded(
+              child: Text(
+                unlocked.isEmpty
+                    ? message
+                    : "$message\nTu peux maintenant choisir ${unlocked.join(' · ')}.",
+                style: AppTextStyles.bodyMedium(color: context.textPrimary),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Fermer le message',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

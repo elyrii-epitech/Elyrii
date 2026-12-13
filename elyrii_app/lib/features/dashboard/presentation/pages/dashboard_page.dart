@@ -43,6 +43,9 @@ import '../widgets/mascot_peek.dart';
 
 part 'accueil_frame.dart';
 part 'accueil_sections.dart';
+part 'accueil_thread.dart';
+part 'accueil_rituals.dart';
+part 'accueil_mood.dart';
 part 'accueil_overlays.dart';
 part 'accueil_dressing.dart';
 

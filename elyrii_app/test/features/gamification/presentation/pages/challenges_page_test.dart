@@ -132,6 +132,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('only new confirmed completions reveal the matching rewards', (
+    tester,
+  ) async {
+    repository.completed = [challenge('a', completedAt: DateTime.now())];
+    await open(tester);
+    expect(garden.celebration, isNull);
+    repository.completed.add(challenge('b', completedAt: DateTime.now()));
+    await garden.refreshAfterActivity();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Béret sauge'), findsOneWidget);
+    expect(find.textContaining('Chapeau de diplômé'), findsNothing);
+    await tapVisible(tester, find.byTooltip('Fermer le message'));
+    await garden.loadAll(force: true);
+    expect(garden.celebration, isNull);
+    repository.completed.add(challenge('c', completedAt: DateTime.now()));
+    await garden.refreshAfterActivity();
+    expect(garden.celebration, (before: 2, after: 3));
+    garden.onUserChanged(userId: 'bob');
+    expect(garden.celebration, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('saved local gestures are read-only and do not create flowers', (
     tester,
   ) async {
