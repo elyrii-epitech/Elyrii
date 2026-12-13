@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 
-from elyrii_ai.quest_worker import process_job
+from elyrii_ai.quest_worker import MAX_JOB_AGE_MS, PUBLISH_RETRY_DELAY, job_expired, process_job, retry_publish
 
 
 CASES = json.loads((Path(__file__).parent / "fixtures/quest_generation_v1.json").read_text())
@@ -81,6 +81,30 @@ class QuestGenerationTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(base_url="http://fixture", transport=httpx.MockTransport(handler)) as client:
             with self.assertRaises(ConnectionError):
                 await process_job(job(CASES[0]["context"]), client, "test-model", AsyncMock(side_effect=ConnectionError))
+
+    def test_jobs_too_old_to_finish_before_expiry_are_skipped(self):
+        now = lambda: 10_000.0
+        self.assertFalse(job_expired(10_000_000 - MAX_JOB_AGE_MS, now))
+        self.assertTrue(job_expired(10_000_000 - MAX_JOB_AGE_MS - 1, now))
+
+    async def test_publish_retries_only_the_send_until_the_deadline(self):
+        clock = [0.0]
+        sleeps = []
+
+        async def sleep(seconds):
+            sleeps.append(seconds)
+            clock[0] += seconds
+
+        send = AsyncMock(side_effect=[ConnectionError, ConnectionError, "sent"])
+        self.assertEqual(await retry_publish(send, 60, ConnectionError, lambda: clock[0], sleep), "sent")
+        self.assertEqual(send.await_count, 3)
+        self.assertEqual(sleeps, [PUBLISH_RETRY_DELAY, PUBLISH_RETRY_DELAY])
+
+        clock[0] = 0.0
+        send = AsyncMock(side_effect=ConnectionError)
+        with self.assertRaises(ConnectionError):
+            await retry_publish(send, 12, ConnectionError, lambda: clock[0], sleep)
+        self.assertEqual(clock[0], 2 * PUBLISH_RETRY_DELAY)
 
     @unittest.skipUnless(os.getenv("QUEST_LIVE_EVAL") == "1", "opt-in Ollama evaluation")
     async def test_configured_model(self):

@@ -80,8 +80,9 @@ class GamificationRepository {
     );
   }
 
-  Future<void> requestProposal() async {
-    await _client.post(ApiConfig.generateProposalUrl);
+  /// Returns the server response, e.g. `{status: queued}` or `{status: skipped}`.
+  Future<dynamic> requestProposal() {
+    return _client.post(ApiConfig.generateProposalUrl);
   }
 
   /// Fetch pending challenge proposals

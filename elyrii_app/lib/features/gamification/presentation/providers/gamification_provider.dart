@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/config/dev_session.dart';
@@ -21,6 +23,13 @@ class GamificationProvider extends ChangeNotifier {
   static const _freshFor = Duration(seconds: 30);
   final Set<String> _commands = {};
   bool _disposed = false;
+  Timer? _proposalRefresh;
+  // A queued suggestion arrives asynchronously, after inference and delivery.
+  static const _proposalRefreshDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+  ];
 
   bool get _isDemo => _demo || _isDemoSession?.call() == true;
   void _notify() {
@@ -30,6 +39,7 @@ class GamificationProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _proposalRefresh?.cancel();
     super.dispose();
   }
 
@@ -62,6 +72,7 @@ class GamificationProvider extends ChangeNotifier {
   void resetSession() {
     _sessionRevision++;
     _loadRevision++;
+    _proposalRefresh?.cancel();
     _loadFuture = null;
     _loadedAt = null;
     _commands.clear();
@@ -117,12 +128,32 @@ class GamificationProvider extends ChangeNotifier {
     }
     final session = _sessionRevision;
     try {
-      await _repository.requestProposal();
+      final response = await _repository.requestProposal();
+      if (response is Map &&
+          response['status'] == 'queued' &&
+          !_disposed &&
+          session == _sessionRevision) {
+        _refreshProposalsAfterQueue(session);
+      }
     } catch (error) {
       AppDiagnostics.record('challenge_generation_failed', error);
     } finally {
       if (session == _sessionRevision) _commands.remove('generate');
     }
+  }
+
+  void _refreshProposalsAfterQueue(int session, [int attempt = 0]) {
+    if (attempt >= _proposalRefreshDelays.length) return;
+    _proposalRefresh?.cancel();
+    _proposalRefresh = Timer(_proposalRefreshDelays[attempt], () async {
+      if (_disposed || session != _sessionRevision || _proposals.isNotEmpty) {
+        return;
+      }
+      await loadAll(force: true);
+      if (!_disposed && session == _sessionRevision && _proposals.isEmpty) {
+        _refreshProposalsAfterQueue(session, attempt + 1);
+      }
+    });
   }
 
   /// Loads all data in parallel.
@@ -191,6 +222,9 @@ class GamificationProvider extends ChangeNotifier {
           (proposal) => !_rejectedProposalIds.contains(proposal.id),
         ),
       );
+      // The queued suggestion has arrived; accepting it later must not
+      // restart the refresh chain.
+      if (_proposals.isNotEmpty) _proposalRefresh?.cancel();
       _loadedAt = _now();
     } catch (e) {
       if (session == _sessionRevision && request == _loadRevision) {

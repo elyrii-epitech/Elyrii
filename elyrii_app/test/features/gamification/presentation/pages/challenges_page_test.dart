@@ -26,13 +26,17 @@ class _GardenRepository extends GamificationRepository {
   bool unavailable = false;
   int requests = 0;
   bool generationUnavailable = false;
+  Map<String, dynamic>? generationResponse;
+  List<UserChallenge> proposals = [];
+  int proposalLoads = 0;
 
   @override
-  Future<void> requestProposal() async {
+  Future<dynamic> requestProposal() async {
     requests++;
     if (generationUnavailable) {
       throw const ApiException(statusCode: 503, message: 'IA indisponible');
     }
+    return generationResponse;
   }
 
   @override
@@ -46,7 +50,10 @@ class _GardenRepository extends GamificationRepository {
   @override
   Future<List<UserChallenge>> getActiveChallenges() async => [];
   @override
-  Future<List<UserChallenge>> getProposals() async => [];
+  Future<List<UserChallenge>> getProposals() async {
+    proposalLoads++;
+    return proposals;
+  }
   @override
   Future<List<ChallengeTemplate>> getAvailableChallenges() async => [];
 }
@@ -145,6 +152,30 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'a queued suggestion is reloaded until it arrives, then reloads stop',
+    (tester) async {
+      repository.generationResponse = {'status': 'queued'};
+      await garden.loadAll(force: true);
+      await garden.requestProposalIfDue();
+      final loads = repository.proposalLoads;
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(repository.proposalLoads, loads + 1);
+      expect(garden.proposals, isEmpty);
+
+      repository.proposals = [challenge('suggestion')];
+      await tester.pump(const Duration(seconds: 5));
+      expect(repository.proposalLoads, loads + 2);
+      expect(garden.proposals.single.id, 'suggestion');
+
+      // Handling the suggestion must not restart the chain.
+      repository.proposals = [];
+      await tester.pump(const Duration(seconds: 30));
+      expect(repository.proposalLoads, loads + 2);
+    },
+  );
 
   testWidgets(
     'only visible opens request generation and an outage leaves reads usable',

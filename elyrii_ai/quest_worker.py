@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from typing import Annotated, Literal
 
 import httpx
@@ -18,6 +19,13 @@ except ImportError:
 
 JOBS_TOPIC = "elyrii.ai.quest-requests.v1"
 RESULTS_TOPIC = "elyrii.ai.quest-proposals"
+# Covers a cold model load, which can take longer than 30 seconds on a CPU VM.
+GENERATION_TIMEOUT = 120
+# The server discards results for requests older than 15 minutes. Skip jobs
+# that could not finish inside that window instead of running inference.
+REQUEST_EXPIRY = 15 * 60
+MAX_JOB_AGE_MS = (REQUEST_EXPIRY - GENERATION_TIMEOUT - 30) * 1000
+PUBLISH_RETRY_DELAY = 5
 WeeklyCount = Annotated[int, Field(ge=0, lt=1_000_000)]
 
 
@@ -88,7 +96,7 @@ async def generate(context: Context, client: httpx.AsyncClient, model: str):
         "options": {"temperature": 0, "num_predict": 48},
     }
     reply = await asyncio.wait_for(
-        bounded_json(client, "POST", "/api/generate", body, limit=16384), timeout=30,
+        bounded_json(client, "POST", "/api/generate", body, limit=16384), timeout=GENERATION_TIMEOUT,
     )
     if (not isinstance(reply, dict) or reply.get("done") is not True
             or reply.get("done_reason") == "length" or not isinstance(reply.get("response"), str)):
@@ -122,8 +130,25 @@ async def process_job(raw, client, model, publish):
     logging.info("Quest generation requestId=%s outcome=published", job.requestId)
 
 
+def job_expired(timestamp_ms, now=time.time):
+    return now() * 1000 - timestamp_ms > MAX_JOB_AGE_MS
+
+
+async def retry_publish(send, deadline, errors, now=time.time, sleep=asyncio.sleep):
+    """Retry only the send, so a broker outage never reruns inference."""
+    while True:
+        try:
+            return await send()
+        except errors:
+            if now() + PUBLISH_RETRY_DELAY >= deadline:
+                raise
+            logging.warning("Quest generation outcome=publish_retry")
+            await sleep(PUBLISH_RETRY_DELAY)
+
+
 async def run_worker():
     from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, TopicPartition
+    from aiokafka.errors import KafkaError
 
     broker = os.getenv("KAFKA_BROKER", "localhost:9092")
     model = os.getenv("AI_MODEL", "mistral")
@@ -133,16 +158,34 @@ async def run_worker():
     )
     producer = AIOKafkaProducer(bootstrap_servers=broker)
 
+    deadline = 0.0
+
     async def publish(request_id, result):
-        await producer.send_and_wait(RESULTS_TOPIC, json.dumps(result).encode(), key=request_id.encode())
+        # After the request expires, the server would discard the result anyway.
+        await retry_publish(
+            lambda: producer.send_and_wait(RESULTS_TOPIC, json.dumps(result).encode(), key=request_id.encode()),
+            deadline, KafkaError,
+        )
 
     try:
         await producer.start()
         await consumer.start()
-        async with httpx.AsyncClient(base_url=os.getenv("AI_BASE_URL", "http://localhost:11434"), timeout=30) as client:
+        async with httpx.AsyncClient(base_url=os.getenv("AI_BASE_URL", "http://localhost:11434"),
+                                     timeout=GENERATION_TIMEOUT) as client:
             async for message in consumer:
-                await process_job(message.value, client, model, publish)
-                await consumer.commit({TopicPartition(message.topic, message.partition): message.offset + 1})
+                if job_expired(message.timestamp):
+                    logging.info("Quest generation offset=%s outcome=expired", message.offset)
+                else:
+                    deadline = message.timestamp / 1000 + REQUEST_EXPIRY
+                    try:
+                        await process_job(message.value, client, model, publish)
+                    except KafkaError:
+                        logging.warning("Quest generation offset=%s outcome=publish_failed", message.offset)
+                try:
+                    await consumer.commit({TopicPartition(message.topic, message.partition): message.offset + 1})
+                except KafkaError:
+                    # The job is redelivered; the server reports a repeated result as duplicate.
+                    logging.warning("Quest generation offset=%s outcome=commit_failed", message.offset)
     finally:
         await consumer.stop()
         await producer.stop()

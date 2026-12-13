@@ -51,9 +51,13 @@ or English from that choice and total. The snapshot is taken when the job
 is assembled. Subsequent activity or aging out of older records can change
 progress before acceptance.
 
-A skip, invalid response or 30-second provider timeout produces no proposal.
-Chat runs in its own consumer process. A Kafka publish failure propagates
-before the worker commits the input offset, allowing redelivery.
+A skip, invalid response or 120-second provider timeout produces no proposal. The
+worker skips jobs too old to finish before the 15-minute expiry.
+Chat runs in its own consumer process. When publishing a result fails, the
+worker retries the send every 5 seconds without running inference again, until
+the request's 15-minute expiry. It then logs `outcome=publish_failed` and moves
+on. A failed offset commit is logged as `outcome=commit_failed`. The job is
+then redelivered, and the API reports the repeated result as `duplicate`.
 
 ## Fictional sample review, 2026-12-13
 
