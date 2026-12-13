@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-typedef LaunchFrame = ({double seconds, double reveal});
+/// The first lift ends as the landscape comes fully into view.
+const launchSceneDuration = Duration(milliseconds: 1150);
+
+typedef LaunchFrame = ({Duration elapsed, double reveal});
 
 /// Draw in logical points around the centre of the 288 pt native splash.
 /// Only this layer repaints. The router and the page beneath it stay intact.
@@ -35,10 +38,12 @@ class LaunchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final (:seconds, :reveal) = frame.value;
+    final (:elapsed, :reveal) = frame.value;
+    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
     final centre = size.center(Offset.zero);
-    final scene = Curves.easeInOut.transform((seconds / 1.15).clamp(0, 1));
-    final lift = .5 - .5 * math.cos(seconds * 3.6);
+    final phase = elapsed.inMicroseconds / launchSceneDuration.inMicroseconds;
+    final scene = Curves.easeInOut.transform(phase.clamp(0, 1));
+    final lift = .5 - .5 * math.cos(phase * math.pi);
     final fade = 1 - Curves.easeInOut.transform((reveal * 2.2).clamp(0, 1));
     canvas.save();
     if (reveal > 0) _recede(canvas, size, reveal);

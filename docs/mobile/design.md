@@ -130,8 +130,10 @@ foreground inset. Let the OS apply its own launcher mask.
 
 Flutter reuses `launcher_bear.png` in `lib/features/launch/`. The native
 screen stays in place until the first Flutter frame has the artwork.
-The landscape appears while the session loads. After at least 850 ms the
-wave reveals the actual route over 720 ms, once that route is ready. Taps
+The landscape appears over 1,150 ms while the session loads. The bear reaches
+the top of its first lift as the scene settles. Once both the scene and the
+route are ready, an 850 ms wave reveals the page. A slow session restore
+keeps the bear floating without replaying the opening sequence. Taps
 cannot dismiss the overlay or activate controls beneath it. Reduced motion
 and accessible navigation show a still image only until the route is ready.
 

@@ -55,7 +55,7 @@ void main() {
     expect(finished, isFalse);
     expect(decoded, 1);
     expect(find.byType(TextButton), findsNothing);
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(finished, isTrue);
     expect(find.byType(LaunchSplash), findsNothing);
     await tester.tapAt(const Offset(20, 20));
@@ -86,8 +86,11 @@ void main() {
       );
       await tester.pump();
       expect(finished, reduced ? 1 : 0);
-      await tester.pump(const Duration(milliseconds: 900));
-      await tester.pump(const Duration(milliseconds: 800));
+      // Skip the exact transition frame to simulate a busy launch.
+      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pump(const Duration(milliseconds: 899));
+      expect(finished, reduced ? 1 : 0);
+      await tester.pump(const Duration(milliseconds: 1));
       expect(finished, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

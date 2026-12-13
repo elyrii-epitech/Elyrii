@@ -23,8 +23,12 @@ class LaunchSplash extends StatefulWidget {
 
 class _LaunchSplashState extends State<LaunchSplash>
     with SingleTickerProviderStateMixin {
+  static const _waveDuration = Duration(milliseconds: 850);
   static const _bear = AssetImage('assets/brand/launcher_bear.png');
-  final _frame = ValueNotifier<LaunchFrame>((seconds: 0, reveal: 0));
+  final _frame = ValueNotifier<LaunchFrame>((
+    elapsed: Duration.zero,
+    reveal: 0,
+  ));
   late final Ticker _ticker;
   late final ImageStream _stream;
   late final ImageStreamListener _listener;
@@ -32,7 +36,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   bool _static = false;
   bool _decoded = false;
   bool _dismissed = false;
-  Duration? _revealStart;
+  Duration _revealStart = launchSceneDuration;
 
   @override
   void initState() {
@@ -77,7 +81,8 @@ class _LaunchSplashState extends State<LaunchSplash>
     if (!_decoded || _dismissed) return;
     if (_static || _image == null) {
       _ticker.stop();
-      _frame.value = (seconds: 0, reveal: 0);
+      _revealStart = launchSceneDuration;
+      _frame.value = (elapsed: Duration.zero, reveal: 0);
       if (widget.ready) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _dismiss();
@@ -91,16 +96,16 @@ class _LaunchSplashState extends State<LaunchSplash>
   void _tick(Duration elapsed) {
     // The animation never decides where to navigate. A slow restore simply
     // keeps the bear floating until the requested page is available.
-    if (widget.ready && elapsed.inMilliseconds >= 850) {
-      _revealStart ??= elapsed;
-    }
-    final start = _revealStart;
-    final reveal = start == null ? 0.0 : (elapsed - start).inMilliseconds / 720;
+    if (!widget.ready && elapsed > _revealStart) _revealStart = elapsed;
+    final reveal = elapsed <= _revealStart
+        ? 0.0
+        : (elapsed - _revealStart).inMicroseconds /
+              _waveDuration.inMicroseconds;
     if (reveal >= 1) {
       _dismiss();
       return;
     }
-    _frame.value = (seconds: elapsed.inMicroseconds / 1e6, reveal: reveal);
+    _frame.value = (elapsed: elapsed, reveal: reveal);
   }
 
   void _dismiss() {
