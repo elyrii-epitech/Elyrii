@@ -22,6 +22,22 @@ export const generationRequestSchema = z.strictObject({
     requestId: z.uuid(),
     userId: z.uuid(),
 });
+const weeklyCount = z.number().int().min(0).lt(1000000).nullable();
+export const generationJobSchema = generationRequestSchema.extend({
+    context: z.strictObject({
+        wellnessGoal: z.string().trim().min(1).max(120),
+        language: z.enum(["fr", "en"]),
+        week: z.strictObject({journal_count: weeklyCount, mood_count: weeklyCount})
+            .refine(counts => counts.journal_count !== null || counts.mood_count !== null),
+    }),
+});
+
+export function challengeWeekStart() {
+    const start = new Date();
+    start.setDate(start.getDate() - 7);
+    return start;
+}
+
 export const generationResultSchema = generationRequestSchema.extend({
     proposal: proposalSchema.strict(),
 });

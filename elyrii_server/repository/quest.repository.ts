@@ -4,7 +4,7 @@ import { eq, and, notInArray, sql, lt, or, desc } from "drizzle-orm";
 import {userTable} from "../config/db/user.table";
 import {pointsLedgerTable} from "../config/db/reward.table";
 import {notificationsTable} from "../config/db/notification.table";
-import {generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
+import {challengeWeekStart, generationJobSchema, generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
 import type {z} from "zod";
 import type {ChallengeProgress} from "../modules/quest/quest.types";
 
@@ -88,6 +88,35 @@ class QuestRepository {
             if (!existing) throw new QuestRequestError("Generation request belongs to another account", 409);
         }
         return request;
+    }
+
+    async getGenerationJob(userId: string, requestId: string) {
+        // Progress includes suppressed activity. Withhold that entire count so a
+        // partial total cannot produce an already-completed challenge.
+        const start = challengeWeekStart().toISOString();
+        const result = await db.execute(sql`
+            SELECT u.wellness_goal AS "wellnessGoal",
+                CASE WHEN lower(s.language) LIKE 'en%' THEN 'en' ELSE 'fr' END AS language,
+                (SELECT CASE WHEN NOT coalesce(bool_or(context_suppressed), false) THEN count(*)::int END
+                 FROM journal_entries WHERE user_id = u.id AND deleted_at IS NULL
+                    AND created_at >= ${start}::timestamp) AS journal_count,
+                (SELECT CASE WHEN NOT coalesce(bool_or(context_suppressed), false) THEN count(*)::int END
+                 FROM mood_logs WHERE user_id = u.id AND created_at >= ${start}::timestamp) AS mood_count
+            FROM quest_generation_requests r
+            JOIN users u ON u.id = r.user_id
+            LEFT JOIN user_settings s ON s.user_id = u.id
+            WHERE r.request_id = ${requestId} AND r.user_id = ${userId} AND NOT r.fulfilled
+                AND coalesce(s.privacy_mode, 'STANDARD') = 'STANDARD'`);
+        const row = result.rows[0];
+        if (!row) return null;
+        const job = generationJobSchema.safeParse({
+            version: 1, userId, requestId,
+            context: {
+                wellnessGoal: row.wellnessGoal, language: row.language,
+                week: {journal_count: row.journal_count, mood_count: row.mood_count},
+            },
+        });
+        return job.success ? job.data : null;
     }
 
     async createProposal(userId: string, input: Proposal): Promise<CreatedProposal>;

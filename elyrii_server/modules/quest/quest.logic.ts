@@ -15,7 +15,7 @@ import type {
 import QuestRepository from "../../repository/quest.repository";
 import UserRepository from "../../repository/user.repository";
 import { sendQuestEvent } from "./producer.service";
-import { conditionsSchema } from "./quest.contracts";
+import { challengeWeekStart, conditionsSchema } from "./quest.contracts";
 
 class QuestLogic {
     private readonly questRepository = new QuestRepository();
@@ -166,11 +166,7 @@ class QuestLogic {
             d.setHours(0, 0, 0, 0);
             return d;
         }
-        if (period === "week") {
-            const d = new Date(now);
-            d.setDate(d.getDate() - 7);
-            return d;
-        }
+        if (period === "week") return challengeWeekStart();
         if (period === "month") {
             const d = new Date(now);
             d.setDate(d.getDate() - 30);
