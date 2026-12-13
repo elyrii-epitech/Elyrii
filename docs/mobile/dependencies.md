@@ -10,6 +10,7 @@ Flutter **3.47.4** / Dart **3.13.3** are used locally and in CI;
 | provider, go_router | Feature state/injection and persistent navigation shell |
 | http, http_parser | Shared cancellable HTTP transport and file MIME types |
 | cross_file | Native photo reading/upload through the picker's `XFile` interface |
+| google_sign_in, sign_in_with_apple | Optional native identity credentials for the existing OAuth routes |
 | flutter_secure_storage | Account-scoped credentials and content keys, without plaintext fallback |
 | cryptography | AES-GCM authenticated against the owner and resource |
 | shared_preferences | Preferences without private content, cache freshness, and purge markers |

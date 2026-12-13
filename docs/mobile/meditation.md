@@ -90,7 +90,7 @@ reported HTTP 403 responses when accessing professional sources. This redesign
 does not revalidate them. Screenshots do not establish editorial approval by
 these organizations or a professional.
 
-## Required API contract and current incompatibility
+## Session API contract
 
 The client sends an exercise ID and the selected integer duration to
 `POST /meditation/sessions/start`. It requires all 12 native catalog IDs and
@@ -99,14 +99,10 @@ publish these bounds as `minDurationMinutes` and `maxDurationMinutes`, while
 retaining legacy IDs `breathing-5m`, `body-scan-10m`, and `grounding-15m`.
 Library curation remains local.
 
-**This contract is not implemented by the backend in `dev` or this frontend PR.**
-The current server accepts only those three legacy IDs, enforces each program's
-fixed duration, and caps requests at 180 minutes. All native frontend exercise
-IDs therefore return HTTP 400. The timer continues locally, but the session is
-not recorded. Backend alignment is tracked in
-[#264](https://github.com/elyrii-epitech/Elyrii/issues/264), assigned to Rafael.
-Deploy and verify that change before treating real-account session saving as
-available.
+The server catalog in `elyrii_server/modules/meditation/meditation.catalog.ts`
+contains the 12 native IDs and their duration bounds. Validate the deployed
+gateway with a real test account, including cancellation, completion and
+the optional feeling. The timer continues locally during a network failure.
 
 The client attempts completion even without a feeling selection; a later
 selection updates that feeling. A creation response arriving after interruption
@@ -114,8 +110,7 @@ is canceled; one arriving after the session ends is completed. Synchronization
 failures are shown in the summary.
 
 The payload still uses `durationMinutes`; the database retains the integer
-`duration_minutes` column. The frontend adds no database migration. Server
-validation/catalog changes must be delivered separately.
+`duration_minutes` column. The frontend adds no database migration.
 
 ## Verification
 
@@ -125,9 +120,8 @@ and exit confirmation. They also check the four 4-7-8 cycles, the pause label,
 actual summary figures, and feeling selection. Controller tests cover late
 responses and synchronization failures.
 
-The server catalog must be compared with all 12 Flutter IDs and duration bounds
-as part of #264. Frontend fixtures do not prove server compatibility. This PR
-changes neither the server nor its data.
+Compare the deployed catalog with all 12 Flutter IDs and duration bounds when
+releasing the app. Frontend fixtures cannot verify the deployed gateway.
 
 Widget tests replace the 3D model with its test surface. Browser checks cover
 the 3D rendering, lake, and sheets separately.
