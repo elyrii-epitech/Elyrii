@@ -58,6 +58,10 @@ not a deployment migration recipe.
 
 ## Reproducible local checks
 
+The [F27 monthly garden acceptance check](quest-generation.md#monthly-garden-acceptance-check)
+starts with a fictional account, requests a challenge through the mobile tab
+and follows its assignment through completion, refresh and session restoration.
+
 ```sh
 cd elyrii_server
 POSTGRES_BINDIR=/opt/homebrew/opt/postgresql@17/bin bun run test:challenges

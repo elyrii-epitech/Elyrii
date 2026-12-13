@@ -68,6 +68,64 @@ to the Kafka handler and exercised acceptance and completion through HTTP.
 | Je veux prendre le temps d’écrire dans mon journal. No entries or check-ins. | `journal_count` · **Un moment pour écrire** · Écris au total 1 note dans ton journal sur 7 jours glissants. | Pass. The first note directly serves the writing goal. Acceptance showed 0/1. Saving a journal entry completed it. |
 | I want to understand my feelings by tracking my mood. One entry and three check-ins. | `mood_count` · **Checking in with my mood** · Log your mood 4 times in total in a rolling 7-day period. | Pass. The suggested action matches mood tracking. Three check-ins already counted, so acceptance showed 3/4. One more check-in through the mood API completed it. |
 
+## Monthly garden acceptance check
+
+Run the two commands below from `elyrii_server`. Both use
+`elyrii_app/test/frontend/quest_garden_connected_test.dart`. Prepare Flutter
+packages and Bun dependencies, start Docker and install
+`elyrii_ai/requirements-bridge.txt` in the worker's Python environment.
+Set `QUEST_PYTHON` to that interpreter and `POSTGRES_BINDIR` to the PostgreSQL
+server tools directory if the defaults (`python3` and `pg_config --bindir`)
+do not resolve them. The live run requires the selected model in Ollama.
+
+```sh
+bun run test:quest-generation
+AI_BASE_URL=http://127.0.0.1:11434 AI_MODEL=mistral:7b-instruct bun run test:quest-garden-live
+```
+
+Each command starts a fresh API, PostgreSQL database, Redpanda broker and Python
+worker. The first uses a deterministic Ollama response. The second checks the
+configured model tag, prints its digest and sends the job to that Ollama server.
+The runner prints the diagnostics directory containing `worker.log` and
+`api.log`. Match the worker's `published` request ID to the API's `created`
+entry. The Flutter output records the observed states on lines starting with
+`F27`.
+
+The test runs the app at 412 × 915 in the Flutter widget harness with
+in-memory SQLite and test storage for credentials and preferences. It uses
+the app's router, challenge cards, dashboard and monthly garden. Reopening
+rebuilds the Flutter widget tree and dependencies from the saved session.
+
+### Results on 2026-12-13
+
+Each run registered a fictional account with the goal “Je veux suivre mon
+humeur pour mieux comprendre mes émotions.” The dashboard confirmed one
+neutral check-in and zero journal entries. The proposal list was empty
+before opening **Défis**. In each run the worker published one result for
+the account and the API created one pending assignment.
+
+| Observed state | Deterministic | Live Mistral |
+| --- | --- | --- |
+| Opening Défis and refreshing after delivery | Pending, 0 flowers | Pending, 0 flowers |
+| Tapping Accepter | Active 1/2, 0 flowers | Active 1/2, 0 flowers |
+| Tapping Bien on Accueil and returning to Défis | Completed 2/2, 1 flower | Completed 2/2, 1 flower |
+| Pulling to refresh and restoring the session in a new app tree | 1 after each | 1 after each |
+| Browsing November, returning to December and opening the flower | 0 then 1, details opened | 0 then 1, details opened |
+| Verdict | Pass | Pass |
+
+Both runs displayed **À l’écoute de mon humeur** with the requirement
+“Enregistre ton humeur 2 fois au total sur 7 jours glissants.” The model's
+`mood_count` choice directly supports the saved tracking goal. The weekly
+target of two credited the initial check-in and required exactly one new
+dashboard action. The December flower matched the accepted assignment ID,
+title and local completion date of December 13 at every check.
+
+The deterministic request was `28d4c80b-f453-4562-90f3-aa93d70194e8`.
+The live request was `649db689-62a6-493c-8e06-caf63a409f07`. Ollama 0.40.8
+served `mistral:7b-instruct` with the digest recorded above. The worker's
+HTTP request to the live model returned 200, and the same request ID
+appeared in the worker and API outcome logs.
+
 ## Reproduction
 
 For the connected deterministic check, install the bridge requirements in
