@@ -49,6 +49,7 @@ class ApiConfig {
   static String get activeChallengesUrl => '$_baseUrl/challenge/active';
   static String get completedChallengesUrl => '$_baseUrl/challenge/completed';
   static String get proposalsUrl => '$_baseUrl/challenge/proposals';
+  static String get generateProposalUrl => '$proposalsUrl/generate';
   static String acceptChallengeUrl(String id) =>
       '$_baseUrl/challenge/proposals/$id/accept';
   static String rejectChallengeUrl(String id) =>

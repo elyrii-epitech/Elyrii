@@ -178,5 +178,45 @@ void main() {
     expect(garden.completedChallenges, isEmpty);
     expect(garden.proposals, isEmpty);
     expect(garden.availableChallenges.any((row) => row.id == first.id), isTrue);
+
+    if (const String.fromEnvironment('QUEST_INTEGRATION') == '1') {
+      await api.put(
+        ApiConfig.userMeUrl,
+        body: {'wellnessGoal': 'Écrire dans mon journal'},
+      );
+      await garden.requestProposalIfDue();
+      for (
+        var attempt = 0;
+        attempt < 50 && garden.proposals.isEmpty;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await garden.loadAll(force: true);
+      }
+      final proposal = garden.proposals.single;
+      expect(proposal.userId, auth.accountId);
+      expect(proposal.displayDescription, contains('1 note'));
+      expect(proposal.template?.conditions, [
+        {'type': 'journal_count', 'target': 1, 'period': 'week'},
+      ]);
+      await garden.requestProposalIfDue();
+      await garden.loadAll(force: true);
+      expect(garden.proposals.single.id, proposal.id);
+      await auth.logout();
+      expect(await auth.login(email: emails[0], password: password), isTrue);
+      garden.onUserChanged(userId: auth.accountId);
+      await garden.loadAll();
+      expect(garden.proposals, isEmpty);
+      await auth.logout();
+      expect(await auth.login(email: emails[1], password: password), isTrue);
+      garden.onUserChanged(userId: auth.accountId);
+      await garden.loadAll();
+      expect(await garden.acceptChallenge(proposal.id), isTrue);
+      expect(garden.proposals, isEmpty);
+      expect(garden.activeChallenges.single.id, proposal.id);
+      expect(garden.activeChallenges.single.progressText, '0 / 1');
+      final retry = await api.post(ApiConfig.generateProposalUrl);
+      expect(retry['status'], 'skipped');
+    }
   }, skip: !const bool.fromEnvironment('MOBILE_API_INTEGRATION'));
 }

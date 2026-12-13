@@ -65,6 +65,7 @@ class _ChallengesPageState extends State<ChallengesPage>
   late CivilMonth _month;
   Timer? _midnight;
   bool _showAllCompleted = false;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -73,9 +74,25 @@ class _ChallengesPageState extends State<ChallengesPage>
     _today = CivilDay.fromLocal(DateTime.now());
     _month = _today.civilMonth;
     _scheduleMidnight();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(context.read<GamificationProvider>().loadAll());
-    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // GoRouter keeps inactive branches mounted with their tickers disabled.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _visible) _openChallenges();
+      });
+    }
+    _visible = visible;
+  }
+
+  void _openChallenges() {
+    final provider = context.read<GamificationProvider>();
+    unawaited(provider.loadAll(force: true));
+    unawaited(provider.requestProposalIfDue());
   }
 
   void _scheduleMidnight() {
@@ -102,7 +119,7 @@ class _ChallengesPageState extends State<ChallengesPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     _updateDay();
-    unawaited(context.read<GamificationProvider>().loadAll());
+    if (_visible) _openChallenges();
   }
 
   @override

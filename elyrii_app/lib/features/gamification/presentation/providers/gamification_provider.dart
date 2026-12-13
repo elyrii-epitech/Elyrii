@@ -111,6 +111,20 @@ class GamificationProvider extends ChangeNotifier {
   String? get error => _error;
   bool get hasLoadedData => _loadedAt != null;
 
+  Future<void> requestProposalIfDue() async {
+    if (_disposed || _isDemo || _userId == null || !_commands.add('generate')) {
+      return;
+    }
+    final session = _sessionRevision;
+    try {
+      await _repository.requestProposal();
+    } catch (error) {
+      AppDiagnostics.record('challenge_generation_failed', error);
+    } finally {
+      if (session == _sessionRevision) _commands.remove('generate');
+    }
+  }
+
   /// Loads all data in parallel.
   Future<void> loadAll({bool force = false}) {
     if (_loadFuture != null) return _loadFuture!;

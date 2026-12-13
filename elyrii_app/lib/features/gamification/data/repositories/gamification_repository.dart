@@ -80,6 +80,10 @@ class GamificationRepository {
     );
   }
 
+  Future<void> requestProposal() async {
+    await _client.post(ApiConfig.generateProposalUrl);
+  }
+
   /// Fetch pending challenge proposals
   Future<List<UserChallenge>> getProposals() async {
     return _pages(ApiConfig.proposalsUrl, UserChallenge.fromJson, owned: true);
