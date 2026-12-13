@@ -1,6 +1,6 @@
 # Elyrii client architecture
 
-Code snapshot: October 6, 2026. The Flutter client is organized by feature,
+The Flutter client is organized by feature,
 with Provider for state/injection, GoRouter for navigation, and a shared HTTP
 client connecting to the gateway.
 
@@ -10,7 +10,6 @@ client connecting to the gateway.
 elyrii_app/lib/
   app/
     app_dependencies.dart  # service composition and lifetime
-    launch/                # short introduction and startup
     router/                # GoRouter, guards, persistent shell, transitions
   core/
     config/                # URLs and mascot configuration
@@ -22,7 +21,8 @@ elyrii_app/lib/
     glass/ and widgets/    # shared components, surfaces, 3D rendering
   features/
     auth/ chatbot/ parcours/ dashboard/ gamification/
-    journal/ mascot/ meditation/ settings/ …
+    journal/ launch/ mascot/ meditation/ settings/ …
+  routes/                  # route names shared by pages and AppRouter
 ```
 
 Pages consume providers. Repositories handle REST exchanges and local storage;
@@ -31,7 +31,9 @@ authenticated WebSocket to the gateway.
 
 ## Startup and navigation
 
-1. `main.dart` installs error handlers and immediately displays the bootstrap UI.
+1. `main.dart` installs error handlers. The native launch image stays visible
+   until Flutter has decoded the matching [opening artwork](design.md#icons-and-launch).
+   A startup error releases the first frame so the retry screen can appear.
 2. Configuration, locales, and plugins initialize with recoverable errors,
    deadlines, and a retry button.
 3. `AppDependencies` owns services and providers. It first resumes incomplete
@@ -70,6 +72,12 @@ flutter run --dart-define=CHECK_BACKEND_HEALTH=true
 
 ## Data and persistence
 
+`ApiClient` shares concurrent GETs and checks the active session after reading
+credentials. Authentication failures can trigger one replay after a token refresh.
+A transport failure never automatically repeats a mutation. `ApiException` keeps
+the status, failure category and message. Diagnostics retain up to 100 local
+events for seven days, with an event name, category and timestamp only.
+
 - **Authentication**: tokens and account ID in `SecureStorageService`. Logout
   clears the local session even if the remote call fails.
 - **Chat**: `ChatHistoryService` uses SQLite with owner-indexed conversation and
@@ -88,6 +96,10 @@ flutter run --dart-define=CHECK_BACKEND_HEALTH=true
   and clears memory state. Server pagination support remains a release dependency.
 - **Journal editor**: only one save is in flight; a revision entered during the
   request still needs saving. A failed request does not produce a saved status.
+- **Challenges** — Each challenge ID can have one command in flight per session.
+  Starting or accepting a challenge waits for an ongoing read before refreshing.
+  A change of account invalidates that refresh. Rejected proposals stay hidden
+  even if a pending read returns them again.
 - **Preferences**: theme and customization use SharedPreferences.
 - **Journeys**: the editorial catalog lives in
   `features/parcours/data/journey_catalog.dart`. `JourneyProvider` retains one

@@ -1,8 +1,8 @@
 # Mobile design system
 
 The interface uses Material 3, bundled Poppins fonts, and shared Liquid Glass
-components. `AppTheme` provides light, dark, and system themes, persisted by
-`ThemeProvider`.
+components. `AppTheme` builds both themes from a shared set of component styles
+and two color schemes. `ThemeProvider` persists the light, dark or system preference.
 
 ## Sources and components
 
@@ -13,7 +13,8 @@ components. `AppTheme` provides light, dark, and system themes, persisted by
 | `core/theme/app_dimensions.dart` | Spacing grid, radii, and sizes |
 | `core/glass/elyrii_glass_surface.dart` and `glass_role.dart` | Shared material and glass roles |
 | `core/widgets/glass/liquid_glass_button.dart` | Shared buttons |
-| `core/widgets/accessible_action.dart` | Keyboard activation, focus, and action state |
+| `core/widgets/pressable.dart` | Touch, keyboard, semantics, haptics and reduced motion for actions and dock items |
+| `core/widgets/accessible_action.dart` | Focus rings and the minimum 48-point action target |
 | `core/widgets/elyrii_page_header.dart` | Scrolling page frame and header |
 | `core/theme/app_motion.dart` | Shared durations and easing curves |
 | `app/router/app_shell.dart` | Persistent navigation and dock |
