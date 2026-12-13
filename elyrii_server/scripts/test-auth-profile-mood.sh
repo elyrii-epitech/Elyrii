@@ -58,7 +58,6 @@ if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
         -c 'ALTER TABLE context_extraction_jobs ADD COLUMN source_revision integer DEFAULT 1 NOT NULL'
     unset REDPANDA_URL REDPANDA_HOST KAFKA_BROKER_URL
     export ENABLE_KAFKA_CONSUMERS=true KAFKA_BROKER="127.0.0.1:${QUEST_TEST_KAFKA_PORT:-19092}"
-    export AI_BASE_URL="http://127.0.0.1:${QUEST_TEST_MODEL_PORT:-11593}" AI_MODEL=quest-fixture
     broker_id=$(docker run --rm -d -p "$KAFKA_BROKER:9092" docker.redpanda.com/redpandadata/redpanda:latest \
         redpanda start --overprovisioned --smp 1 --memory 1G --reserve-memory 0M --check=false \
         --kafka-addr PLAINTEXT://0.0.0.0:9092 --advertise-kafka-addr "PLAINTEXT://$KAFKA_BROKER")
@@ -66,14 +65,20 @@ if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
         if docker exec "$broker_id" rpk cluster info -X brokers=localhost:9092 >/dev/null 2>&1; then break; fi
         sleep 0.3
     done
-    bun --no-env-file run scripts/quest-fixture-model.ts >"$runtime/model.log" 2>&1 &
-    model_pid=$!
-    for attempt in {1..100}; do
-        if ! kill -0 "$model_pid" 2>/dev/null; then cat "$runtime/model.log"; exit 1; fi
-        if curl -fs "$AI_BASE_URL/health" >/dev/null; then break; fi
-        sleep 0.2
-    done
-    curl -fs "$AI_BASE_URL/health" >/dev/null
+    if [[ "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
+        export AI_BASE_URL="${AI_BASE_URL:-http://127.0.0.1:11434}" AI_MODEL="${AI_MODEL:?Set AI_MODEL to the installed Ollama model}"
+        bun --no-env-file run scripts/quest-fixture-model.ts
+    else
+        export AI_BASE_URL="http://127.0.0.1:${QUEST_TEST_MODEL_PORT:-11593}" AI_MODEL=quest-fixture
+        bun --no-env-file run scripts/quest-fixture-model.ts >"$runtime/model.log" 2>&1 &
+        model_pid=$!
+        for attempt in {1..100}; do
+            if ! kill -0 "$model_pid" 2>/dev/null; then cat "$runtime/model.log"; exit 1; fi
+            if curl -fs "$AI_BASE_URL/health" >/dev/null; then break; fi
+            sleep 0.2
+        done
+        curl -fs "$AI_BASE_URL/health" >/dev/null
+    fi
     "${QUEST_PYTHON:-python3}" -B ../elyrii_ai/quest_worker.py >"$runtime/worker.log" 2>&1 &
     worker_pid=$!
 else
@@ -114,18 +119,24 @@ elif [[ "${MOBILE_TEST_SCOPE:-}" == challenges ]]; then
     export CHALLENGES_INTEGRATION=1
     bun --no-env-file test --timeout 30000 modules/quest/challenges-connected.integration.test.ts
     flutter_connected_tests=(test/frontend/challenges_connected_test.dart)
+    if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
+        flutter_connected_tests+=(test/frontend/quest_garden_connected_test.dart)
+    fi
     ios_connected_test=integration_test/challenges_connected_test.dart
+elif [[ "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
+    flutter_connected_tests=(test/frontend/quest_garden_connected_test.dart)
 else
     bun --no-env-file test --timeout 30000 modules/user/auth-profile-mood.integration.test.ts modules/auth/auth-database.integration.test.ts modules/journal/journal-connected.integration.test.ts
     flutter_connected_tests=(test/frontend/auth_profile_mood_connected_test.dart test/frontend/journal_connected_test.dart)
     ios_connected_test=integration_test/auth_profile_mood_test.dart
 fi
-if [[ "${RUN_FLUTTER_CONNECTED_TEST:-1}" == 1 ]]; then
+if [[ "${RUN_FLUTTER_CONNECTED_TEST:-1}" == 1 || "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
     (cd ../elyrii_app && flutter test --no-pub "${flutter_connected_tests[@]}" \
         --dart-define=QUEST_INTEGRATION="${QUEST_INTEGRATION:-0}" \
+        --dart-define=ELYRII_API_URL="$MOBILE_TEST_API_URL" \
         --dart-define=MOBILE_API_INTEGRATION=true --dart-define=MOBILE_TEST_API_URL="$MOBILE_TEST_API_URL")
 fi
-if [[ -n "${IOS_SIMULATOR_UDID:-}" ]]; then
+if [[ -n "${IOS_SIMULATOR_UDID:-}" && "${MOBILE_TEST_SCOPE:-}" != quest-garden-live ]]; then
     (cd ../elyrii_app && flutter test --no-pub "${IOS_CONNECTED_TEST:-$ios_connected_test}" \
         -d "$IOS_SIMULATOR_UDID" --dart-define=ELYRII_ENV=development --dart-define=ELYRII_API_URL="$MOBILE_TEST_API_URL" \
         --dart-define=HOLD_CHALLENGES_QA_FRAME="${HOLD_CHALLENGES_QA_FRAME:-false}" \
