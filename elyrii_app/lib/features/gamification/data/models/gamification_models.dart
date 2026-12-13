@@ -1,7 +1,5 @@
 import '../../../../core/data/json_contract.dart';
 
-import 'package:flutter/material.dart';
-
 class ChallengeTemplate {
   final String id;
   final String title;
@@ -49,23 +47,6 @@ class ChallengeTemplate {
     );
   }
 
-  IconData get icon {
-    final firstType = switch (conditions) {
-      [{'type': final String type}, ...] => type,
-      _ => '',
-    };
-    if (firstType.startsWith('mood_streak') ||
-        firstType.startsWith('journal_streak')) {
-      return Icons.local_fire_department_rounded;
-    }
-    if (firstType.startsWith('mood')) return Icons.mood_rounded;
-    if (firstType.startsWith('journal')) return Icons.menu_book_rounded;
-    if (firstType == 'mood_and_journal_same_day') {
-      return Icons.self_improvement_rounded;
-    }
-    return Icons.star_rounded;
-  }
-
   static int _parseInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -73,8 +54,6 @@ class ChallengeTemplate {
     return 50;
   }
 }
-
-enum ChallengeStatus { pending, active, completed, rejected, unknown }
 
 class UserChallenge {
   final String id;
@@ -136,12 +115,6 @@ class UserChallenge {
   String get displayTitle => template?.title ?? 'Défi';
   String get displayDescription => template?.description ?? '';
 
-  ChallengeStatus get state => ChallengeStatus.values.firstWhere(
-    (value) => value.name.toUpperCase() == status,
-    orElse: () => ChallengeStatus.unknown,
-  );
-
-  bool get isActive => status == 'ACTIVE';
   bool get isCompleted => status == 'COMPLETED';
 
   double get progressFraction {

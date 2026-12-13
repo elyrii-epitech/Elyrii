@@ -214,7 +214,7 @@ class _ChatMascot extends StatelessWidget {
         ),
         hasMascot
             ? MascotWithAccessories(
-                config: const Mascot3DConfig.chatbotFull(),
+                config: const Mascot3DConfig(),
                 width: size,
                 height: size,
                 live: live,

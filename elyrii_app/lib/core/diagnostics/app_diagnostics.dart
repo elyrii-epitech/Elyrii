@@ -8,25 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../network/api_exception.dart';
 
 abstract final class AppDiagnostics {
+  static const _limit = 100;
+  static const _retention = Duration(days: 7);
   static const _key = 'technical_diagnostics_v1';
-  static final Queue<({String event, String category})> _events = Queue();
   static final Queue<Map<String, String>> _stored = Queue();
   static Future<void> _writes = Future.value();
   static SharedPreferences? _preferences;
   static void Function(String event, String category)? sink;
-  static List<({String event, String category})> get events =>
-      List.unmodifiable(_events);
   static Future<void> initialize() async {
     await _writes;
     final prefs = _preferences = await SharedPreferences.getInstance();
     _stored.clear();
-    final cutoff = DateTime.now().subtract(const Duration(days: 7));
+    final cutoff = DateTime.now().subtract(_retention);
     try {
       final history = jsonDecode(prefs.getString(_key) ?? '[]') as List;
       for (final row in history) {
         final item = Map<String, String>.from(row as Map);
         if (!DateTime.parse(item['at']!).isBefore(cutoff) &&
-            _stored.length < 100) {
+            _stored.length < _limit) {
           _stored.add(item);
         }
       }
@@ -37,7 +36,7 @@ abstract final class AppDiagnostics {
   }
 
   static void _prune() {
-    final cutoff = DateTime.now().subtract(const Duration(days: 7));
+    final cutoff = DateTime.now().subtract(_retention);
     _stored.removeWhere((item) => DateTime.parse(item['at']!).isBefore(cutoff));
   }
 
@@ -56,9 +55,7 @@ abstract final class AppDiagnostics {
     final category = error is ApiException
         ? error.kind.name
         : error.runtimeType.toString();
-    if (_events.length == 100) _events.removeFirst();
-    _events.add((event: event, category: category));
-    if (_stored.length == 100) _stored.removeFirst();
+    if (_stored.length == _limit) _stored.removeFirst();
     _stored.add({
       'event': event,
       'category': category,
@@ -76,14 +73,11 @@ abstract final class AppDiagnostics {
     _persist();
     await _writes;
     final info = await PackageInfo.fromPlatform();
-    final cutoff = DateTime.now().subtract(const Duration(days: 7));
     return {
       'schemaVersion': 1,
       'version': info.version,
       'build': info.buildNumber,
-      'events': _stored
-          .where((item) => DateTime.parse(item['at']!).isAfter(cutoff))
-          .toList(),
+      'events': _stored.map(Map<String, String>.of).toList(),
     };
   }
 }

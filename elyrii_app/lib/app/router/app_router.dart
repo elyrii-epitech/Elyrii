@@ -18,7 +18,7 @@ import '../../features/profile_setup/presentation/pages/profile_setup_page.dart'
 import '../../features/profile_setup/presentation/pages/profile_page.dart';
 import '../../features/reviews/presentation/pages/reviews_page.dart';
 import '../../features/settings/pages/settings_page.dart';
-import 'app_routes.dart';
+import '../../routes/app_routes.dart';
 import 'app_shell.dart';
 import 'page_transitions.dart';
 

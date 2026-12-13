@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/config/dev_session.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/services/secure_storage_service.dart';
@@ -287,7 +288,9 @@ class AuthProvider extends ChangeNotifier {
           await _credentials(() async {
             if (_current(revision)) await _storage.clearAuthData();
           });
-        } catch (_) {}
+        } catch (error) {
+          AppDiagnostics.record('auth_cleanup_failed', error);
+        }
       }
       _fail(revision, e);
       return false;

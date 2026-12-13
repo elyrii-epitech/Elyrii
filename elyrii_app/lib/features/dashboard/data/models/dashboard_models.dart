@@ -132,12 +132,6 @@ class DashboardStats {
           .toList(),
     );
   }
-
-  double get completionRate {
-    final attempts = completedChallengesCount + activeChallengesCount;
-    if (attempts == 0) return 0.0;
-    return completedChallengesCount / attempts;
-  }
 }
 
 class DashboardData {

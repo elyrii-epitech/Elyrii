@@ -110,7 +110,9 @@ class AuthRepository {
       } else {
         await _client.post(ApiConfig.logoutUrl);
       }
-    } on ApiException {}
+    } on ApiException catch (error) {
+      AppDiagnostics.record('logout_request_failed', error);
+    }
   }
 
   Future<AuthResult> refresh(String refreshToken) async => decodeResponse(

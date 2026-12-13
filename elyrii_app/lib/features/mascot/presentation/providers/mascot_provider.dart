@@ -77,7 +77,6 @@ class MascotProvider extends ChangeNotifier {
     _notify();
   }
 
-  bool _isLoading = false;
   bool _isSyncing = false;
   String? _error;
 
@@ -128,7 +127,6 @@ class MascotProvider extends ChangeNotifier {
     _customizationFinalization = null;
     _mascot = MascotModel.defaultMascot();
     _pendingSync = false;
-    _isLoading = false;
     _isSyncing = false;
     _error = null;
     _hasGreeted = false;
@@ -138,11 +136,6 @@ class MascotProvider extends ChangeNotifier {
     _notify();
   }
 
-  void resetSession() {
-    if (_sessionBound && _userId == null && !_isDemo) return;
-    _changeSession(null, false);
-  }
-
   Future<void> _migrateLegacy(int session) => _repository.migrateLegacy(
     storageScope,
     () => !_disposed && session == _sessionRevision,
@@ -150,7 +143,6 @@ class MascotProvider extends ChangeNotifier {
 
   MascotModel get mascot => _mascot;
 
-  bool get isLoading => _isLoading;
   bool get isSyncing => _isSyncing;
   String? get error => _error;
 
@@ -295,7 +287,6 @@ class MascotProvider extends ChangeNotifier {
   }
 
   Future<void> _loadMascot(int session) async {
-    _isLoading = true;
     _error = null;
     _notify();
 
@@ -303,13 +294,11 @@ class MascotProvider extends ChangeNotifier {
     if (_disposed || session != _sessionRevision) return;
 
     if (!_canSync) {
-      _isLoading = false;
       _notify();
       return;
     }
 
     if (_pendingSync) {
-      _isLoading = false;
       _notify();
       unawaited(_syncToBackend());
       return;
@@ -331,7 +320,6 @@ class MascotProvider extends ChangeNotifier {
       }
     } finally {
       if (session == _sessionRevision) {
-        _isLoading = false;
         _notify();
       }
     }

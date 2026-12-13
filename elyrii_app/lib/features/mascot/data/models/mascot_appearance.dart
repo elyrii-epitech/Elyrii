@@ -21,8 +21,6 @@ class MascotAppearance {
     return RegExp(r'^[0-9A-F]{6}$').hasMatch(hex) ? '#$hex' : null;
   }
 
-  String? colorFor(MascotColorPart part) => colors[part.name];
-
   MascotAppearance withFinish(MascotFinish value) =>
       MascotAppearance(colors: colors, finish: value);
 
@@ -39,7 +37,7 @@ class MascotAppearance {
       }
     }
     return MascotAppearance(
-      colors: Map.unmodifiable(colors),
+      colors: colors,
       finish: MascotFinish.values.firstWhere(
         (value) => value.name == json['finish'],
         orElse: () => MascotFinish.velours,

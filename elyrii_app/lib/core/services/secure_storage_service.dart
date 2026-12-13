@@ -78,8 +78,6 @@ class SecureStorageService {
     }
   }
 
-  Future<bool> containsKey({required String key}) async =>
-      await read(key: key) != null;
   Future<bool> isProfileSetupCompletedFor(String owner) async =>
       await read(key: '${_profileSetupKey}_$owner') == 'true';
   Future<void> setProfileSetupCompleted() async {

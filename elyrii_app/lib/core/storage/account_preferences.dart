@@ -31,7 +31,9 @@ abstract final class AccountPreferences {
         try {
           final cache = jsonDecode(prefs.getString(key) ?? 'null');
           belongsToOwner = cache is Map && cache['owner'] == owner;
-        } on FormatException {}
+        } on FormatException {
+          continue;
+        }
       }
       if (belongsToOwner && !await prefs.remove(key)) {
         throw StateError('Account preference removal refused');

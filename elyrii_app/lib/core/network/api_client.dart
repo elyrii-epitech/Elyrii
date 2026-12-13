@@ -348,7 +348,6 @@ class ApiClient {
     throw ApiException(
       statusCode: response.statusCode,
       message: message is String ? message : 'Le service a refusé la demande.',
-      body: body,
     );
   }
 
@@ -363,11 +362,11 @@ class ApiClient {
     return MediaType('application', 'octet-stream');
   }
 
-  String urlWithoutTrailingSlash(String url) =>
+  String _urlWithoutTrailingSlash(String url) =>
       url.endsWith('/') ? url.substring(0, url.length - 1) : url;
   Future<void> checkHealth() async {
     await get(
-      '${urlWithoutTrailingSlash(ApiConfig.baseUrl)}/openapi.json',
+      '${_urlWithoutTrailingSlash(ApiConfig.baseUrl)}/openapi.json',
       auth: false,
     );
   }

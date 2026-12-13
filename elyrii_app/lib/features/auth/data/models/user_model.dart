@@ -27,11 +27,4 @@ class UserModel {
     'firstName': firstName,
     'lastName': lastName,
   };
-
-  String get displayName {
-    if (firstName != null && firstName!.isNotEmpty) {
-      return firstName!;
-    }
-    return email.split('@').first;
-  }
 }

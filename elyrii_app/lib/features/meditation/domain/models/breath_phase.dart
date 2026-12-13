@@ -7,17 +7,6 @@ class BreathPhase {
   final int seconds;
   final String label;
   final BreathAction action;
-
-  IconData get icon {
-    switch (action) {
-      case BreathAction.expand:
-        return Icons.arrow_outward_rounded;
-      case BreathAction.contract:
-        return Icons.arrow_downward_rounded;
-      case BreathAction.hold:
-        return Icons.pause_rounded;
-    }
-  }
 }
 
 enum BreathingType {
