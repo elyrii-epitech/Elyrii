@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_text_styles.dart';
+import 'pressable.dart';
 
 class GlassNavItem {
   final IconData icon;
@@ -55,7 +56,7 @@ class GlassNavigationBar extends StatelessWidget {
   );
 }
 
-class _GlassNavItemView extends StatefulWidget {
+class _GlassNavItemView extends StatelessWidget {
   final GlassNavItem item;
   final bool isSelected;
   final bool isDark;
@@ -70,108 +71,60 @@ class _GlassNavItemView extends StatefulWidget {
   });
 
   @override
-  State<_GlassNavItemView> createState() => _GlassNavItemViewState();
-}
-
-class _GlassNavItemViewState extends State<_GlassNavItemView> {
-  bool _isPressed = false;
-  bool _showFocus = false;
-
-  void _activate() {
-    ElyriiHaptics.selection();
-    widget.onItemSelected(widget.item.index);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final tint = widget.isDark ? AppColors.primaryDark : AppColors.primary;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final tint = AppColors.primaryText(isDark);
     final label = context.textPrimary;
-    final color = widget.isSelected ? tint : label;
-
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      button: true,
-      selected: widget.isSelected,
-      onTap: _activate,
-      label:
-          'Onglet ${widget.item.label}, ${widget.item.index + 1} sur ${widget.totalItems}',
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: (value) => setState(() => _showFocus = value),
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              _activate();
-              return null;
-            },
+    final color = isSelected ? tint : label;
+    return Pressable(
+      selected: isSelected,
+      label: 'Onglet ${item.label}, ${item.index + 1} sur $totalItems',
+      onPressed: () => onItemSelected(item.index),
+      haptic: ElyriiHaptics.selection,
+      duration: AppMotion.dockPress,
+      pressedScale: .96,
+      curve: AppMotion.dockPressCurve,
+      builder: (focused) => Center(
+        child: Container(
+          width: AppDimensions.dockItemWidth,
+          constraints: const BoxConstraints(
+            minHeight: AppDimensions.dockItemHeight,
           ),
-          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-            onInvoke: (_) {
-              _activate();
-              return null;
-            },
+          padding: const EdgeInsets.symmetric(
+            vertical: AppDimensions.dockItemPadding,
           ),
-        },
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          behavior: HitTestBehavior.opaque,
-          onTap: _activate,
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          child: AnimatedScale(
-            scale: _isPressed && !media.disableAnimations ? 0.96 : 1,
-            duration: media.disableAnimations
-                ? Duration.zero
-                : AppMotion.dockPress,
-            curve: AppMotion.dockPressCurve,
-            child: Center(
-              child: Container(
-                width: AppDimensions.dockItemWidth,
-                constraints: const BoxConstraints(
-                  minHeight: AppDimensions.dockItemHeight,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimensions.dockItemPadding,
-                ),
-                decoration: BoxDecoration(
-                  color: widget.isSelected
-                      ? AppColors.dockSelection(widget.isDark)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppDimensions.radius26),
-                  border:
-                      _showFocus || (media.highContrast && widget.isSelected)
-                      ? Border.all(
-                          color: _showFocus ? tint : label,
-                          width: AppDimensions.borderWidthThin,
-                        )
-                      : null,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      widget.item.icon,
-                      fill: widget.isSelected ? 1 : 0,
-                      size: AppDimensions.dockIcon,
-                      color: color,
-                    ),
-                    const SizedBox(height: AppDimensions.dockItemGap),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        widget.item.label,
-                        maxLines: 1,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.dockLabel(color: color),
-                      ),
-                    ),
-                  ],
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.dockSelection(isDark)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDimensions.radius26),
+            border: focused || (highContrast && isSelected)
+                ? Border.all(
+                    color: focused ? tint : label,
+                    width: AppDimensions.borderWidthThin,
+                  )
+                : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                item.icon,
+                fill: isSelected ? 1 : 0,
+                size: AppDimensions.dockIcon,
+                color: color,
+              ),
+              const SizedBox(height: AppDimensions.dockItemGap),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.dockLabel(color: color),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
