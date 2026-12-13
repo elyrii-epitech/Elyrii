@@ -1,0 +1,71 @@
+# Password reset by email (#296)
+
+Backend-only implementation; the existing mobile screens and JSON contract are unchanged.
+All URLs below are relative to the gateway.
+
+1. `POST /auth/password-reset/request` with `{"email":"user@example.com"}`.
+   Returns `202` with the same message for registered and unknown addresses. Delivery
+   runs asynchronously; acceptance does not guarantee inbox delivery. Unconfigured
+   or invalid mail settings return `503` before account lookup.
+2. The email contains a copyable, single-use code valid for 15 minutes.
+3. `POST /auth/password-reset/confirm` with `{"code":"<emailed-code>","password":"<new-password>"}`.
+   Returns `200` on success, `400` for invalid/expired/reused codes or invalid input,
+   and `503` for storage failure. Passwords must contain 12–128 characters.
+   The user signs in again using their new password.
+
+## Direct SMTP
+
+Configure these only in the backend process/container environment, through the
+deployment secret store or an untracked env file. Do not put credentials in the app.
+
+| Variable | Value |
+| --- | --- |
+| `PASSWORD_RESET_MAIL_PROVIDER` | `smtp` (automatically selected when `SMTP_HOST` is set) |
+| `SMTP_HOST` | Mail provider hostname |
+| `SMTP_PORT` | `587` by default; `465` for implicit TLS |
+| `SMTP_SECURE` | `false` for STARTTLS, `true` for implicit TLS; inferred from port if omitted |
+| `SMTP_USER` | SMTP authentication username |
+| `SMTP_PASSWORD` | SMTP authentication password or provider app password |
+| `SMTP_FROM` | Single sender email address authorized by the provider |
+
+STARTTLS is mandatory when implicit TLS is off. Certificates are verified, TLS
+must be at least 1.2, and connection/greeting/socket timeouts are 10 seconds.
+SMTP debug logging and attachment file/URL access are disabled. The plain-text
+French template includes the code, lifetime, and instructions to ignore an
+unsolicited request; it never includes a password or tracking link.
+
+## Existing webhook
+
+Use `PASSWORD_RESET_MAIL_PROVIDER=webhook`, `PASSWORD_RESET_MAIL_WEBHOOK` and
+`PASSWORD_RESET_MAIL_SECRET` to retain the existing integration. If `SMTP_HOST` is
+absent, the webhook remains the default. The URL must use HTTPS and contain no
+credentials, query, or fragment. Redirects fail; a non-2xx response or a 10-second
+timeout invalidates the issued code. JSON remains
+`{"template":"password-reset","to":"user@example.com","code":"...","expiresInMinutes":15}`
+with `Authorization: Bearer <server-secret>`.
+
+## Persistence and validation
+
+No new migration is needed: apply the existing `0006_native_auth_recovery.sql`.
+Only SHA-256 code hashes reach PostgreSQL. Issuance has an atomic one-minute
+per-account cooldown, and a new code replaces the old one. Confirmation consumes
+the hash, updates the Argon2id password and deletes all refresh sessions in one
+transaction. Existing access tokens retain their configured short lifetime.
+Delivery failure deletes only its own hash, preserving a newer concurrent reset.
+Existing request body limits and per-process IP quotas still apply; replicas need
+shared gateway/provider quotas. `PASSWORD_RESET_TRUSTED_PROXY_IPS` must contain
+only actual trusted peers when forwarded IPs are used.
+
+Run from `elyrii_server/`:
+
+```sh
+bun --no-env-file test modules/auth/password-reset.service.test.ts modules/auth/password-reset.rate-limit.test.ts modules/auth/password-reset.mailer.test.ts
+bun run test:password-reset
+bun run build
+```
+
+The database runner requires local PostgreSQL binaries (`POSTGRES_BINDIR` may
+override `pg_config --bindir`). It creates and stops its own disposable loopback
+cluster, and does not load a `.env` file. Tests use captured email delivery and
+mock SMTP/webhook boundaries. Real inbox delivery still requires provider
+configuration and a staging check; these tests do not send real messages.

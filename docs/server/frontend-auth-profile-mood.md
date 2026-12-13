@@ -65,8 +65,8 @@ HTTPS API origin and configure `EMAIL_VERIFICATION_MAIL_WEBHOOK` plus
 `expiresInMinutes`. Activation links use a fragment token, consumed by the
 confirmation page through POST; the token never needs to appear in access logs.
 
-Recovery requires `PASSWORD_RESET_MAIL_WEBHOOK` and
-`PASSWORD_RESET_MAIL_SECRET`; its template is `password-reset`, with `to`,
+Recovery supports direct SMTP or the existing HTTPS webhook; see
+[password reset configuration](password-reset.md). The webhook template is `password-reset`, with `to`,
 `code` and `expiresInMinutes`. The activation sender can use the recovery
 configuration as a fallback. Webhooks require HTTPS and reject redirects.
 No real email is sent by these tests. Unconfigured mail returns an unavailable
