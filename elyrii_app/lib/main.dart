@@ -59,7 +59,6 @@ Future<AppDependencies> initializeApplication() async {
       initializeDateFormatting('fr'),
       initializeDateFormatting('en'),
       MascotPosterStore.initialize(),
-      // Premium glass is capped off below, so its shaders are never drawn.
       LiquidGlassWidgets.initialize(
         warmUpMode: GlassWarmUpMode.never,
         enablePerformanceMonitor: false,
@@ -87,8 +86,6 @@ Future<AppDependencies> initializeApplication() async {
   }
 }
 
-/// Keep the native image until the matching Flutter artwork is decoded.
-/// Startup continues behind the animation, including session restoration.
 class ApplicationBootstrap extends StatefulWidget {
   final Future<AppDependencies> Function()? initialize;
   const ApplicationBootstrap({super.key, this.initialize});

@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../glass_bar_button.dart';
 
-/// Shared back control for pushed pages, including pages with unsaved changes.
 class ElyriiBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
-
   const ElyriiBackButton({super.key, this.onPressed});
 
   @override

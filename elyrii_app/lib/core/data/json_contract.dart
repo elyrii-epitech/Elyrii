@@ -1,4 +1,3 @@
-/// Validate fields that identify a persisted resource; tolerate unknown options.
 String requiredJsonString(Object? value, String field) {
   if (value is! String || value.trim().isEmpty) {
     throw FormatException('Missing or invalid $field');
@@ -14,7 +13,6 @@ DateTime requiredJsonDate(Object? value, String field) {
   throw FormatException('Missing or invalid $field');
 }
 
-/// Recursively detach JSON-shaped snapshots from mutable caller collections.
 dynamic freezeJson(dynamic value) {
   if (value is Map) {
     return Map<String, dynamic>.unmodifiable({

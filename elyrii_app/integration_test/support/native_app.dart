@@ -4,7 +4,6 @@ import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
 import 'package:elyrii_app/features/dashboard/presentation/pages/dashboard_page.dart';
 import 'package:elyrii_app/main.dart' as app;
 
-/// Waits for a specific state without settling the app's repeating animations.
 Future<void> waitFor(
   WidgetTester tester,
   bool Function() condition, {
@@ -38,7 +37,6 @@ Future<void> tapVisible(WidgetTester tester, Finder target) async {
   await tester.pump();
 }
 
-/// Uses the real bootstrap and guest onboarding on native screens.
 Future<void> startDemoApp(WidgetTester tester) async {
   app.main();
   await waitFor(

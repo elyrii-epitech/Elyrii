@@ -14,14 +14,12 @@ final class JourneyNoAction extends JourneyAction {
 
 final class JourneyJournalAction extends JourneyAction {
   final String prompt;
-
   const JourneyJournalAction({required this.prompt});
 }
 
 final class JourneyMeditationAction extends JourneyAction {
   final String programId;
   final int durationMinutes;
-
   const JourneyMeditationAction({
     required this.programId,
     required this.durationMinutes,
@@ -34,7 +32,6 @@ final class JourneyStep {
   final String instructions;
   final int durationMinutes;
   final JourneyAction action;
-
   const JourneyStep({
     required this.stepId,
     required this.title,
@@ -71,7 +68,6 @@ final class JourneyEnrollment {
   final DateTime startedAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
-
   const JourneyEnrollment({
     required this.enrollmentId,
     required this.path,

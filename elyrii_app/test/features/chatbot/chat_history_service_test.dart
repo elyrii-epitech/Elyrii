@@ -161,7 +161,6 @@ void main() {
         containsAll([legacy.id, sent.id, reply.id]),
       );
 
-      // A subsequent server deletion removes acknowledged rows only.
       await history.cacheRemoteMessages('a', session.id, []);
       expect((await history.messages('a', session.id)).single.id, legacy.id);
     },

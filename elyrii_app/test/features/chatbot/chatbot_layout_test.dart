@@ -197,7 +197,6 @@ void main() {
           dark ? '' : 'J’aimerais parler de ma journée',
         );
 
-        // AppShell reserves the dock while closed and drops it on the first IME frame.
         tester.view.padding = const FakeViewPadding(bottom: 68);
         await tester.pump();
         final restingBottom = tester.getBottomRight(composer).dy;
@@ -341,7 +340,6 @@ void main() {
       );
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // The short viewport keeps the editable field and Send reachable.
       expect(
         find.byTooltip('Envoyer le message').hitTestable(),
         findsOneWidget,
@@ -350,7 +348,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // New conversation lives in the header, which returns with the space.
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.byType(ElyriiHeaderBar), findsOneWidget);
@@ -393,7 +390,6 @@ void main() {
         greaterThanOrEqualTo(48),
       );
 
-      // Even with a status bar, deeper keyboard, and multiline text, the line stays unclipped.
       await tester.enterText(
         input,
         'Bonjour Elyrii\nDeuxième ligne\nTroisième',

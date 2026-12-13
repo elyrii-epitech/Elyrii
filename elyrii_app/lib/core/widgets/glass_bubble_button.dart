@@ -14,10 +14,8 @@ class GlassBubbleButton extends StatelessWidget {
   final bool isDark;
   final bool isSelected;
   final String? tooltip;
-
   final String? iconAsset;
   final double iconAssetSize;
-
   const GlassBubbleButton({
     super.key,
     required this.icon,
@@ -82,7 +80,6 @@ class _GlassBubbleInteraction extends StatefulWidget {
   final String? label;
   final bool reduceMotion;
   final Color focusColor;
-
   const _GlassBubbleInteraction({
     required this.child,
     required this.onTap,

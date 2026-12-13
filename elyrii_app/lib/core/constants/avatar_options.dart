@@ -1,22 +1,16 @@
-/// A null profile image uses the user's initials. The historical mascot ID
-/// still identifies the default option in stored profiles.
 class AvatarOption {
   final String id;
   final String? url;
   final bool isMascot;
-
   const AvatarOption({required this.id, this.url, this.isMascot = false});
-
   static const AvatarOption mascot = AvatarOption(
     id: '__mascotte__',
     isMascot: true,
   );
 }
 
-/// Special marker indicating that the user uses the mascot avatar.
 const String kMascotAvatarId = '__mascotte__';
 
-/// Preset avatars offered during onboarding and editing.
 const List<AvatarOption> kAvatarOptions = [
   AvatarOption.mascot,
   AvatarOption(
@@ -53,7 +47,6 @@ const List<AvatarOption> kAvatarOptions = [
   ),
 ];
 
-/// Whether [pfp] selects the mascot: null, empty, or the mascot marker.
 bool isMascotAvatar(String? pfp) {
   if (pfp == null || pfp.isEmpty) return true;
   return pfp == kMascotAvatarId;
@@ -72,19 +65,12 @@ String localAvatarFilePath(String pfp) {
   return pfp;
 }
 
-/// Sentinel returned by AvatarPickerPage on cancellation/back navigation.
-/// Distinguishes cancellation, which changes nothing, from explicitly selecting
-/// the default avatar with null pfp.
 const String kAvatarPickerCancelled = '__avatar_picker_cancelled__';
 
-/// Finds a preset ID from its URL. Returns [kMascotAvatarId] when no preset
-/// matches, including mascot and custom images.
 String avatarIdFromPfp(String? pfp) {
   if (isMascotAvatar(pfp)) return kMascotAvatarId;
-  // pfp peut etre une URL de preset
   for (final option in kAvatarOptions) {
     if (option.url == pfp) return option.id;
   }
-  // Sinon c'est une image custom (path local ou autre URL)
   return '__custom__';
 }

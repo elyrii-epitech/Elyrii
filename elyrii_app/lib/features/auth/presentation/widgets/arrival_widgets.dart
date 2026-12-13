@@ -70,7 +70,6 @@ class ArrivalScene extends StatelessWidget {
     if (launch) {
       return LayoutBuilder(
         builder: (context, box) {
-          // Keep the sun in the frame on tall displays. Extend only the sky.
           final height = box.maxHeight.clamp(0.0, box.maxWidth * 1.36);
           final dark = Theme.of(context).brightness == Brightness.dark;
           final sky = AppColors.sectionSky(dark);
@@ -169,11 +168,8 @@ class ArrivalScene extends StatelessWidget {
     );
   }
 
-  // The meadow begins below the lake. Align the same point in the source
-  // image and in its viewport, even when BoxFit.cover crops a wide display.
   static const _meadowLine = .83;
   static const _meadowAlignment = Alignment(0, 2 * _meadowLine - 1);
-  // Transparent space underneath the feet in the square mascot viewport.
   static const _footInset = .115;
 
   Widget _character(BuildContext context, double size) {
@@ -184,7 +180,6 @@ class ArrivalScene extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         children: [
           Positioned(
-            // Center the ellipse on the contact point.
             bottom: size * _footInset - shadowWidth * .09,
             child: MascotContactShadow(
               width: shadowWidth,

@@ -12,19 +12,13 @@ import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../domain/civil_day.dart';
 import '../presentation/mood_presentation.dart';
 
-/// Rituals shared by Home and Garden.
 enum AccueilRitual { breathe, gratitude, walk, reachOut, water, music }
 
-/// Typed follow-up response; the first confirmed answer is retained.
 enum ThreadReply { ratherGood, notGreat }
 
-/// Home scene background, synchronized independently of the mascot look.
 enum MascotDecor { arches, hills, waves, clearing }
 
-/// Scene unlock rules shared by the dressing room and store.
 abstract final class MascotDecorRules {
-  /// Clearing unlocks after ten completed challenges, represented by Garden
-  /// flowers.
   static const clearingChallenges = 10;
 
   static int requiredChallenges(MascotDecor decor) =>
@@ -34,7 +28,6 @@ abstract final class MascotDecorRules {
       completedChallenges >= requiredChallenges(decor);
 }
 
-/// Rituals completed on a given day, with each completion time.
 class RitualDay {
   final CivilDay day;
   final Map<AccueilRitual, DateTime> completedAt;
@@ -44,7 +37,6 @@ class RitualDay {
   bool isDone(AccueilRitual ritual) => completedAt.containsKey(ritual);
 }
 
-/// Social steps for an ISO week, anchored to its actual Monday.
 class SocialWeek {
   final CivilDay monday;
   final int ideaIndex;
@@ -59,12 +51,10 @@ class SocialWeek {
   bool isDone(CivilDay day) => completedAt.containsKey(day);
 }
 
-/// Follow-up answer attached to a journal entry ID.
 class ThreadAnswer {
   final String entryId;
   final ThreadReply reply;
   final DateTime answeredAt;
-
   const ThreadAnswer({
     required this.entryId,
     required this.reply,
@@ -72,15 +62,12 @@ class ThreadAnswer {
   });
 }
 
-/// The Journal question explicitly selected by the user.
 class JournalQuestionPick {
   final CivilDay day;
   final int index;
   const JournalQuestionPick({required this.day, required this.index});
 }
 
-/// Frozen snapshot of Home facts. Missing reads stay `isLoading` or carry
-/// an error rather than substituting zero.
 class AccueilActivitySnapshot {
   final Map<CivilDay, RitualDay> rituals;
   final Map<CivilDay, SocialWeek> socialWeeks;
@@ -110,8 +97,6 @@ class AccueilActivitySnapshot {
        threadAnswers = Map.unmodifiable(threadAnswers ?? const {}),
        moodDays = Map.unmodifiable(moodDays ?? const {});
 
-  /// The question shown on [day]: the user's pick of that day, otherwise
-  /// a rotation derived from the date.
   int journalQuestionIndex(CivilDay day, int count) {
     final pick = journalQuestion;
     if (pick != null && pick.day == day) return pick.index % count;
@@ -119,7 +104,6 @@ class AccueilActivitySnapshot {
   }
 }
 
-/// Mutable local facts copied from a snapshot before being frozen again.
 class _Facts {
   final Map<CivilDay, RitualDay> rituals = {};
   final Map<CivilDay, SocialWeek> socialWeeks = {};
@@ -166,18 +150,11 @@ class _Facts {
       );
 }
 
-/// Account Home facts, with confirmed remote changes cached under
-/// `accueil-activities:v1`. Demo/guest facts and the separate daily mood mirror
-/// stay local. Existing device data initializes an empty server account once.
-/// Days older
-/// than 370 days are pruned and become unknown rather than zero. Writes use one
-/// queue; failures restore the confirmed snapshot and surface the error.
 class AccueilActivities extends ChangeNotifier {
   static const _documentVersion = 1;
   static const _purpose = 'accueil-activities:v1';
   static const _retentionDays = 370;
   static const _maxThreadAnswers = 50;
-
   final ContentCipher cipher;
   final SharedPreferences? preferences;
   final DateTime Function() now;
@@ -204,7 +181,6 @@ class AccueilActivities extends ChangeNotifier {
 
   AccueilActivitySnapshot get snapshot => _snapshot;
 
-  /// All accepted writes finish, even after an account change or deletion.
   Future<void> get flushed async {
     await Future.wait(_loads.toList());
     await _writes;
@@ -220,8 +196,6 @@ class AccueilActivities extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Switches accounts: invalidates the old read before the first `await` and
-  /// starts the new snapshot in a loading state.
   void onUserChanged({String? userId, bool isDemo = false}) {
     _session++;
     _revision++;
@@ -405,7 +379,6 @@ class AccueilActivities extends ChangeNotifier {
     _notify();
   }
 
-  /// Missing or unknown scenes fall back to Arches without unlocking rewards.
   @visibleForTesting
   static MascotDecor parseDecor(dynamic raw) =>
       MascotDecor.values.where((value) => value.name == raw).firstOrNull ??
@@ -497,8 +470,6 @@ class AccueilActivities extends ChangeNotifier {
     return JournalQuestionPick(day: day, index: index);
   }
 
-  /// Bind a delayed completion to the current session, even if the user
-  /// changes accounts while the activity is open or a write is pending.
   Future<bool> Function() completionFor(AccueilRitual ritual) {
     final session = _session;
     return () async {
@@ -511,8 +482,6 @@ class AccueilActivities extends ChangeNotifier {
     };
   }
 
-  /// Desired ritual state. Checking twice keeps the first time; unchecking and
-  /// checking again creates a new completion.
   Future<bool> setRitualDone({
     required CivilDay day,
     required AccueilRitual ritual,
@@ -554,7 +523,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Answers a follow-up, retaining the entry's first confirmed answer.
   Future<bool> answerThread({
     required String entryId,
     required ThreadReply reply,
@@ -573,8 +541,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// At most one social step per date; another click that day keeps the first
-  /// timestamp.
   Future<bool> completeSocialStep({required CivilDay day}) {
     final monday = mondayOf(day);
     final facts = _Facts.of(_snapshot);
@@ -595,7 +561,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Advances to the week's next social idea without changing the counter.
   Future<bool> nextSocialIdea({required CivilDay day}) {
     final monday = mondayOf(day);
     final facts = _Facts.of(_snapshot);
@@ -610,7 +575,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts, command: {'kind': 'socialIdea', 'day': day.isoDate});
   }
 
-  /// Records the day's confirmed mood; the last mood that day wins.
   Future<bool> recordMood({
     required CivilDay day,
     required MoodType mood,
@@ -625,8 +589,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts);
   }
 
-  /// Changes the scene. Locked scenes are rejected without writing; the
-  /// dressing room calls this only after saving the look.
   Future<bool> setDecor(MascotDecor decor, {required int completedChallenges}) {
     if (!MascotDecorRules.isUnlocked(decor, completedChallenges)) {
       return Future.value(false);
@@ -637,7 +599,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts, command: {'kind': 'decor', 'decor': decor.name});
   }
 
-  /// Shows the next Journal question for [day], among [count] questions.
   Future<bool> nextJournalQuestion({
     required CivilDay day,
     required int count,
@@ -654,7 +615,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Monday of [day]'s ISO week, used as the social-step key.
   static CivilDay mondayOf(CivilDay day) => day.addDays(-(day.weekday - 1));
 
   void _capThreadAnswers(Map<String, ThreadAnswer> answers) {
@@ -709,7 +669,6 @@ class AccueilActivities extends ChangeNotifier {
     };
   }
 
-  /// Prunes old facts: 370-day retention and 50 answers.
   void _prune(_Facts facts) {
     final cutoff = CivilDay.fromLocal(now()).addDays(-_retentionDays);
     facts.rituals.removeWhere((day, _) => day.isBefore(cutoff));
@@ -763,8 +722,6 @@ class AccueilActivities extends ChangeNotifier {
     try {
       await write;
     } catch (_) {
-      // Le document confirmé survit à l'échec ; l'erreur est visible et la
-      // commande peut être rejouée.
       if (!_disposed && revision == _revision) {
         if (owner != null && command != null) _remoteReady = false;
         _snapshot = confirmed.snapshot(
@@ -783,7 +740,6 @@ class AccueilActivities extends ChangeNotifier {
     return revision == _revision;
   }
 
-  /// Removes a deleted account's document after pending writes finish.
   Future<void> deleteOwner(String userId) async {
     await flushed;
     final prefs = await _prefs;

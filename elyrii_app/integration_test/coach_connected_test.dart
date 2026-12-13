@@ -231,8 +231,6 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      // Prove restoration from the backend after removing only this fixture's
-      // cached journey, rather than reading the same preferences again.
       await (await SharedPreferences.getInstance()).remove(
         'journey_progress_${Uri.encodeComponent(owner)}',
       );

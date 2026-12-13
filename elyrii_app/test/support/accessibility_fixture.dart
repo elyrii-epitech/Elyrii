@@ -1,5 +1,3 @@
-// Headless Flutter layout evidence. Native WebViews and plugins are mocked;
-// screenshots do not measure device performance or native 3D rendering.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';

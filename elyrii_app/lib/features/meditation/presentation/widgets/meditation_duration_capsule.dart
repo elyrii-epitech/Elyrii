@@ -17,8 +17,6 @@ class MeditationDurationCapsule extends StatelessWidget {
     required this.onChanged,
   });
 
-  // Use the same cell width for wrapping and for deciding whether the
-  // selector fits in the pinned header, including the expanded border.
   static int columnsFor(double availableWidth, TextScaler scaler) {
     final cellWidth = scaler.scale(13) * 4.7;
     if (availableWidth >=

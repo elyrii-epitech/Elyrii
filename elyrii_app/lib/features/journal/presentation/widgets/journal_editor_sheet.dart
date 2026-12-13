@@ -21,7 +21,6 @@ import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import 'journal_sheets.dart';
 
-/// The board's writing fields have no box, fill or underline.
 InputDecoration _bare(String hint, TextStyle hintStyle) => InputDecoration(
   hintText: hint,
   hintStyle: hintStyle,
@@ -33,21 +32,13 @@ InputDecoration _bare(String hint, TextStyle hintStyle) => InputDecoration(
   contentPadding: EdgeInsets.zero,
 );
 
-/// Shared editor: Journal embeds it in its composer; Home and Coach open it
-/// with [showJournalEditor]. It autosaves, keeps an encrypted draft per
-/// account and creates each entry once.
 class JournalEditorSheet extends StatefulWidget {
   final JournalProvider provider;
   final JournalEntry? entry;
   final String? draftKey;
-
-  /// The writing prompt shown above the page of a new entry.
   final String? initialPrompt;
   final MoodType? initialMood;
-
-  /// Embeds the shared editor in its source card without pushing a route.
   final VoidCallback? onClose;
-
   const JournalEditorSheet({
     super.key,
     required this.provider,
@@ -130,7 +121,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       final title = draft['title'] as String? ?? '';
       final content = draft['content'] as String? ?? '';
       if (title.isEmpty && content.isEmpty) return;
-      // Restoring both controllers must not itself trigger an autosave.
       _lastTitle = title;
       _titleController.text = title;
       _lastContent = content;
@@ -226,7 +216,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
 
     final title = _effectiveTitle;
     final content = _contentController.text.trim();
-    // An unknown historical mood stays as written until the user picks one.
     final mood = _mood?.name ?? widget.entry?.mood;
 
     final id = widget.entry?.id ?? _createdEntryId;
@@ -272,8 +261,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       );
       _createdEntryId = created?.id;
       success = created != null;
-      // A retried creation may return the earlier acknowledged snapshot.
-      // Subsequent edits must be patched before reporting the draft as saved.
       if (created != null &&
           (created.content != content ||
               created.title != title ||
@@ -284,8 +271,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         unawaited(complete());
       }
       if (created != null && mounted && _sameAccount) {
-        // The first save is a small victory the Accueil mascot can play even
-        // after the sheet closes.
         context.read<MascotProvider>().react(MascotAnimations.cozy);
       }
     }
@@ -298,9 +283,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       } else {
         await _persistDraft();
       }
-    } catch (_) {
-      // A local cleanup failure does not invalidate the server acknowledgement.
-    }
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _hasChanges = !success || revision != _revision;
@@ -318,8 +301,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     _closing = true;
     _autoSaveTimer?.cancel();
     try {
-      // A save already sent cannot be discarded. Wait for its result before
-      // asking about edits that are still local.
       if (_saveInFlight case final pending?) await pending;
       if (!_sameAccount) return false;
       return await _resolveChanges();
@@ -394,7 +375,6 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
     _autoSaveTimer?.cancel();
     try {
       await _autoSave();
-      // A save already in flight leaves the newest words for one more pass.
       if (_sameAccount && _hasChanges && !_saveFailed) await _autoSave();
     } finally {
       _closing = false;

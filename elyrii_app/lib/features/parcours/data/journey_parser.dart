@@ -3,7 +3,6 @@ import '../domain/journey.dart';
 final class JourneyDocument {
   final String owner;
   final JourneyEnrollment? current;
-
   const JourneyDocument({required this.owner, required this.current});
 
   factory JourneyDocument.fromJson(Object? value, {required String owner}) {

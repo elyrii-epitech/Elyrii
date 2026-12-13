@@ -7,7 +7,6 @@ import '../domain/journey.dart';
 import 'journey_parser.dart';
 import 'journey_repository.dart';
 
-/// Real accounts use server acknowledgements; demo progress stays local.
 class ConnectedJourneyRepository extends JourneyRepository {
   final ApiClient _client;
   final _catalogs = <String, List<JourneyPath>>{};
@@ -54,7 +53,6 @@ class ConnectedJourneyRepository extends JourneyRepository {
     try {
       await cacheConfirmedProgress(owner, current);
     } catch (error) {
-      // A cache failure must not turn a confirmed remote mutation into failure.
       AppDiagnostics.record('coach_cache_write_failed', error);
     }
   }

@@ -495,9 +495,7 @@ class _JourneyHelpState extends State<_JourneyHelp> {
   Future<void> _call(String number) async {
     try {
       if (await launchUrl(Uri(scheme: 'tel', path: number))) return;
-    } catch (_) {
-      // A desktop browser may not have a phone application.
-    }
+    } catch (_) {}
     if (mounted) {
       setState(() => _message = 'Compose le $number depuis un téléphone.');
     }

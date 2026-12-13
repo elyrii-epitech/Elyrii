@@ -39,8 +39,6 @@ class JournalRepository {
     try {
       await write();
     } catch (error) {
-      // The server already committed. A failed local copy must never turn
-      // that acknowledgement into a retryable remote failure.
       storageWarning =
           'Enregistrée sur le serveur. La copie hors ligne est indisponible.';
       AppDiagnostics.record('journal_local_copy_failed', error);

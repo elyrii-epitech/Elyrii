@@ -16,7 +16,6 @@ import '../providers/chatbot_provider.dart';
 
 class ChatHistorySheet extends StatelessWidget {
   const ChatHistorySheet({super.key, this.onNewConversation});
-
   final VoidCallback? onNewConversation;
 
   static Future<void> show(

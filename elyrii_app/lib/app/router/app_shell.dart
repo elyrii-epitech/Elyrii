@@ -19,8 +19,6 @@ class AppShell extends StatelessWidget {
       MediaQuery.textScalerOf(context).scale(11) >
           AppDimensions.dockMaxLabelSize;
 
-  // Scaffold already exposes the floating dock height in MediaQuery.padding.
-  // With a non-overlapping selector the bottom padding is zero.
   static double bottomClearanceOf(BuildContext context) =>
       MediaQuery.paddingOf(context).bottom + AppDimensions.spacing24;
 
@@ -133,10 +131,7 @@ class AppShell extends StatelessWidget {
     final accessibleDock = AppShell.usesAccessibleDock(context);
 
     return Scaffold(
-      // Chat needs the measured dock inset to keep the composer stationary
-      // while the keyboard replaces the dock, including at large text sizes.
       extendBody: !accessibleDock || currentIndex == 5,
-      // Chat owns keyboard avoidance so nested scaffolds do not resize twice.
       resizeToAvoidBottomInset: currentIndex != 5,
       body: navigationShell,
       bottomNavigationBar:
@@ -195,7 +190,6 @@ class AppShell extends StatelessWidget {
   }
 }
 
-/// Keep the selected destination visible after deep links or a keyboard resize.
 class _DockDestination extends StatefulWidget {
   final bool selected;
   final Widget child;
@@ -232,8 +226,6 @@ class _DockDestinationState extends State<_DockDestination> {
       Semantics(selected: widget.selected, child: widget.child);
 }
 
-/// Let scrolling content fade before it reaches the floating controls.
-/// The chat composer and the accessible selector already have their own space.
 class _DockBackdrop extends StatelessWidget {
   const _DockBackdrop({
     required this.fade,

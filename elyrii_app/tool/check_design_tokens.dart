@@ -1,6 +1,3 @@
-// Screens pick AppTextStyles roles, AppDimensions steps and the theme's text
-// colors; only lib/core/theme defines raw values. This is a text scan, not an
-// analyzer rule: it covers the patterns below and nothing else.
 import 'dart:io';
 
 final _rules = <String, RegExp>{
@@ -24,7 +21,6 @@ final _rules = <String, RegExp>{
 final _insets = RegExp(r'EdgeInsets(Directional)?\.\w+\(');
 final _number = RegExp(r'(?<![\w.])\d+(\.\d+)?(?![\w.])');
 
-/// Raw design values in [source], as `line: rule` entries.
 List<String> designTokenViolations(String source) {
   int lineOf(int offset) =>
       '\n'.allMatches(source.substring(0, offset)).length + 1;

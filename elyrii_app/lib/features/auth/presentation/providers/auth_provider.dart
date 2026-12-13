@@ -44,7 +44,6 @@ class AuthProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Logout cannot be overtaken by an already-started platform credential write.
   Future<T> _credentials<T>(Future<T> Function() operation) {
     final task = _credentialsTail.then((_) => operation());
     _credentialsTail = task.then<void>(
@@ -219,8 +218,6 @@ class AuthProvider extends ChangeNotifier {
       if (!_current(revision)) return false;
       await _storage.saveUserId(result.user!.id);
       if (!_current(revision)) return false;
-      // Authentication can replace the login route immediately. Finish every
-      // native write before publishing it so the caller can enter onboarding.
       if (completeProfileSetup) await _storage.setProfileSetupCompleted();
       return _current(revision);
     });
@@ -232,8 +229,6 @@ class AuthProvider extends ChangeNotifier {
     return true;
   }
 
-  /// Share a refresh across concurrent requests and guard every credential write
-  /// against logout or a new account session.
   Future<String?> refreshAccessToken() {
     if (_refreshing != null) return _refreshing!;
     late final Future<String?> pending;
@@ -292,9 +287,7 @@ class AuthProvider extends ChangeNotifier {
           await _credentials(() async {
             if (_current(revision)) await _storage.clearAuthData();
           });
-        } catch (_) {
-          /* Surface the authentication/storage failure below. */
-        }
+        } catch (_) {}
       }
       _fail(revision, e);
       return false;

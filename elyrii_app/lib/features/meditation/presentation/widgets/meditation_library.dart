@@ -35,7 +35,6 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
     _scroll.addListener(_onScroll);
   }
 
-  // Only the first few pixels move the pinned controls.
   void _onScroll() =>
       _offset.value = _scroll.offset.clamp(0, AppDimensions.spacing8);
 

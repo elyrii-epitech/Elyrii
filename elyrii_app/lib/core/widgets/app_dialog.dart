@@ -47,7 +47,6 @@ class AppDialogAction {
   final VoidCallback onPressed;
   final bool isDestructive;
   final bool isDefault;
-
   const AppDialogAction({
     required this.label,
     required this.onPressed,
@@ -60,7 +59,6 @@ class AppDialogContent extends StatelessWidget {
   final String? title;
   final Widget child;
   final List<AppDialogAction>? actions;
-
   const AppDialogContent({
     super.key,
     this.title,

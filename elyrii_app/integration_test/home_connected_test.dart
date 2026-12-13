@@ -215,7 +215,6 @@ void main() {
         description: 'return to Home',
       );
       await saved();
-      // The scene selector is in the unchanged Home dressing panel.
       final homeScroll = find.descendant(
         of: find.byKey(const PageStorageKey('accueil-scroll')),
         matching: find.byType(Scrollable),

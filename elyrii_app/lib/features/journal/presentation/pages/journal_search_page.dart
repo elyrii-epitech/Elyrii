@@ -14,7 +14,6 @@ import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_sheets.dart';
 import 'journal_entry_page.dart';
 
-/// Searches the loaded entries by words, mood and month.
 class JournalSearchPage extends StatefulWidget {
   const JournalSearchPage({super.key});
 

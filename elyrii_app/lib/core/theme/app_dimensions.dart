@@ -1,5 +1,3 @@
-/// Spacing, radii and sizes shared by every screen. Screens pick a step of
-/// these scales and never write a raw distance.
 class AppDimensions {
   AppDimensions._();
 
@@ -13,91 +11,47 @@ class AppDimensions {
   static const double spacing24 = 24;
   static const double spacing32 = 32;
   static const double spacing48 = 48;
-
   static const double pageHorizontalPadding = spacing20;
-
   static const double radius4 = 4;
   static const double radius8 = 8;
   static const double radius12 = 12;
   static const double radius16 = 16;
-
-  /// Ritual tiles and response action buttons.
   static const double radius18 = 18;
-
   static const double radius20 = 20;
-
-  /// Streak/flowers/outfit capsule at rest.
   static const double radius26 = 26;
-
-  /// Sheets and modal surfaces.
   static const double radius28 = 28;
-
-  /// Calendar panel.
   static const double radius30 = 30;
-
-  /// Streak, flowers, and dressing-room sheets.
   static const double radius38 = 38;
-
   static const double radiusPill = 999;
-
-  /// Sheet grabber (36 × 5).
   static const double grabberWidth = 36;
   static const double grabberHeight = 5;
-
-  /// Journal writing prompt chip.
   static const double radius14 = 14;
-
-  /// Glass toolbar of the Journal editor.
   static const double radius24 = 24;
-
   static const double iconSm = 20;
   static const double iconXs = 14;
   static const double iconMd = 24;
-
-  /// Tap target of the glass buttons, and the width that balances them.
   static const double controlSize = 48;
-
   static const double buttonHeight = 48;
   static const double maxContentWidth = 600;
-
   static const double elevationSm = 2;
   static const double elevationMd = 4;
   static const double elevationLg = 8;
   static const double elevationXl = 12;
-
   static const double borderWidthThin = 1;
   static const double borderWidthMedium = 2;
   static const double dividerThickness = 1;
-
-  /// Scene pixels covered by the content sheet at rest.
   static const double accueilSheetOverlap = 32;
-
-  /// Capsule overlap above the sheet edge.
   static const double accueilCapsuleOverhang = 26;
-
-  /// Capsule height at rest, then when pinned.
   static const double accueilCapsuleHeight = 52;
   static const double accueilCapsuleCompactHeight = 44;
-
-  /// Mascot hop amplitude: translateY -12 at the midpoint.
   static const double accueilHopDistance = 12;
-
-  /// Selected mood face: visual diameter 54 for a 50-point disc.
   static const double accueilMoodFaceSelectedScale = 1.08;
-
-  /// Outfit preview pop: starts at 0.94, peaks at 1.03, returns to 1.
   static const double accueilPreviewPopScale = 0.94;
   static const double accueilPreviewPopPeakScale = 1.03;
-
   static const double accueilBarHeight = 54;
   static const double accueilHeaderControl = 44;
-
-  /// The 3D viewer frames the bear with margins, so its box is larger than
-  /// the visible model. Leave breathing room below the date and above the dock.
   static const double accueilHeroTop = 24;
   static const double accueilHeroSize = 254;
-
-  /// Distance from the viewer's bottom edge to the bear's feet.
   static const double accueilHeroFeetInset = 28;
   static const double accueilDressingHeroLift = 14;
   static const double accueilSheetTop = 302;
@@ -122,7 +76,6 @@ class AppDimensions {
   static const double glassStroke = 0.5;
   static const double navigationBlur = 22;
   static const double navigationSaturation = 1.7;
-
   static const double sectionSkyHeight = 290;
   static const double chatMascotSize = 184;
   static const double chatWelcomeContentHeight = 250;
@@ -130,15 +83,11 @@ class AppDimensions {
   static const double sectionTitleBottom = 44;
   static const double journalSkyHeight = 315;
   static const double sectionScrollThreshold = 190;
-
-  /// Day stamp column; the thread runs at [journalThreadInset] from the left.
   static const double journalDayColumn = 49;
   static const double journalThreadInset = 24;
   static const double journalThreadTop = 12;
   static const double journalThreadBottom = 36;
   static const double journalMonthGap = 40;
-
-  /// Round tools of the composer, filters and the editor close button.
   static const double journalTool = 36;
   static const double journalMoodDot = 8;
   static const double journalFilterDot = 12;
@@ -152,12 +101,9 @@ class AppDimensions {
   static const double journalBodyMinHeight = 220;
   static const double journalToastTop = 112;
   static const double journalSearchField = 40;
-
   static const double meditationChipHeight = 36;
   static const double meditationCircle = 248;
   static const double meditationCircleMinScale = .84;
-
-  /// The viewer includes framing margins around the 150 × 180 visual bear.
   static const double meditationMascotWidth = 300;
   static const double meditationMascotHeight = 360;
   static const double meditationPhaseGap = 38;
@@ -166,9 +112,7 @@ class AppDimensions {
   static const double meditationIcon = 28;
   static const double meditationBandIcon = 38;
   static const double meditationPreviewWidth = 360;
-
   static const double profileAvatar = 96;
-
   static const double profileEditAvatar = 64;
   static const double profileAvatarPreview = 120;
   static const double profileAvatarTile = 66;
@@ -190,7 +134,6 @@ class AppDimensions {
   static const double profileBarWidth = 16;
   static const double profileChartIcon = 28;
   static const double profileHairline = .5;
-
   static const double arrivalSceneHeight = 360;
   static const double arrivalSheetTop = 326;
   static const double arrivalHeroSize = 270;
@@ -204,7 +147,6 @@ class AppDimensions {
   static const double arrivalAuthThreshold = 240;
   static const double arrivalStepThreshold = 220;
   static const double arrivalGoalThreshold = 80;
-
   static const double sheetDismissFraction = .25;
   static const double sheetDismissVelocity = 700;
 }

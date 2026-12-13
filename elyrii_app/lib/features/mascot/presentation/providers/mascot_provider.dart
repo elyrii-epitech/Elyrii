@@ -10,8 +10,6 @@ import '../../data/models/mascot_appearance.dart';
 import '../../data/models/mascot_model.dart';
 import '../../data/repositories/mascot_repository.dart';
 
-/// Provider managing 3D mascot state and interactions, including the global
-/// model, visual material palettes, wardrobe pieces, and animations.
 class MascotProvider extends ChangeNotifier {
   String? _userId;
   bool _isDemo;
@@ -58,15 +56,10 @@ class MascotProvider extends ChangeNotifier {
 
   bool _hasGreeted = false;
 
-  // Réactions transversales déclenchées par les autres parcours (journal,
-  // jardin, coach…). Le widget de mascotte visible les consomme avec un
-  // compteur plutôt qu'en comparant des objets, ce qui permet de rejouer le
-  // même clip à chaque nouvel événement.
   MascotAnimation _reaction = MascotAnimations.idle;
   int _reactionTrigger = 0;
   String? _lastReactionKey;
 
-  /// The arrival greeting is consumed once during this provider's lifetime.
   bool takeGreeting() {
     if (_hasGreeted) return false;
     _hasGreeted = true;
@@ -76,10 +69,6 @@ class MascotProvider extends ChangeNotifier {
   MascotAnimation get reaction => _reaction;
   int get reactionTrigger => _reactionTrigger;
 
-  /// Publishes a short reaction for the persistent mascot. [eventKey]
-  /// deduplicates notifications from streams that may emit the same state
-  /// repeatedly, such as network refreshes. Direct interactions omit the key so
-  /// gestures always replay.
   void react(MascotAnimation animation, {String? eventKey}) {
     if (eventKey != null && eventKey == _lastReactionKey) return;
     _lastReactionKey = eventKey;
@@ -104,8 +93,6 @@ class MascotProvider extends ChangeNotifier {
     unawaited(_trackLoad(_loadSavedMascot(_sessionRevision)));
   }
 
-  /// Account-scoped persistence adapted from Lucas's studio. Changing scope
-  /// invalidates old reads and queued syncs before loading the new account.
   Future<void> onUserChanged({
     String? userId,
     bool isDemo = false,
@@ -167,8 +154,6 @@ class MascotProvider extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   String? get error => _error;
 
-  /// Applies a visual theme by recoloring the 3D model's materials on the fly
-  /// without requiring another GLB file.
   void setTheme(String themeId) {
     themeId = _validThemeId(themeId);
     if (_mascot.themeId == themeId && _mascot.appearance.colors.isEmpty) return;
@@ -181,10 +166,6 @@ class MascotProvider extends ChangeNotifier {
     unawaited(_persistAndSync());
   }
 
-  /// Equips a known, unlocked piece, replacing its zone's current item. Tapping
-  /// an equipped piece removes it; celebrations can request idempotent
-  /// selection by setting [toggleIfEquipped] to false. Validation happens here
-  /// even if the UI displays a lock.
   bool equipCosmetic(
     String cosmeticId, {
     required int completedChallenges,
@@ -211,10 +192,6 @@ class MascotProvider extends ChangeNotifier {
     return true;
   }
 
-  /// Commit a studio draft only after checking newly equipped rewards.
-  /// Local persistence succeeds independently of an unavailable server.
-  /// A failed [finalize] restores the captured look, including restored rewards
-  /// that cannot currently be selected again.
   Future<bool> saveCustomization(
     MascotModel draft, {
     required int completedChallenges,
@@ -277,8 +254,6 @@ class MascotProvider extends ChangeNotifier {
       }
       if (!current()) return false;
       if (!finalized) {
-        // This snapshot was already authorized before this save. Restoring it
-        // must not pass through the checks for newly equipped rewards.
         _mascot = previous;
         _error = 'L’apparence n’a pas pu être enregistrée. Réessaie.';
         _notify();
@@ -407,7 +382,6 @@ class MascotProvider extends ChangeNotifier {
 
   Future<void> _syncToBackend() async {
     final session = _sessionRevision;
-    // An explicit retry or a queued sync must never upload an unfinalized look.
     while (_customizationFinalization != null) {
       await _customizationFinalization;
     }
@@ -418,7 +392,6 @@ class MascotProvider extends ChangeNotifier {
     _isSyncing = true;
     _error = null;
     _notify();
-    // Serialize writes: a slow previous look must not overwrite a newer one.
     _syncTail = _syncTail.then((_) async {
       if (session != _sessionRevision) return;
       try {

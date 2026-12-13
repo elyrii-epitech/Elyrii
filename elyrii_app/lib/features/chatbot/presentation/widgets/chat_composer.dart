@@ -23,7 +23,6 @@ class ChatComposer extends StatelessWidget {
   final double bottomClearance;
   final double availableHeight;
   final bool keyboardOpen;
-
   static const double _chromeHeight =
       AppDimensions.spacing8 + 2 * AppDimensions.spacing4 + 2;
 
@@ -106,8 +105,6 @@ class ChatComposer extends StatelessWidget {
                             ? const Color(0xFFAAA9AF)
                             : const Color(0xFF6B6972),
                       ),
-                      // Override all form defaults: the pill is the only
-                      // surface and border, including while focused.
                       filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,

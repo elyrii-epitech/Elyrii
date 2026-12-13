@@ -6,8 +6,6 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../config/app_constants.dart';
 
-/// Device-only opt-in. The OS schedule is the source of truth, independent of
-/// server preferences for account notifications.
 class DailyReminder {
   DailyReminder._();
   @visibleForTesting
@@ -23,7 +21,6 @@ class DailyReminder {
   Future<void> _pending = Future.value();
   bool _ready = false;
 
-  /// A logout queued during a permission prompt must cancel the resulting alarm.
   Future<T> _run<T>(Future<T> Function() operation) {
     final result = _pending.then((_) async {
       if (!_ready) {
@@ -37,8 +34,6 @@ class DailyReminder {
             ),
           ),
         );
-        // iOS reports the permission result (false) even on successful
-        // initialization when permission requests are deferred to opt-in.
         _ready =
             initialized == true ||
             (defaultTargetPlatform == TargetPlatform.iOS &&

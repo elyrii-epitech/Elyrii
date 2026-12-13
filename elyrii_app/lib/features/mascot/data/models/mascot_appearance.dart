@@ -4,7 +4,6 @@ enum MascotColorPart { body, details, ears, eyes, accessories }
 
 enum MascotFinish { velours, satin, porcelain }
 
-/// Independent material settings, shared by the studio and every mascot view.
 @immutable
 class MascotAppearance {
   MascotAppearance({
@@ -13,7 +12,6 @@ class MascotAppearance {
   }) : colors = Map.unmodifiable(colors);
   const MascotAppearance._() : colors = const {}, finish = MascotFinish.velours;
   static const defaults = MascotAppearance._();
-
   final Map<String, String> colors;
   final MascotFinish finish;
 

@@ -91,8 +91,6 @@ void main() {
           () => target.evaluate().isNotEmpty,
           description: 'challenge action to appear',
         );
-        // ExpansionTile lays out its children before the reveal animation has
-        // finished; scroll using the final viewport geometry.
         await tester.pump(const Duration(milliseconds: 500));
         await Scrollable.ensureVisible(
           tester.element(target.first),

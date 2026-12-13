@@ -18,8 +18,6 @@ Future<void> launchBreathing(BuildContext context, Duration duration) =>
         ..setSessionDuration(duration),
     );
 
-/// Sessions launched outside the library own their controller. The summary
-/// resets it before popping, so observe natural completion before that reset.
 Future<void> launchSession(
   BuildContext context,
   void Function(MeditationController) configure, {

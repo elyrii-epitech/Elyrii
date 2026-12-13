@@ -2,7 +2,6 @@ import '../../../../core/data/json_contract.dart';
 
 import 'package:flutter/material.dart';
 
-/// Challenge template from the backend (source: SYSTEM or AI)
 class ChallengeTemplate {
   final String id;
   final String title;
@@ -50,7 +49,6 @@ class ChallengeTemplate {
     );
   }
 
-  /// Icon derived from the first condition type.
   IconData get icon {
     final firstType = switch (conditions) {
       [{'type': final String type}, ...] => type,
@@ -76,7 +74,6 @@ class ChallengeTemplate {
   }
 }
 
-/// User-assigned challenge with status and progress
 enum ChallengeStatus { pending, active, completed, rejected, unknown }
 
 class UserChallenge {
@@ -88,8 +85,6 @@ class UserChallenge {
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
-
-  // Joined template data (when returned by backend)
   final ChallengeTemplate? template;
 
   UserChallenge({
@@ -149,7 +144,6 @@ class UserChallenge {
   bool get isActive => status == 'ACTIVE';
   bool get isCompleted => status == 'COMPLETED';
 
-  /// Overall progress fraction between 0.0 and 1.0.
   double get progressFraction {
     if (isCompleted) return 1.0;
     final p = progress;
@@ -179,7 +173,6 @@ class UserChallenge {
         : 0.0;
   }
 
-  /// Readable progress text, such as "3 / 7" for one condition.
   String get progressText {
     final p = progress;
     if (p == null || p is! Map) return '';
@@ -192,7 +185,6 @@ class UserChallenge {
         return '$current / $target';
       }
     }
-    // Plusieurs conditions : compter combien sont complètes
     final completed = map.values
         .whereType<Map>()
         .where((v) => v['completed'] == true)

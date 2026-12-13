@@ -25,8 +25,6 @@ Future<void> testExecutable(FutureOr<void> Function() main) async {
         const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => temp.path,
       );
-  // Widget tests have no native plugin registrant. Support passive reads
-  // and logout cleanup only. Opt-in must explicitly mock the OS response.
   setUp(() {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

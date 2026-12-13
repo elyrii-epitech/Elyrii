@@ -32,8 +32,6 @@ import '../features/dashboard/presentation/providers/dashboard_provider.dart';
 import '../features/gamification/presentation/providers/gamification_provider.dart';
 import '../features/mascot/presentation/providers/mascot_provider.dart';
 
-/// Composition and lifetime owner for all application services. Session-bound
-/// state is invalidated synchronously, before background account hydration.
 class AppDependencies {
   final SecureStorageService storage;
   final ApiClient api;
@@ -249,8 +247,6 @@ class AppDependencies {
           throw StateError('Deletion marker write refused');
         }
       } catch (error) {
-        // The server has already accepted deletion. A marker failure must
-        // still trigger credential removal and every local purge below.
         AppDiagnostics.record('deletion_marker_failed', error);
       }
       await Future.wait([
@@ -323,8 +319,6 @@ class AppDependencies {
         }
       }(),
     ];
-    // Every purge runs, even if another store fails. The tombstone survives
-    // until all stores and the encryption key have been removed.
     await Future.wait(operations, eagerError: false);
   }
 

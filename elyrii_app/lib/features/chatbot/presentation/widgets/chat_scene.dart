@@ -51,7 +51,6 @@ class ChatScene extends StatelessWidget {
             (constraints.maxWidth < AppDimensions.dockMinWidth
                 ? AppDimensions.controlSize
                 : 0);
-        // Keep the landscape's starting geometry stable as the IME rises.
         final fullHeight = height + keyboardHeight;
         final expandedHeight = (fullHeight * .54 - undoHeight).clamp(
           0.0,
@@ -87,9 +86,6 @@ class ChatScene extends StatelessWidget {
                 child: child,
               ),
               builder: (context, expansion, body) {
-                // Leave the composer room as the keyboard contracts the
-                // viewport, including mid-transition. Never let the panel
-                // slide underneath the visible header bar.
                 final panelTop = hideHeader
                     ? statusBarTop.clamp(
                         0.0,
@@ -163,7 +159,6 @@ class ChatScene extends StatelessWidget {
 
 class _ChatLandscape extends StatelessWidget {
   const _ChatLandscape({required this.expansion, required this.isDark});
-
   final double expansion;
   final bool isDark;
 
@@ -197,7 +192,6 @@ class _ChatLandscape extends StatelessWidget {
 
 class _ChatMascot extends StatelessWidget {
   const _ChatMascot({required this.size, required this.live});
-
   final double size;
   final bool live;
 

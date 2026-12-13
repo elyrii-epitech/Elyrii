@@ -49,7 +49,7 @@ void main() {
       expect(body().animationTrigger, greaterThan(trigger));
       await tester.pumpWidget(wrap(const SizedBox(), mascot));
       await tester.pumpWidget(wrap(const MascotPeek(), mascot));
-      expect(body().animation, MascotAnimations.idle); // No repeated arrival.
+      expect(body().animation, MascotAnimations.idle);
       await tester.pumpWidget(const SizedBox());
       mascot.dispose();
     },

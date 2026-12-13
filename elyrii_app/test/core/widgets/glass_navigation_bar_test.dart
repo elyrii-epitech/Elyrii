@@ -66,7 +66,6 @@ Future<GoRouter> _pumpShell(
 
 class _BranchView extends StatefulWidget {
   final int index;
-
   const _BranchView({required this.index});
 
   @override
@@ -361,8 +360,6 @@ void main() {
             find.text(label).last,
           );
           expect(paragraph.text.style?.fontSize, role.fontSize, reason: label);
-          // Le rôle v2 garde l'interligne naturel de Poppins : une seule
-          // ligne reste sous deux corps de police.
           expect(
             tester.getRect(find.text(label).last).height,
             lessThan(role.fontSize! * 2),

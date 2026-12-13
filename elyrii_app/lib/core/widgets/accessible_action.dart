@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../design_system/haptics/elyrii_haptics.dart';
 import '../theme/app_dimensions.dart';
 
-/// The same action is available to touch, keyboard and assistive technologies.
 class AccessibleAction extends StatefulWidget {
   const AccessibleAction({
     super.key,
@@ -99,8 +98,6 @@ class AccessibleActionState extends State<AccessibleAction> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: widget.borderRadius,
-                // Two contrasting rings remain visible on both filled and
-                // transparent controls, without covering their content.
                 boxShadow: _showFocus && enabled
                     ? [
                         BoxShadow(

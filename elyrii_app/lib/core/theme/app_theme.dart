@@ -6,11 +6,8 @@ import 'app_colors.dart';
 import 'app_text_styles.dart';
 import 'app_dimensions.dart';
 
-/// Elyrii application theme, including complete light and dark configurations.
 class AppTheme {
   AppTheme._();
-
-  // ==================== LIGHT THEME ====================
 
   static ThemeData get lightTheme {
     return ThemeData(
@@ -22,11 +19,8 @@ class AppTheme {
         AppColors.textSecondaryLight,
       ),
 
-      // Couleurs principales
       primaryColor: AppColors.primary,
       scaffoldBackgroundColor: AppColors.backgroundLight,
-      // Transition latérale fluide (avec retour glissé iOS) pour toutes les
-      // routes standard construites via `builder:`.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
@@ -36,11 +30,10 @@ class AppTheme {
       ),
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
-        primaryContainer:
-            AppColors.primaryLight, // #EBE3FF - Lavande glossy très pâle
-        secondary: AppColors.secondary, // #FFB5A8 - Pêche doux
+        primaryContainer: AppColors.primaryLight,
+        secondary: AppColors.secondary,
         secondaryContainer: AppColors.secondaryLight,
-        tertiary: AppColors.accent, // #A8D5BA - Menthe douce
+        tertiary: AppColors.accent,
         tertiaryContainer: AppColors.accentLight,
         error: AppColors.error,
         errorContainer: AppColors.errorLight,
@@ -55,7 +48,6 @@ class AppTheme {
         shadow: AppColors.shadowLight,
       ),
 
-      // AppBar
       appBarTheme: AppBarTheme(
         elevation: 0,
         centerTitle: true,
@@ -72,7 +64,6 @@ class AppTheme {
         ),
       ),
 
-      // Cards
       cardTheme: CardThemeData(
         elevation: AppDimensions.elevationSm,
         shape: RoundedRectangleBorder(
@@ -82,7 +73,6 @@ class AppTheme {
         margin: const EdgeInsets.all(AppDimensions.spacing12),
       ),
 
-      // Boutons
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: AppDimensions.elevationSm,
@@ -118,7 +108,6 @@ class AppTheme {
         ),
       ),
 
-      // Champs de texte
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceLight,
@@ -168,7 +157,6 @@ class AppTheme {
         errorStyle: AppTextStyles.bodySmall(color: AppColors.error),
       ),
 
-      // Bottom Navigation Bar
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: AppColors.surfaceLight,
         selectedItemColor: AppColors.primary,
@@ -179,7 +167,6 @@ class AppTheme {
         unselectedIconTheme: IconThemeData(size: AppDimensions.iconMd),
       ),
 
-      // Floating Action Button
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
@@ -198,7 +185,6 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
       ),
 
-      // Dialogs
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.sheetLight,
         elevation: AppDimensions.elevationXl,
@@ -213,7 +199,6 @@ class AppTheme {
         ),
       ),
 
-      // SnackBars
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.textPrimaryLight,
         contentTextStyle: AppTextStyles.bodyMedium(color: Colors.white),
@@ -223,14 +208,12 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
       ),
 
-      // Dividers
       dividerTheme: const DividerThemeData(
         color: AppColors.dividerLight,
         thickness: AppDimensions.dividerThickness,
         space: AppDimensions.spacing16,
       ),
 
-      // Chips
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.cardLight,
         deleteIconColor: AppColors.textSecondaryLight,
@@ -246,20 +229,16 @@ class AppTheme {
         ),
       ),
 
-      // Progress Indicators
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: AppColors.primary,
       ),
 
-      // Icons
       iconTheme: const IconThemeData(
         color: AppColors.textPrimaryLight,
         size: AppDimensions.iconMd,
       ),
     );
   }
-
-  // ==================== DARK THEME ====================
 
   static ThemeData get darkTheme {
     return ThemeData(
@@ -271,11 +250,8 @@ class AppTheme {
         AppColors.textSecondaryDark,
       ),
 
-      // Couleurs principales
-      primaryColor: AppColors
-          .primaryDark, // #B99CFF - Violet glossy très lumineux pour dark mode
-      scaffoldBackgroundColor:
-          AppColors.backgroundDark, // #1A1818 - Noir chocolat
+      primaryColor: AppColors.primaryDark,
+      scaffoldBackgroundColor: AppColors.backgroundDark,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
@@ -284,15 +260,15 @@ class AppTheme {
         },
       ),
       colorScheme: const ColorScheme.dark(
-        primary: AppColors.primaryDark, // #B99CFF - Violet glossy très lumineux
-        primaryContainer: AppColors.primary, // #9D7FFE - Violet brillant glossy
-        secondary: AppColors.secondaryDark, // #FFCCBF - Pêche très pâle
+        primary: AppColors.primaryDark,
+        primaryContainer: AppColors.primary,
+        secondary: AppColors.secondaryDark,
         secondaryContainer: AppColors.secondary,
-        tertiary: AppColors.accentDark, // #C2E3D2 - Menthe pâle
+        tertiary: AppColors.accentDark,
         tertiaryContainer: AppColors.accent,
         error: AppColors.errorDark,
         errorContainer: AppColors.errorDark,
-        surface: AppColors.surfaceDark, // #2A2627 - Brun très foncé
+        surface: AppColors.surfaceDark,
         onPrimary: AppColors.backgroundDark,
         onSecondary: AppColors.textPrimaryDark,
         onTertiary: AppColors.textPrimaryDark,
@@ -303,7 +279,6 @@ class AppTheme {
         shadow: AppColors.shadowDark,
       ),
 
-      // AppBar
       appBarTheme: AppBarTheme(
         elevation: 0,
         centerTitle: true,
@@ -320,7 +295,6 @@ class AppTheme {
         ),
       ),
 
-      // Cards
       cardTheme: CardThemeData(
         elevation: AppDimensions.elevationSm,
         shape: RoundedRectangleBorder(
@@ -330,7 +304,6 @@ class AppTheme {
         margin: const EdgeInsets.all(AppDimensions.spacing12),
       ),
 
-      // Boutons
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: AppDimensions.elevationSm,
@@ -366,7 +339,6 @@ class AppTheme {
         ),
       ),
 
-      // Champs de texte
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceDark,
@@ -416,7 +388,6 @@ class AppTheme {
         errorStyle: AppTextStyles.bodySmall(color: AppColors.errorDark),
       ),
 
-      // Bottom Navigation Bar
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: AppColors.surfaceDark,
         selectedItemColor: AppColors.primary,
@@ -427,7 +398,6 @@ class AppTheme {
         unselectedIconTheme: IconThemeData(size: AppDimensions.iconMd),
       ),
 
-      // Floating Action Button
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
@@ -446,7 +416,6 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
       ),
 
-      // Dialogs
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.sheetDark,
         elevation: AppDimensions.elevationXl,
@@ -461,7 +430,6 @@ class AppTheme {
         ),
       ),
 
-      // SnackBars
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.surfaceDark,
         contentTextStyle: AppTextStyles.bodyMedium(
@@ -473,14 +441,12 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
       ),
 
-      // Dividers
       dividerTheme: const DividerThemeData(
         color: AppColors.dividerDark,
         thickness: AppDimensions.dividerThickness,
         space: AppDimensions.spacing16,
       ),
 
-      // Chips
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.cardDark,
         deleteIconColor: AppColors.textSecondaryDark,
@@ -494,12 +460,10 @@ class AppTheme {
         ),
       ),
 
-      // Progress Indicators
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: AppColors.primary,
       ),
 
-      // Icons
       iconTheme: const IconThemeData(
         color: AppColors.textPrimaryDark,
         size: AppDimensions.iconMd,

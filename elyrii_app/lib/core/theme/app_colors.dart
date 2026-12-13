@@ -1,34 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// Neutral values come from Home v2 tokens: bg, label, label-2, label-3, tint,
-/// surface, surface-2, stroke, separator, glass, glass-stroke, track, and
-/// thumb, in dark and light themes. Translucent colors retain their alpha.
 class AppColors {
   AppColors._();
 
-  /// Primary app color: light tint. Calm lavender used as an accent rather than
-  /// the dominant atmosphere.
   static const Color primary = Color(0xFF6050A5);
-  static const Color primaryLight = Color(0xFFEDE8FF); // Lavande très pâle
-  static const Color primaryDark = Color(
-    0xFFA99AF0,
-  ); // Tint sombre, lisible en dark mode
-
-  /// Secondary color: warm pink peach. Light: #FFB5A8, soft peach. Dark:
-  /// #FFCCBF, very pale peach.
+  static const Color primaryLight = Color(0xFFEDE8FF);
+  static const Color primaryDark = Color(0xFFA99AF0);
   static const Color secondary = Color(0xFFFFB5A8);
   static const Color secondaryLight = Color(0xFFFFE4DD);
-  static const Color secondaryDark = Color(
-    0xFFFFCCBF,
-  ); // Pêche pâle (dark mode)
-
-  /// Accent color: soft mint.
+  static const Color secondaryDark = Color(0xFFFFCCBF);
   static const Color accent = Color(0xFFA8D5BA);
   static const Color accentLight = Color(0xFFD4EFE0);
   static const Color accentDark = Color(0xFFC2E3D2);
-
-  // ==================== COULEURS SÉMANTIQUES ====================
-
   static const Color error = Color(0xFFA73550);
   static const Color errorLight = Color(0xFFF5CCCC);
   static const Color errorDark = Color(0xFFFFB4AB);
@@ -38,29 +21,22 @@ class AppColors {
   static Color errorText(bool isDark) => isDark ? errorDark : error;
   static Color primaryText(bool isDark) => isDark ? primaryDark : primary;
 
-  /// Daily tint for text and icons on a tinted surface.
   static Color onTint(bool isDark) =>
       isDark ? const Color(0xFF1B1530) : Colors.white;
 
-  /// Translucent tint-soft fill for secondary actions.
   static Color tintSoft(bool isDark) =>
       isDark ? const Color(0x29A99AF0) : const Color(0x1A6050A5);
 
-  /// Activatable control boundaries, distinct from surfaces.
   static const Color controlOutlineLight = Color(0xFF6B6481);
   static const Color controlOutlineDark = Color(0xFFA49DBB);
   static Color controlOutline(bool isDark) =>
       isDark ? controlOutlineDark : controlOutlineLight;
 
-  /// Track of inactive switches.
   static Color track(bool isDark) =>
       isDark ? const Color(0x3D767680) : const Color(0x1F767680);
   static const Color warning = Color(0xFFFFCFA8);
   static const Color warningLight = Color(0xFFFFE7D1);
   static const Color warningDark = Color(0xFFFFB888);
-
-  /// Six section hues, including Home's five moods. Dark first, then light,
-  /// matching other roles.
   static const Color orangeDark = Color(0xFFE76418);
   static const Color orangeLight = Color(0xFFE76418);
   static const Color greenDark = Color(0xFF43C97E);
@@ -91,12 +67,9 @@ class AppColors {
   static Color gardenGroup(bool dark) =>
       dark ? const Color(0xFF192D29) : surfaceLight;
 
-  /// The 3114 help line: pink in dark, a deeper rose that keeps 4.5:1 on
-  /// the light soft-pink card.
   static Color helpInk(bool isDark) =>
       isDark ? pinkDark : const Color(0xFFBC4159);
 
-  /// Prune is the Journal's section color, chosen instead of the board yellow.
   static Color journalPaper(bool dark) =>
       dark ? const Color(0xFF694661) : const Color(0xFF784E70);
   static Color journalToolInk(bool dark) =>
@@ -108,7 +81,6 @@ class AppColors {
   static Color journalThread(bool dark) =>
       dark ? const Color(0xFF6C4C67) : const Color(0xFFCEB5C8);
 
-  /// Day numbers, memory labels, writing prompts and search highlights.
   static Color journalAccent(bool dark) =>
       dark ? const Color(0xFFDAB4D2) : const Color(0xFF875677);
   static Color journalEntry(bool dark) =>
@@ -136,44 +108,28 @@ class AppColors {
   static Color profileToast(bool dark) =>
       dark ? const Color(0xFF3B3154) : Colors.white;
 
-  /// The board's rose: destructive labels and the delete row.
   static Color rose(bool dark) =>
       dark ? const Color(0xFFF08BA0) : const Color(0xFFC9506A);
 
-  // ==================== COULEURS NEUTRES - LIGHT MODE ====================
-
-  /// Light theme: purple ink (#1C1A24) on a #F3F2F8 background.
   static const Color backgroundLight = Color(0xFFF3F2F8);
   static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color cardLight = Color(0xFFECEAF3); // surface-2
-
-  static const Color textPrimaryLight = Color(0xFF1C1A24); // label
+  static const Color cardLight = Color(0xFFECEAF3);
+  static const Color textPrimaryLight = Color(0xFF1C1A24);
   static const Color textSecondaryLight = Color(0xFF4A4560);
   static const Color textTertiaryLight = Color(0xFF57516B);
-
-  static const Color dividerLight = Color(0x171C1A24); // separator, 9 %
-  static const Color borderLight = Color(0x0F1C1A24); // stroke, 6 %
+  static const Color dividerLight = Color(0x171C1A24);
+  static const Color borderLight = Color(0x0F1C1A24);
   static const Color shadowLight = Color(0x1A1E1A2B);
-
-  // ==================== COULEURS NEUTRES - DARK MODE ====================
-
-  /// Dark theme: purple night (#0D0B13), never neutral black.
   static const Color backgroundDark = Color(0xFF0D0B13);
-  static const Color surfaceDark = Color(0x0EFFFFFF); // surface, 5,5 %
-  static const Color cardDark = Color(0x17FFFFFF); // surface-2, 9 %
-
-  static const Color textPrimaryDark = Color(0xFFF4F2F8); // label
+  static const Color surfaceDark = Color(0x0EFFFFFF);
+  static const Color cardDark = Color(0x17FFFFFF);
+  static const Color textPrimaryDark = Color(0xFFF4F2F8);
   static const Color textSecondaryDark = Color(0xFFC8C2DA);
   static const Color textTertiaryDark = Color(0xFFA49DBB);
-
-  static const Color dividerDark = Color(0x14FFFFFF); // separator, 8 %
-  static const Color borderDark = Color(0x12FFFFFF); // stroke, 7 %
+  static const Color dividerDark = Color(0x14FFFFFF);
+  static const Color borderDark = Color(0x12FFFFFF);
   static const Color shadowDark = Color(0x33000000);
-
-  // ==================== COULEURS SPÉCIFIQUES ====================
-
-  /// Gamification colors.
-  static const Color xpBar = Color(0xFFFDD876); // Jaune miel doux
+  static const Color xpBar = Color(0xFFFDD876);
   static const Color meditationTeal = Color(0xFF177C91);
   static const Color meditationGreen = Color(0xFF357A63);
   static const Color meditationViolet = Color(0xFF6955AC);
@@ -183,28 +139,16 @@ class AppColors {
   static Color meditationCount(bool dark) =>
       dark ? tealDark : const Color(0xFF0E7A9E);
 
-  // ==================== COULEURS SCAFFOLD ====================
-
-  /// Page backdrop and glass-band tint.
   static const Color scaffoldLight = backgroundLight;
   static const Color scaffoldDark = backgroundDark;
-
-  // ==================== COULEURS GLASSMORPHISM ====================
-
-  /// Glass backgrounds: translucent v2 glass token over the scene.
-  static const Color glassBackgroundLight = Color(0xBDFAF9FD); // 74 %
-
-  static const Color glassBackgroundDark = Color(0xA81C1928); // 66 %
-
-  /// Glass borders: v2 glass-stroke token, a light-catching outline.
-  static const Color glassBorderLight = Color(0xE6FFFFFF); // 90 %
-  static const Color glassBorderDark = Color(0x1AFFFFFF); // 10 %
+  static const Color glassBackgroundLight = Color(0xBDFAF9FD);
+  static const Color glassBackgroundDark = Color(0xA81C1928);
+  static const Color glassBorderLight = Color(0xE6FFFFFF);
+  static const Color glassBorderDark = Color(0x1AFFFFFF);
 
   static Color dockSelection(bool dark) =>
       dark ? const Color(0x3D8071BD) : const Color(0xDDEAE2FC);
 
-  /// Lifted navigation glass: the Accueil capsule's recipe, denser than the
-  /// plain glass so floating controls stand out over the dark sheet.
   static Color liftedGlass(bool dark) =>
       dark ? const Color(0xDB242034) : const Color(0xDBFFFFFF);
 
@@ -238,16 +182,10 @@ class AppColors {
   static const sheetLight = Color(0xFFFAF9FD);
   static Color sheetSurface(bool dark) => dark ? sheetDark : sheetLight;
 
-  // ==================== COULEURS ICÔNES NAVIGATION ====================
-
-  /// Default navigation icons.
   static const Color iconDefaultLight = Color(0xFF2B2640);
   static const Color iconDefaultDark = Color(0xFFE7E4F2);
 
-  /// Preserve pastel hues in decoration while keeping text readable.
   static Color readableAccent(Color color, {required bool isDark}) {
-    // surface-2 sombre est translucide : la luminance se mesure sur sa
-    // composition réelle au-dessus du fond.
     final background = isDark
         ? Color.alphaBlend(cardDark, backgroundDark)
         : scaffoldLight;
@@ -268,8 +206,6 @@ class AppColors {
   }
 }
 
-/// Text colors for the current theme, so screens stop repeating the
-/// light/dark choice.
 extension AppTextColors on BuildContext {
   bool get _isDark => Theme.of(this).brightness == Brightness.dark;
 

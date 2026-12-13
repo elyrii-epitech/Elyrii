@@ -1,5 +1,3 @@
-/// Shared account information shown before signup and from settings.
-/// These descriptions do not substitute for unpublished legal documents.
 abstract final class AccountInformation {
   static const serviceTitle = 'À propos d’Elyrii';
   static const service =

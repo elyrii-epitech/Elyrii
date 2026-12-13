@@ -14,8 +14,6 @@ enum Landscape {
   stones,
 }
 
-/// Non-interactive background, independent of the scrolling foreground and
-/// the live mascot. Decode once per size class, including during transitions.
 class Atmosphere extends StatelessWidget {
   const Atmosphere(
     this.scene, {
@@ -25,7 +23,6 @@ class Atmosphere extends StatelessWidget {
   });
 
   final Alignment? alignment;
-
   final Landscape scene;
   final bool thumbnail;
 

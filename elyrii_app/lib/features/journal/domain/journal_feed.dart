@@ -4,7 +4,6 @@ import '../../dashboard/domain/accueil_content.dart'
 import '../../dashboard/presentation/mood_presentation.dart';
 import '../data/models/journal_entry_model.dart';
 
-/// Questions of the composer, one per day unless the user changes it.
 const journalQuestions = [
   'Comment s’est passée ta journée ?',
   'Qu’est-ce qui t’a marqué aujourd’hui ?',
@@ -12,7 +11,6 @@ const journalQuestions = [
   positiveMomentQuestion,
 ];
 
-/// Writing prompts of the first day and of the editor's prompt sheet.
 const journalPrompts = [
   'Comment s’est passée ta journée ?',
   'Qu’est-ce qui occupe tes pensées ?',
@@ -22,11 +20,8 @@ const journalPrompts = [
 
 const journalFreePrompt = 'Écriture libre';
 
-/// Titles saved when the writer leaves the title empty.
 const journalFallbackTitle = 'Sans titre';
 
-/// Entries store the mood as free text: recent ones carry the [MoodType]
-/// name, older ones a French label. Unknown values have no mood.
 MoodType? parseJournalMood(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) return null;
@@ -56,8 +51,6 @@ int journalWordCount(String text) {
   return trimmed.isEmpty ? 0 : trimmed.split(RegExp(r'\s+')).length;
 }
 
-/// Entry written closest to one month before [today], within a week of that
-/// date. Older or newer entries are not presented as being a month old.
 JournalEntryModel? journalMemory(
   List<JournalEntryModel> entries,
   CivilDay today,
@@ -82,8 +75,6 @@ JournalEntryModel? journalMemory(
   return best;
 }
 
-/// Local search over the loaded entries: words in the title or the text,
-/// and optional mood and month filters.
 List<JournalEntryModel> searchJournal(
   List<JournalEntryModel> entries, {
   String query = '',
@@ -108,8 +99,6 @@ List<JournalEntryModel> searchJournal(
   ];
 }
 
-/// Plain-text journal export, with unsaved local pages labeled separately from
-/// confirmed entries.
 String journalExportText(
   List<JournalEntryModel> entries,
   String Function(DateTime) date, {

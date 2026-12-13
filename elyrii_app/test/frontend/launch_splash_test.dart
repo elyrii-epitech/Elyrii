@@ -86,7 +86,6 @@ void main() {
       );
       await tester.pump();
       expect(finished, reduced ? 1 : 0);
-      // Skip the exact transition frame to simulate a busy launch.
       await tester.pump(const Duration(milliseconds: 1100));
       await tester.pump(const Duration(milliseconds: 899));
       expect(finished, reduced ? 1 : 0);

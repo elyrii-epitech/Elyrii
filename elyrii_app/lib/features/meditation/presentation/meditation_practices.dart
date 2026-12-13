@@ -14,7 +14,6 @@ class MeditationPractice {
   final IconData icon;
   final Color color;
   final List<int> durations;
-
   const MeditationPractice(
     this.id,
     this.title,

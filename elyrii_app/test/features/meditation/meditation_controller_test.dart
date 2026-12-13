@@ -265,7 +265,6 @@ void main() {
       controller.setBreathingType(BreathingType.relaxation478);
       await controller.startSession();
 
-      // Cycle complet 4-7-8 = 4 + 7 + 8 = 19 secondes (ticks)
       for (int i = 0; i < 19; i++) {
         controller.tick();
       }

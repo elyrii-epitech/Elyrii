@@ -11,7 +11,6 @@ class GlassNavItem {
   final IconData icon;
   final String label;
   final int index;
-
   const GlassNavItem({
     required this.icon,
     required this.label,
@@ -24,7 +23,6 @@ class GlassNavigationBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onItemSelected;
   final bool isDark;
-
   const GlassNavigationBar({
     super.key,
     required this.items,
@@ -63,7 +61,6 @@ class _GlassNavItemView extends StatefulWidget {
   final bool isDark;
   final int totalItems;
   final ValueChanged<int> onItemSelected;
-
   const _GlassNavItemView({
     required this.item,
     required this.isSelected,

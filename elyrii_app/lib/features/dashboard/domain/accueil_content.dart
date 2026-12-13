@@ -11,7 +11,6 @@ import 'civil_day.dart';
 
 enum DayPart { morning, afternoon, evening }
 
-/// Morning before noon, afternoon from noon through 17:59, evening from 18:00.
 DayPart dayPartOf(DateTime local) {
   if (local.hour < 12) return DayPart.morning;
   if (local.hour < 18) return DayPart.afternoon;
@@ -32,7 +31,6 @@ String _capitalize(String text) =>
 String moodQuestion(DateTime now) =>
     'Comment te sens-tu ${dayPartOf(now).thisPart} ?';
 
-/// The actual effect of a Home action, executed by the page.
 sealed class AccueilAction {
   const AccueilAction();
 }
@@ -68,7 +66,6 @@ class AccueilAnswerAction {
   final AccueilAction action;
   final bool filled;
   final IconData icon;
-
   const AccueilAnswerAction({
     required this.label,
     required this.action,
@@ -83,7 +80,6 @@ class AccueilAnswer {
   final List<AccueilAnswerAction> actions;
   final bool isSoftPink;
   final bool showsHelp;
-
   const AccueilAnswer({
     required this.title,
     this.body,
@@ -93,10 +89,8 @@ class AccueilAnswer {
   });
 }
 
-/// Help line shown only for the distressed mood.
 const helpLine = 'Besoin d\'aide maintenant · 3114, gratuit, jour et nuit';
 
-/// Suggested text for sharing a message with someone close.
 const contactShareText = 'Je pensais à toi.';
 
 AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
@@ -197,14 +191,10 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
   }
 }
 
-/// Sections displayed below the mood. Support comes first for
-/// distressed/vulnerable moods; social connection is hidden only for the
-/// distressed mood. Follow-up and insight do not depend on mood.
 class AccueilMoodLayout {
   final bool showsRituals;
   final bool showsRest;
   final bool showsSocial;
-
   const AccueilMoodLayout({
     required this.showsRituals,
     required this.showsRest,
@@ -238,7 +228,6 @@ class AccueilRitualInfo {
   final String pendingDetail;
   final IconData icon;
   final Color Function(bool isDark) color;
-
   const AccueilRitualInfo({
     required this.ritual,
     required this.title,
@@ -279,7 +268,6 @@ const accueilRituals = [
   ),
 ];
 
-/// Completion time once done; ritual details otherwise.
 String ritualDetail(AccueilRitualInfo info, DateTime? completedAt) {
   if (completedAt == null) return info.pendingDetail;
   final local = completedAt.toLocal();
@@ -303,7 +291,6 @@ const socialIdeas = [
 
 String socialIdeaAt(int index) => socialIdeas[index % socialIdeas.length];
 
-/// The goal is three steps; four remains an accurate measurement.
 String socialCounter(int steps) =>
     '$steps actions sur $socialWeeklyGoal cette semaine';
 
@@ -313,7 +300,6 @@ class AccueilThread {
   final String quote;
   final String question;
   final ThreadAnswer? answer;
-
   const AccueilThread({
     required this.entryId,
     required this.preamble,
@@ -330,8 +316,6 @@ String threadReplyLabel(ThreadReply reply) => switch (reply) {
   ThreadReply.notGreat => 'Bof',
 };
 
-/// Elyrii's line after an answer; it does not claim to know the outcome of a
-/// private event.
 String threadReplyLine(ThreadReply reply) => switch (reply) {
   ThreadReply.ratherGood => 'Tant mieux.',
   ThreadReply.notGreat => 'On peut en parler.',
@@ -347,8 +331,6 @@ const _weekdayNames = [
   'dimanche',
 ];
 
-/// Follow-up uses the most recent journal entry from the last three days,
-/// regardless of Journal display order.
 AccueilThread? projectThread({
   required List<JournalEntryModel> entries,
   required DateTime now,
@@ -414,11 +396,7 @@ class CalendarCell {
   final MoodType? mood;
   final bool isToday;
   final int journalEntries;
-
-  /// Rituals known on this device; null when the store has no knowledge of the
-  /// day.
   final int? ritualsDone;
-
   const CalendarCell({
     required this.day,
     required this.state,
@@ -435,13 +413,10 @@ class CalendarCell {
 
 class CalendarMonth {
   final CivilMonth month;
-
-  /// Empty cells before the first day, with weeks starting on Monday.
   final int leadingBlanks;
   final List<CalendarCell> cells;
   final int presentDays;
   final int elapsedDays;
-
   const CalendarMonth({
     required this.month,
     required this.leadingBlanks,
@@ -511,7 +486,6 @@ class StreakDay {
   final CivilDay day;
   final StreakDayState state;
   final bool isToday;
-
   const StreakDay({
     required this.day,
     required this.state,
@@ -519,8 +493,6 @@ class StreakDay {
   });
 }
 
-/// Monday-to-Sunday week. Server streak days are completed; [todayCounted]
-/// indicates whether today already contributes to the streak.
 List<StreakDay> buildStreakWeek({
   required CivilDay today,
   required int currentStreak,
@@ -550,7 +522,6 @@ class WeekFlower {
   final String title;
   final CivilDay day;
   final MoodType? mood;
-
   const WeekFlower({
     required this.challengeId,
     required this.title,
@@ -561,11 +532,8 @@ class WeekFlower {
 
 class WeekFlowers {
   final CivilDay monday;
-
-  /// Flowers grouped by weekday, with Monday numbered 1.
   final Map<int, List<WeekFlower>> byWeekday;
   final List<WeekFlower> all;
-
   const WeekFlowers({
     required this.monday,
     required this.byWeekday,
@@ -573,7 +541,6 @@ class WeekFlowers {
   });
 }
 
-/// One dated flower per completed challenge, deduplicated by ID.
 List<WeekFlower> buildGardenFlowers({
   required List<UserChallenge> completedChallenges,
   required AccueilActivitySnapshot activities,
@@ -603,7 +570,6 @@ List<WeekFlower> buildGardenFlowers({
   return List.unmodifiable(flowers);
 }
 
-/// An undated challenge counts toward Garden, but not toward the week.
 WeekFlowers buildWeekFlowers({
   required CivilDay today,
   required List<UserChallenge> completedChallenges,
@@ -635,7 +601,6 @@ class AccueilInsight {
   final String sentence;
   final int journalMoodDays;
   final int otherMoodDays;
-
   const AccueilInsight({
     required this.title,
     required this.sentence,
@@ -647,9 +612,6 @@ class AccueilInsight {
 const _insightMinimumDays = 5;
 const _insightMinimumGap = 0.5;
 
-/// Association rather than causation: average ordinal mood on writing days
-/// versus non-writing days within the covered range. Absent with fewer than
-/// five days per group or a difference below half a level.
 AccueilInsight? deriveInsight({
   required Map<CivilDay, ActivityTimelinePoint> history,
   required CalendarCoverage? coverage,

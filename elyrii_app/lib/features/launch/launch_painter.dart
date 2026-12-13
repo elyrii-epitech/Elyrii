@@ -4,13 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// The first lift ends as the landscape comes fully into view.
 const launchSceneDuration = Duration(milliseconds: 1150);
 
 typedef LaunchFrame = ({Duration elapsed, double reveal});
 
-/// Draw in logical points around the centre of the 288 pt native splash.
-/// Only this layer repaints. The router and the page beneath it stay intact.
 class LaunchPainter extends CustomPainter {
   LaunchPainter({required this.frame, required this.image, required this.dark})
     : super(repaint: frame);
@@ -18,7 +15,6 @@ class LaunchPainter extends CustomPainter {
   final ValueListenable<LaunchFrame> frame;
   final ui.Image? image;
   final bool dark;
-
   static const _lavender = Color(0xFFB39AEF);
   static const _peach = Color(0xFFFFB799);
   static const _water = LinearGradient(
@@ -65,7 +61,6 @@ class LaunchPainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// Three offset arcs reveal the live page, from the sky to the controls.
   void _recede(Canvas canvas, Size size, double progress) {
     final t = Curves.easeInOutSine.transform(progress);
     final w = size.width;
@@ -133,7 +128,6 @@ class LaunchPainter extends CustomPainter {
         ..shader = sky.createShader(bounds)
         ..color = Colors.white.withValues(alpha: strength),
     );
-    // A soft arch echoes the meadow on the welcome page.
     final arc = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 24
@@ -277,7 +271,6 @@ class LaunchPainter extends CustomPainter {
         ..filterQuality = FilterQuality.medium
         ..color = Colors.white.withValues(alpha: fade),
     );
-    // Follow the curved upper bevel of the glass, in the bear's local space.
     final t = ((time % 2.6 - .12) / .86).clamp(0.0, 1.0);
     if (t > 0 && t < 1) {
       final glint = Offset(-46 + 105 * t, 41 - 71 * (t - .3) * (t - .3));

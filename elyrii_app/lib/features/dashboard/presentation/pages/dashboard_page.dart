@@ -223,9 +223,6 @@ final class _AccueilScrollVisuals {
   double get scrolled => math.max(0, offset);
   double get parallax => -0.45 * scrolled;
 
-  /// The hero lives in the scroll content so it receives taps through the
-  /// transparent top of the scroll; this shift brings it back to the
-  /// backdrop's parallax speed.
   double get heroCounterShift => 0.55 * scrolled;
   double get heroOpacity => (1 - scrolled / 260).clamp(0, 1);
   bool get pinned =>

@@ -18,8 +18,6 @@ import 'package:elyrii_app/features/chatbot/data/repositories/chat_history_servi
 
 import 'support/native_app.dart';
 
-/// Runs with real secure storage, SQLite and mascot platform views on a device.
-/// The demo fixture does not require production credentials or an AI backend.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('real bootstrap, restored demo and primary navigation', (
@@ -35,7 +33,6 @@ void main() {
         await app.user.flushed;
         await app.mascot.flushed;
       });
-      // Release native platform views before the host terminates the simulator.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     });

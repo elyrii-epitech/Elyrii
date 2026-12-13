@@ -86,8 +86,6 @@ class _DressingState extends State<_Dressing> {
     });
   }
 
-  // A restored reward can always be taken off. Its unlock threshold still
-  // applies when selecting it again after removal.
   bool _isAccessoryLocked(MascotAccessory accessory, int count) =>
       !accessory.isUnlocked(count) &&
       !_draft.equippedCosmetics.contains(accessory.id);

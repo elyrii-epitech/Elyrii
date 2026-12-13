@@ -1,6 +1,5 @@
 import '../../../../core/data/json_contract.dart';
 
-/// Journal entry model matching the backend journal_entries table
 class JournalEntryModel {
   final String id;
   final String userId;
@@ -9,7 +8,6 @@ class JournalEntryModel {
   final String? mood;
   final DateTime createdAt;
   final DateTime updatedAt;
-
   const JournalEntryModel({
     required this.id,
     required this.userId,

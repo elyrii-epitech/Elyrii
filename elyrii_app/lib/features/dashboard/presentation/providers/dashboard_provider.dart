@@ -39,20 +39,16 @@ class DashboardProvider extends ChangeNotifier {
   int _moodVersion = 0;
   String? _error;
 
-  // Mood du jour
   MoodType? _selectedMood;
 
-  // Streak (série de jours consécutifs)
   int _currentStreak = 0;
 
-  // Historique typé pour le calendrier : un point par jour connu du serveur.
   final Map<CivilDay, ActivityTimelinePoint> _history = {};
   late final Map<CivilDay, ActivityTimelinePoint> _historyView =
       UnmodifiableMapView(_history);
   CalendarCoverage? _coverage;
   int _widestDays = 30;
 
-  // Getters
   bool get isSavingMood => _isSavingMood;
   DateTime? get cachedAt => _cachedAt;
   bool get isLoading => _isLoading;
@@ -60,11 +56,8 @@ class DashboardProvider extends ChangeNotifier {
   MoodType? get selectedMood => _selectedMood;
   int get currentStreak => _currentStreak;
 
-  /// Server history indexed by day, covering at most `coverage`.
   Map<CivilDay, ActivityTimelinePoint> get history => _historyView;
 
-  /// Actually loaded range; null before the first load. Days outside it are
-  /// unknown, never absent.
   CalendarCoverage? get coverage => _coverage;
 
   DashboardProvider({
@@ -135,7 +128,6 @@ class DashboardProvider extends ChangeNotifier {
       _notify();
       _recordMoodLocally(mood);
       onMoodSaved?.call();
-      // A refresh failure does not undo an already acknowledged mutation.
       await loadDashboardData();
       return true;
     } catch (error) {
@@ -153,8 +145,6 @@ class DashboardProvider extends ChangeNotifier {
     }
   }
 
-  /// The confirmed daily mood is also a local calendar fact; a local write
-  /// failure does not undo the saved mood.
   void _recordMoodLocally(MoodType mood) {
     final activities = _activities;
     if (activities == null) return;
@@ -167,13 +157,8 @@ class DashboardProvider extends ChangeNotifier {
   int _loadInFlightDays = 0;
   int _queuedDays = 0;
 
-  /// Always reloads the widest range already requested. Refresh must reach the
-  /// network rather than being short-circuited by coverage.
   Future<void> loadDashboardData() => _startLoad(_widestDays);
 
-  /// Ensures history covers [month], requesting from the month's first day
-  /// through today, capped at the existing API's 365-day limit. Already covered
-  /// ranges trigger nothing.
   Future<void> ensureCalendarHistory(CivilMonth month) {
     final today = CivilDay.fromLocal(_now());
     final span = month.firstDay.isAfter(today)
@@ -196,8 +181,6 @@ class DashboardProvider extends ChangeNotifier {
   Future<void> _startLoad(int days) {
     final inFlight = _loadInFlight;
     if (inFlight != null) {
-      // La queue termine la plage la plus large demandée, sans deux
-      // requêtes simultanées du même provider.
       if (days > _loadInFlightDays && days > _queuedDays) _queuedDays = days;
       return inFlight;
     }
@@ -238,8 +221,6 @@ class DashboardProvider extends ChangeNotifier {
     _notify();
 
     var networkFinished = false;
-    // Cached content and the refresh race independently. A slow cache must
-    // never hold up a faster network result or replace fresher data afterward.
     unawaited(() async {
       try {
         final cached = await _repository.getCachedDashboard(range: range);
@@ -250,9 +231,7 @@ class DashboardProvider extends ChangeNotifier {
           return;
         }
         _applyDashboardData(cached, moodVersion);
-      } catch (_) {
-        // Cache failures do not cancel the network request or hide its errors.
-      }
+      } catch (_) {}
     }());
     try {
       final data = await _repository.getDashboard(range: range);
@@ -265,7 +244,6 @@ class DashboardProvider extends ChangeNotifier {
       _error = error is ApiException
           ? error.message
           : 'Impossible de charger ton tableau de bord. Réessaie.';
-      // Mode silencieux : n'affiche pas d'exception socket brute sur l'accueil
       _isLoading = false;
       _notify();
     }
@@ -292,8 +270,6 @@ class DashboardProvider extends ChangeNotifier {
       ..addEntries(
         stats.activityTimeline.map((point) => MapEntry(point.day, point)),
       );
-    // La couverture est calculée côté client, depuis la plage demandée
-    // jusqu'au jour de récupération : le serveur ne déclare pas ses bornes.
     final through = CivilDay.fromLocal(fetchedAt ?? _now());
     _coverage = CalendarCoverage(
       firstDay: through.addDays(-(stats.rangeDays - 1)),

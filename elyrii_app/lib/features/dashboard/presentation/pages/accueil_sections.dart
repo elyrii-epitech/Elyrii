@@ -374,8 +374,6 @@ class _AnswerCard extends StatelessWidget {
         duration: _motion(context, AppMotion.answerTextFade),
         switchInCurve: AppMotion.accueilEase,
         switchOutCurve: AppMotion.accueilEase,
-        // Let AnimatedSwitcher assign each outgoing transition its own key
-        // when a restored or rolled-back mood repeats during the same fade.
         transitionBuilder: (child, animation) =>
             FadeTransition(opacity: animation, child: child),
         child: Column(
@@ -846,7 +844,6 @@ class _SmallButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    // Tint on tint-soft over the dark pink card measures 4.3:1; the label ink keeps 4.5:1.
     final color = filled
         ? AppColors.onTint(dark)
         : onSoft && dark && !plain

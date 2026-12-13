@@ -8,7 +8,6 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../controllers/meditation_controller.dart';
 
-/// One local loop per session, created only after an explicit tap.
 class MeditationSound extends StatefulWidget {
   const MeditationSound({
     super.key,
@@ -50,7 +49,6 @@ class _MeditationSoundState extends State<MeditationSound> {
     final play = _enabled && widget.controller.isRunning;
     if (play == _playing) return;
     _playing = play;
-    // Serialize taps with lifecycle changes and skip obsolete play requests.
     _pending = _pending.then((_) async {
       try {
         if (!play) {
@@ -84,9 +82,7 @@ class _MeditationSoundState extends State<MeditationSound> {
     _player = null;
     try {
       await player?.dispose();
-    } catch (_) {
-      // The audio platform may already have shut down.
-    }
+    } catch (_) {}
   }
 
   @override

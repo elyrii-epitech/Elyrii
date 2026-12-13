@@ -111,7 +111,6 @@ class GamificationProvider extends ChangeNotifier {
   String? get error => _error;
   bool get hasLoadedData => _loadedAt != null;
 
-  /// Loads all data in parallel.
   Future<void> loadAll({bool force = false}) {
     if (_loadFuture != null) return _loadFuture!;
     final loadedAt = _loadedAt;
@@ -131,7 +130,6 @@ class GamificationProvider extends ChangeNotifier {
     if (!_disposed) await loadAll(force: true);
   }
 
-  /// Run after a confirmed mood/journal write, even inside the normal cache TTL.
   Future<void> refreshAfterActivity() async {
     final session = _sessionRevision;
     _loadedAt = null;
@@ -193,7 +191,6 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  /// Starts a SYSTEM challenge and moves it to the active list.
   Future<bool> startChallenge(String challengeId) async {
     if (_isDemo) return true;
     if (!_commands.add(challengeId)) return false;
@@ -216,7 +213,6 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  /// Accepts an AI proposal and moves it to the active list.
   Future<bool> acceptChallenge(String challengeId) async {
     if (_isDemo) return true;
     if (!_commands.add(challengeId)) return false;
@@ -238,7 +234,6 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  /// Rejects an AI proposal.
   Future<bool> rejectChallenge(String challengeId) async {
     if (_isDemo) return true;
     if (!_commands.add(challengeId)) return false;

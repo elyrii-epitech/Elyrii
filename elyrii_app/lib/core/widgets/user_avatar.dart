@@ -8,13 +8,11 @@ import '../theme/app_text_styles.dart';
 import '../constants/avatar_options.dart';
 import '../theme/app_dimensions.dart';
 
-/// Supply [name] to use initials when a profile image is missing.
 class UserAvatar extends StatelessWidget {
   final String? pfp;
   final String? name;
   final double size;
   final bool showBorder;
-
   const UserAvatar({
     super.key,
     this.pfp,

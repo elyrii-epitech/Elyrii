@@ -1,30 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// Visual palette for the 3D mascot. [MascotThemes.colorsFor] supplies scene
-/// material colors.
 @immutable
 class MascotTheme {
-  /// Unique ID stored in SharedPreferences.
   final String id;
-
-  /// Name displayed in the UI.
   final String name;
-
-  /// Short description displayed below the name.
   final String description;
-
-  /// Material icon representing the theme.
   final IconData icon;
-
-  /// UI accent color for halos, selection, and related effects.
   final Color accentColor;
-
-  /// Authored fur, ear/blush and eye colors, adapted from Lucas Debize's Esprits.
   final List<Color> paletteColors;
-
-  /// Emoji used as a quick UI preview.
   final String emoji;
-
   const MascotTheme({
     required this.id,
     required this.name,
@@ -46,13 +30,9 @@ class MascotTheme {
   int get hashCode => id.hashCode;
 }
 
-/// Available Elyrii mascot themes. The "nature" theme preserves original
-/// textures; other palettes recolor the same model's materials without
-/// replacing the scene.
 class MascotThemes {
   MascotThemes._();
 
-  /// Original peach-cream palette with pink ears.
   static const MascotTheme nature = MascotTheme(
     id: 'nature',
     name: 'Elyrii Originel',
@@ -63,7 +43,6 @@ class MascotThemes {
     emoji: '🌿',
   );
 
-  /// Copper palette, retaining the legacy Halloween ID.
   static const MascotTheme halloween = MascotTheme(
     id: 'halloween',
     name: 'Automne Cuivré',
@@ -74,8 +53,6 @@ class MascotThemes {
     emoji: '🎃',
   );
 
-  /// Panda theme: desaturated black and white, with a soft, contrasting
-  /// appearance.
   static const MascotTheme panda = MascotTheme(
     id: 'panda',
     name: 'Panda Mystique',
@@ -86,7 +63,6 @@ class MascotThemes {
     emoji: '🐼',
   );
 
-  /// Christmas theme: warm, festive red and green.
   static const MascotTheme noel = MascotTheme(
     id: 'noel',
     name: 'Noël',
@@ -97,7 +73,6 @@ class MascotThemes {
     emoji: '🎄',
   );
 
-  /// Lucas's Astral palette, retaining the legacy Cosmic ID.
   static const MascotTheme cosmic = MascotTheme(
     id: 'cosmic',
     name: 'Astral',
@@ -108,7 +83,6 @@ class MascotThemes {
     emoji: '🌌',
   );
 
-  /// Ocean theme: fresh, soothing cyan and turquoise.
   static const MascotTheme ocean = MascotTheme(
     id: 'ocean',
     name: 'Océan',
@@ -139,7 +113,6 @@ class MascotThemes {
     emoji: '🌸',
   );
 
-  /// Lucas's Spirits and the studio's legacy palettes.
   static const List<MascotTheme> all = [
     nature,
     cosmic,
@@ -151,7 +124,6 @@ class MascotThemes {
     ocean,
   ];
 
-  /// Finds a theme by ID.
   static Map<String, String> colorsFor(String id) => switch (id) {
     'halloween' => {
       'body': '#E67E22',

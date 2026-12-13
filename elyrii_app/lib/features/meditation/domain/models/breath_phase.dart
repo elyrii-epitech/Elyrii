@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// Breathing action applied to a phase.
 enum BreathAction { expand, hold, contract }
 
-/// Definition of a breathing phase.
 class BreathPhase {
   const BreathPhase(this.seconds, this.label, this.action);
   final int seconds;
   final String label;
   final BreathAction action;
 
-  /// Icon matching the phase's breathing action.
   IconData get icon {
     switch (action) {
       case BreathAction.expand:
@@ -23,10 +20,7 @@ class BreathPhase {
   }
 }
 
-/// Breathing exercise types available on the meditation page. Rhythms are
-/// guidance references expressed in seconds.
 enum BreathingType {
-  /// 4-7-8 breathing (Dr. Andrew Weil): inhale for 4 s, hold for 7 s, exhale for 8 s.
   relaxation478(
     'Respiration 4-7-8',
     [
@@ -40,7 +34,6 @@ enum BreathingType {
     Color(0xFF7E6AD8),
   ),
 
-  /// Box breathing (Navy SEALs) : 4-4-4-4.
   carree(
     'Respiration carrée',
     [
@@ -55,7 +48,6 @@ enum BreathingType {
     Color(0xFFA8D5BA),
   ),
 
-  /// Cardiac coherence: 5-5 breathing at six breaths per minute.
   coherence(
     'Cohérence cardiaque',
     [
@@ -68,7 +60,6 @@ enum BreathingType {
     Color(0xFFFFB5A8),
   ),
 
-  /// Belly-focused 4–6 reference rhythm without holds.
   diaphragmatique(
     'Respiration diaphragmatique',
     [
@@ -81,7 +72,6 @@ enum BreathingType {
     Color(0xFF93B8DA),
   ),
 
-  /// Ujjayi: 6-6 ocean breathing inspired by yoga/pranayama.
   ujjayi(
     'Respiration Ujjayi',
     [
@@ -127,24 +117,12 @@ enum BreathingType {
     this.color,
   );
 
-  /// French display label.
   final String label;
-
-  /// Successive phases: duration, label, and breathing action.
   final List<BreathPhase> phases;
-
-  /// Short French description.
   final String description;
-
-  /// Technique origin or context, used as a badge.
   final String origin;
-
-  /// Representative icon.
   final IconData icon;
-
-  /// Technique accent color.
   final Color color;
 
-  /// Total duration of one complete cycle in seconds.
   int get cycleDuration => phases.fold(0, (prev, p) => prev + p.seconds);
 }

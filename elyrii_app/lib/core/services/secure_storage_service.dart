@@ -1,8 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Credentials never fall back to plaintext preferences. Platform failures are
-/// surfaced to the session owner, including failed credential removal.
 class SecureStorageService {
   static const _accessTokenKey = 'access_token';
   static const _refreshTokenKey = 'refresh_token';
@@ -63,8 +61,6 @@ class SecureStorageService {
     }
     final legacy = prefs.getString(key);
     if (legacy == null) return null;
-    // One-way migration: unavailable secure storage must never open a session
-    // using an old plaintext credential.
     await _storage.write(key: key, value: legacy);
     if (!await prefs.remove(key)) {
       throw StateError('Legacy credential removal refused');

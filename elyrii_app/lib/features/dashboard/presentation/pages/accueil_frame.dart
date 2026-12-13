@@ -13,7 +13,6 @@ class _AccueilFrame extends StatelessWidget {
   final bool calendarOpen;
   final Future<void> Function(_AccueilOverlay) onOpen;
   final Future<void> Function(AccueilAction) onAction;
-
   const _AccueilFrame({
     required this.now,
     required this.scroll,

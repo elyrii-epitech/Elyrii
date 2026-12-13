@@ -15,7 +15,6 @@ import '../../data/entities/chat_message.dart';
 import '../../data/entities/chat_session.dart';
 import '../../data/repositories/chat_history_service.dart';
 
-/// Account-scoped, paged chat state. Rendering does not copy collections.
 class ChatbotProvider extends ChangeNotifier {
   ChatbotProvider({
     required this._storage,
@@ -149,7 +148,6 @@ class ChatbotProvider extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       final legacy = await _history.hasLegacyHistory();
       if (_disposed || generation != _generation) return;
-      // A new conversation can receive messages while the initial list is in flight.
       final currentIds = _sessions.map((session) => session.id).toSet();
       _sessions.addAll(
         sessions.where(
@@ -180,7 +178,6 @@ class ChatbotProvider extends ChangeNotifier {
     }
   }
 
-  // An operation waiting on local history belongs to that account binding.
   bool _isCurrentBinding(Future<void> binding) =>
       !_disposed && identical(binding, ready) && _owner != null;
 
@@ -226,8 +223,6 @@ class ChatbotProvider extends ChangeNotifier {
     _notify();
     try {
       List<ChatMessage> page;
-      // A reply may land during the database read. Re-read after that write
-      // instead of replacing a newer in-memory message with an older snapshot.
       while (true) {
         final writes = _writes;
         await writes;
@@ -497,8 +492,6 @@ class ChatbotProvider extends ChangeNotifier {
     _failAll('Connexion interrompue. Tu peux réessayer.');
   }
 
-  /// True means accepted into the local conversation, not answered by the AI.
-  /// Delivery state on the bubble distinguishes pending, delivered and failed.
   Future<bool> sendMessage(String content) async {
     if (_disposed || _loadingSession || content.trim().isEmpty) return false;
     final originBeforeLookup = activeSessionId;
@@ -558,7 +551,6 @@ class ChatbotProvider extends ChangeNotifier {
     _error = null;
     _setDelivery(message, session, MessageDelivery.pending);
     _notify();
-    // A fresh attempt ID rejects any late reply from the timed-out attempt.
     await _dispatch(message, session, const Uuid().v4(), _generation);
   }
 
@@ -732,8 +724,6 @@ class ChatbotProvider extends ChangeNotifier {
     if (!_isCurrentBinding(binding)) return;
     final owner = _owner!;
     final generation = _generation;
-    // Block late socket replies before waiting for the database. Otherwise a
-    // queued append could recreate the session immediately after deletion.
     _deleted.add(sessionId);
     for (final id
         in _pendingReplies.entries

@@ -158,7 +158,6 @@ void main() {
             find.text('Impossible de charger cette conversation.'),
             findsWidgets,
           );
-          // Dismiss manually after the failure; the draft must still be there.
           Navigator.of(tester.element(find.byType(ChatHistorySheet))).pop();
           await tester.pumpAndSettle();
           expect(provider.activeSessionId, freshSession);

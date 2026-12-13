@@ -4,8 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_motion.dart';
 
 abstract final class ElyriiPageTransitions {
-  /// Full-screen page entering from the right, with native iOS back swiping
-  /// from the left edge.
   static Page<T> slideFromRight<T>({
     required Widget child,
     required LocalKey key,

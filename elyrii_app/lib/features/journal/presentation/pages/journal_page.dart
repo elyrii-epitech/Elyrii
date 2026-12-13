@@ -23,7 +23,6 @@ import '../widgets/journal_sheets.dart';
 import 'journal_entry_page.dart';
 import 'journal_search_page.dart';
 
-/// The Journal tab: a page to write on, then the thread of the days with entries.
 class JournalPage extends StatefulWidget {
   const JournalPage({super.key});
 
@@ -487,8 +486,6 @@ class _Composer extends StatelessWidget {
   }
 }
 
-/// Each row reads only its two neighbours. Month labels and the vertical
-/// thread stay continuous even when Flutter recycles off-screen cards.
 class _TimelineEntry extends StatelessWidget {
   final List<JournalEntry> entries;
   final int index;
@@ -698,7 +695,6 @@ class _Memory extends StatelessWidget {
   }
 }
 
-/// First use shares the same composer as a populated journal.
 class _WritingIdeas extends StatelessWidget {
   final ValueChanged<String?> onWrite;
   final String question;

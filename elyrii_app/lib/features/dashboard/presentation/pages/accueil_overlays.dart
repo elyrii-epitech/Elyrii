@@ -13,7 +13,6 @@ Widget _accueilOverlayPanel(
   final calendar = kind == _AccueilOverlay.calendar;
   final dressing = kind == _AccueilOverlay.dressing;
   final safe = MediaQuery.paddingOf(context);
-  // This route is above the tab shell, so only the system inset remains.
   final screen = MediaQuery.sizeOf(context);
   final top = calendar
       ? safe.top + AppDimensions.accueilBarHeight

@@ -14,9 +14,7 @@ export 'atmosphere.dart';
 class SectionSkyHeader extends StatelessWidget {
   final String title;
   final Landscape scene;
-
   final double height;
-
   const SectionSkyHeader({
     super.key,
     required this.title,
@@ -60,7 +58,6 @@ class SectionSkyBar extends StatelessWidget {
   final ScrollController scroll;
   final String title;
   final Widget trailing;
-
   const SectionSkyBar({
     super.key,
     required this.scroll,
@@ -154,7 +151,6 @@ class SectionSkyBody extends StatelessWidget {
   final double bottomPadding;
   final double topPadding;
   final double horizontalPadding;
-
   const SectionSkyBody({
     super.key,
     required this.child,

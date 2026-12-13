@@ -4,7 +4,6 @@ import 'api_config.dart';
 
 enum AppEnvironment { development, staging, production }
 
-/// Release builds default to production and require an explicit HTTPS gateway.
 class AppConfig {
   AppConfig._();
   static const _environment = String.fromEnvironment(

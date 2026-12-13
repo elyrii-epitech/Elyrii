@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:elyrii_app/core/network/chat/chat_connection.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Widget binding mocks HTTP by default; this local fixture uses real IO.
 class _LocalNetwork extends HttpOverrides {}
 
 void main() {

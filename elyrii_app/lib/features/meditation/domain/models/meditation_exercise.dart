@@ -18,7 +18,6 @@ class MeditationSource {
   final String url;
 }
 
-/// Original written guidance; weights distribute steps over the chosen time.
 class MeditationStep {
   const MeditationStep(this.title, this.instruction, {this.weight = 1});
   final String title;

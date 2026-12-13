@@ -7,8 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/api_exception.dart';
 
-/// Bounded technical events, retained for seven days on this device.
-/// No exception text, stack traces, payloads, tokens, user IDs or automatic upload.
 abstract final class AppDiagnostics {
   static const _key = 'technical_diagnostics_v1';
   static final Queue<({String event, String category})> _events = Queue();

@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 import '../config/dev_session.dart';
 import 'api_exception.dart';
 
-/// Ephemeral, local HTTP contracts. Demo credentials must never reach transport.
 class DemoApi {
   final _journal = <String, Map<String, dynamic>>{};
   final _sessions = <String, Map<String, dynamic>>{};
@@ -66,7 +65,6 @@ class DemoApi {
       return {'moodType': body['moodType'], 'createdAt': now};
     }
     if (path == '/user/dashboard' || path == '/user/stats') {
-      // Same range parsing as the real controller: Nd capped at 365.
       final requested = uri.queryParameters['range'];
       final parsed = int.tryParse(requested?.replaceAll('d', '') ?? '');
       final rangeDays = parsed != null && parsed > 0 ? parsed.clamp(1, 365) : 7;

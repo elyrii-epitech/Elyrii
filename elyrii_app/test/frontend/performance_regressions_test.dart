@@ -170,8 +170,6 @@ void main() {
         tester.getCenter(_message(history.all[1048].content)).dy,
         lessThan(tester.getCenter(_message(history.all.last.content)).dy),
       );
-      // Selectable assistant messages retain their copy controls, but editors
-      // and selection controllers remain bounded to the visible viewport.
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byType(EditableText).evaluate().length, lessThan(20));
       await tester.pumpWidget(const SizedBox());

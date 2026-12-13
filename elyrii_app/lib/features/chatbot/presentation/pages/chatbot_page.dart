@@ -217,8 +217,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
     if (!keyboardOpen) {
       _restingBottomInset = MediaQuery.paddingOf(context).bottom;
     }
-    // The dock is removed on the first IME inset. Keep the composer at least
-    // as high as its resting position until the keyboard reaches it.
     final composerClearance =
         (_restingBottomInset + AppDimensions.spacing12 - keyboardHeight).clamp(
           AppDimensions.spacing8,
@@ -491,8 +489,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
     return ListView.builder(
       controller: _scrollController,
-      // Zero is the newest message. Opening a long conversation now lays out
-      // only the visible tail, and older pages extend the far end of the list.
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing12),
@@ -569,8 +565,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
     await provider.loadOlderMessages();
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Existing reversed-list indices and offsets stay stable when older
-      // messages arrive. An estimated maxScrollExtent must not move the reader.
       _loadingOlderMessages = false;
     });
   }

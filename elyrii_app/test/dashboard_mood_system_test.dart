@@ -308,7 +308,6 @@ void main() {
         ['cheek_sparkle'],
       );
 
-      // Removing a restored reward does not grant permission to re-equip it.
       await tap(tester, 'Béret sauge, 2 défis');
       expect(find.text('Encore 2 défis pour le débloquer.'), findsOneWidget);
       await tester.tap(find.text('D’accord'));

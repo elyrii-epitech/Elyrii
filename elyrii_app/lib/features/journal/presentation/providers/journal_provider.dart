@@ -7,10 +7,8 @@ import '../../../../core/network/api_exception.dart';
 import '../../data/models/journal_entry_model.dart';
 import '../../data/repositories/journal_repository.dart';
 
-/// Kept for backward compatibility — re-exports the model under old name
 typedef JournalEntry = JournalEntryModel;
 
-/// Provider managing journal state.
 class JournalProvider extends ChangeNotifier {
   final JournalRepository _repository;
   final VoidCallback? onEntrySaved;
@@ -36,7 +34,6 @@ class JournalProvider extends ChangeNotifier {
        _repository = repository ?? JournalRepository(client: client!),
        _ownsRepository = repository == null;
 
-  /// Load entries from the backend
   final Map<(DateTime?, DateTime?), Future<void>> _loads = {};
   int _loadVersion = 0;
   int _mutationVersion = 0;
@@ -76,9 +73,7 @@ class JournalProvider extends ChangeNotifier {
         _latestDraft = key;
         notifyListeners();
       }
-    } catch (_) {
-      // A local draft lookup must not block the remote journal feed.
-    }
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>?> readDraft(String key) async {
@@ -129,7 +124,6 @@ class JournalProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Logout also invalidates requests still using the previous credentials.
   void resetSession() {
     _sessionVersion++;
     _loadVersion++;
@@ -217,8 +211,6 @@ class JournalProvider extends ChangeNotifier {
       notifyListeners();
       final entries = await pending;
       if (version != _loadVersion || mutation != _mutationVersion) return;
-      // Decoded pages are unmodifiable; creation, edits and deletion patch
-      // this list in place.
       _entries = List.of(entries);
       _updateSortedEntries();
     } catch (e) {

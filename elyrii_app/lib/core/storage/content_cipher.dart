@@ -4,8 +4,6 @@ import 'package:cryptography/cryptography.dart';
 
 import '../services/secure_storage_service.dart';
 
-/// Authenticated encryption for private local content. Keys live in platform
-/// secure storage, separately from the database and its backups.
 class ContentCipher {
   final SecureStorageService storage;
   final AesGcm _algorithm = AesGcm.with256bits();
@@ -87,7 +85,6 @@ class ContentCipher {
 
   Future<void> deleteOwner(String owner) async {
     _revoked.add(owner);
-    // Finish a key creation that may already have entered platform storage.
     try {
       await _keys[owner];
     } catch (_) {}

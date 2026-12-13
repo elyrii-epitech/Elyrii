@@ -1,12 +1,10 @@
 import '../../../../core/data/json_contract.dart';
 
-/// User model representing the authenticated user
 class UserModel {
   final String id;
   final String email;
   final String? firstName;
   final String? lastName;
-
   const UserModel({
     required this.id,
     required this.email,

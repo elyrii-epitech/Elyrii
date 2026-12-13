@@ -10,8 +10,6 @@ import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import 'journal_sheets.dart';
 
-/// An entry of the feed and of the search results. [highlight] marks the
-/// searched words in the title and the excerpt.
 class JournalEntryCard extends StatelessWidget {
   final JournalEntry entry;
   final VoidCallback onTap;

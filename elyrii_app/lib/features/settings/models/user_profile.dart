@@ -1,6 +1,5 @@
 import '../../../core/data/json_contract.dart';
 
-/// User profile model matching the backend user service response.
 class UserProfile {
   final String id;
   final String email;
@@ -15,7 +14,6 @@ class UserProfile {
   final String? timezone;
   final DateTime? createdAt;
   final DateTime? updatedAt;
-
   const UserProfile({
     required this.id,
     required this.email,

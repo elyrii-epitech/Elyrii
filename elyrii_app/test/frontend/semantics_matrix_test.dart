@@ -31,11 +31,6 @@ import '../support/accessibility_fixture.dart';
 
 final results = <Map<String, Object?>>[];
 
-/// Flutter 3.47's guideline compares the already transformed child bounds with
-/// the scroll parent's local rect. With SafeArea translations it can report a
-/// partially clipped control as undersized. Apply the same boundary exception
-/// in the parent's coordinate space; fully visible controls still use the
-/// unmodified SDK size evaluation.
 class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
   const _ScrolledTapTargetGuideline({required super.size, required super.link});
   @override
@@ -62,7 +57,6 @@ class _ScrolledTapTargetGuideline extends MinimumTapTargetGuideline {
   }
 }
 
-/// Content scrolled under the glass header bar is blurred on purpose.
 class _UnoccludedTextContrastGuideline extends MinimumTextContrastGuideline {
   const _UnoccludedTextContrastGuideline();
   @override

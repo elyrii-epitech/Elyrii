@@ -35,7 +35,6 @@ class ChatMessageBubble extends StatelessWidget {
   final String? deliveryError;
   final VoidCallback? onRetry;
   final VoidCallback? onReport;
-
   const ChatMessageBubble({
     super.key,
     required this.message,

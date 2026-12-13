@@ -7,14 +7,12 @@ import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../models/user_model.dart';
 
-/// Result type for auth operations
 class AuthResult {
   final String token;
   final String? refreshToken;
   final UserModel? user;
   final String message;
   final bool verificationRequired;
-
   const AuthResult({
     required this.token,
     this.refreshToken,
@@ -24,7 +22,6 @@ class AuthResult {
   });
 }
 
-/// Repository handling authentication API calls
 class AuthRepository {
   final ApiClient _client;
 
@@ -32,8 +29,6 @@ class AuthRepository {
 
   ApiClient get client => _client;
 
-  /// Login with email and password
-  /// Returns JWT access token on success
   Future<AuthResult> login({
     required String email,
     required String password,
@@ -57,7 +52,6 @@ class AuthRepository {
     );
   }
 
-  /// Register a new user
   Future<AuthResult> register({
     required String email,
     required String password,
@@ -81,7 +75,6 @@ class AuthRepository {
   }
 
   AuthResult _registrationResult(Map<String, dynamic> response) {
-    // Check if email verification is required and token is not returned
     final bool emailVerificationRequired =
         response['emailVerificationRequired'] == true;
     final token = response['token'] as String?;
@@ -106,7 +99,6 @@ class AuthRepository {
     );
   }
 
-  /// Logout the current user
   Future<void> logout({String? token, String? refreshToken}) async {
     try {
       if (token != null) {
@@ -118,9 +110,7 @@ class AuthRepository {
       } else {
         await _client.post(ApiConfig.logoutUrl);
       }
-    } on ApiException {
-      // Ignore errors on logout — token will be cleared locally
-    }
+    } on ApiException {}
   }
 
   Future<AuthResult> refresh(String refreshToken) async => decodeResponse(
@@ -132,13 +122,11 @@ class AuthRepository {
     _loginResult,
   );
 
-  /// Decode JWT payload to extract user info (userId, email)
   UserModel? _decodeTokenPayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
       var payload = parts[1];
-      // Pad base64 payload to multiple of 4 characters
       final padding = payload.length % 4;
       if (padding != 0) {
         payload += '=' * (4 - padding);

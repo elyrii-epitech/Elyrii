@@ -60,7 +60,6 @@ class ChallengesPage extends StatefulWidget {
 class _ChallengesPageState extends State<ChallengesPage>
     with WidgetsBindingObserver {
   static const _collapsedCount = 3;
-
   final _scroll = ScrollController();
   late CivilDay _today;
   late CivilMonth _month;

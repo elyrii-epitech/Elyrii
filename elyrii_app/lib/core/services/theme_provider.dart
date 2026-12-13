@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Provider for managing app theme state
-/// Replaces the previous ThemeSwitcher InheritedWidget for consistency with Provider pattern
 class ThemeProvider extends ChangeNotifier {
   static const String _themeModeKey = 'theme_mode';
 
@@ -11,7 +9,6 @@ class ThemeProvider extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
 
-  /// Initialize the provider with saved preferences
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final savedMode = _prefs?.getString(_themeModeKey);
@@ -24,7 +21,6 @@ class ThemeProvider extends ChangeNotifier {
     }
   }
 
-  /// Set a specific theme mode
   void setThemeMode(ThemeMode mode, {bool persist = true}) {
     if (_themeMode != mode) {
       _themeMode = mode;

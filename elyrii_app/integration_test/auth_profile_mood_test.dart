@@ -16,8 +16,6 @@ import 'package:uuid/uuid.dart';
 
 import 'support/native_app.dart';
 
-/// Real new-frontend screens, native Keychain/SQLite, HTTP and PostgreSQL.
-/// Run only with the disposable local auth integration API.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
@@ -124,7 +122,6 @@ void main() {
         ]);
       });
 
-      // Dispose and bootstrap again: native credentials remain, providers do not.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       app.main();

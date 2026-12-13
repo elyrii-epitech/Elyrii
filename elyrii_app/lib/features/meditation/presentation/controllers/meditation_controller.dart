@@ -46,7 +46,6 @@ class MeditationController extends ChangeNotifier {
   Duration get selectedDuration => Duration(minutes: _selectedDurationMinutes);
   String get selectedDurationLabel => formatDuration(selectedDuration);
 
-  /// A compact duration label shared by setup, the picker and the summary.
   static String formatDuration(Duration duration) {
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
@@ -88,13 +87,10 @@ class MeditationController extends ChangeNotifier {
   bool get isFinished => _sessionState == MeditationSessionState.finished;
   bool get isSetup => _sessionState == MeditationSessionState.setup;
 
-  /// Breathing-only phase. Written guidance uses [currentGuidanceStep] and
-  /// preserves natural breathing.
   BreathPhase get currentPhase => isBreathingRecovery
       ? BreathPhase(_remainingSeconds, 'Souffle libre', BreathAction.hold)
       : selectedBreathingType!.phases[_currentPhaseIndex];
 
-  /// Every step gets a proportion of the chosen duration, including the ending.
   int get currentGuidanceStepIndex {
     final steps = _selectedExercise!.steps;
     final totalWeight = steps.fold(0, (sum, step) => sum + step.weight);
@@ -213,7 +209,6 @@ class MeditationController extends ChangeNotifier {
     notifyListeners();
     if (registration != null) {
       final saving = _persist(registration);
-      // Network registration never blocks the local finish/exit interaction.
       if (registration.backendId != null) await saving;
     }
   }
@@ -246,8 +241,6 @@ class MeditationController extends ChangeNotifier {
         !registration.canceled) {
       notifyListeners();
     }
-    // Serialize acknowledgements, optional mood changes and retries. A captured
-    // registration keeps its outcome even after closing its summary.
     _completion = _completion.then((_) async {
       try {
         registration.backendId ??= (await _repository.startSession(
@@ -328,21 +321,17 @@ class MeditationController extends ChangeNotifier {
     });
   }
 
-  /// Read monotonic elapsed time; delayed callbacks never extend a session.
-  /// Backgrounding pauses the session through the page lifecycle observer.
   @visibleForTesting
   void synchronizeClock() {
     if (!isRunning || _disposed) return;
     final now = _elapsed?.call() ?? _clock.elapsed;
     final elapsed = now - _lastSample + _fraction;
     _lastSample = now;
-    // Keep active sub-second time across pauses, excluding the pause itself.
     final seconds = elapsed.inSeconds;
     _fraction = elapsed - Duration(seconds: seconds);
     if (seconds > 0) _advance(seconds);
   }
 
-  /// Explicit one-second step for deterministic domain tests.
   @visibleForTesting
   void tick() => _advance(1);
 
@@ -389,7 +378,6 @@ class MeditationController extends ChangeNotifier {
   }
 }
 
-/// Keeps a finished session's outcome even after leaving its summary page.
 class _SessionRegistration {
   final clientId = const Uuid().v4();
   final String type;

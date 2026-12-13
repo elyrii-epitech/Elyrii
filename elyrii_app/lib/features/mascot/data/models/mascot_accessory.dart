@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-/// A 3D piece of Elyrii's wardrobe unlocked by completed challenges. Its ID
-/// matches a variant in the mascot model.
 @immutable
 class MascotAccessory {
   final String id;
@@ -10,7 +8,6 @@ class MascotAccessory {
   final String emoji;
   final String category;
   final int requiredChallenges;
-
   const MascotAccessory({
     required this.id,
     required this.name,
@@ -27,9 +24,7 @@ class MascotAccessory {
       (requiredChallenges - completedChallenges).clamp(0, requiredChallenges);
 }
 
-/// Shared catalog for rendering, customization, and persistence.
 abstract final class MascotAccessories {
-  /// Preserve saved looks from Lucas's earlier wardrobe identifiers.
   static const legacyIds = {
     'custom1': 'graduate_cap',
     'crown_laurel': 'laurel_crown',
@@ -173,8 +168,6 @@ abstract final class MascotAccessories {
     return null;
   }
 
-  /// One accessory per attachment category; keep the last selection in a slot.
-  /// Canonical catalogue order also identifies the corresponding GLB variant.
   static List<String> sanitizeSelection(Iterable<String> ids) {
     final slots = <String, String>{};
     for (final id in ids) {

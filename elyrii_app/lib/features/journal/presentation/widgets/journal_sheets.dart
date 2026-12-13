@@ -205,7 +205,6 @@ class JournalMoodDot extends StatelessWidget {
   );
 }
 
-/// The filled square of a row, with a dark glyph.
 class JournalSquare extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -242,7 +241,6 @@ class JournalSquare extends StatelessWidget {
   );
 }
 
-/// An inset group of rows on the sheet surface.
 class JournalRowGroup extends StatelessWidget {
   final List<Widget> children;
   const JournalRowGroup({super.key, required this.children});

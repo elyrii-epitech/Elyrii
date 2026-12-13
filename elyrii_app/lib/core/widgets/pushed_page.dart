@@ -14,7 +14,6 @@ class PushedPage extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onBack;
   final Landscape scene;
-
   const PushedPage({
     super.key,
     required this.title,

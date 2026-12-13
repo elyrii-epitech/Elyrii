@@ -1,11 +1,9 @@
 plugins {
     id "com.android.application"
     id "org.jetbrains.kotlin.android"
-    // Kotlin is now managed internally by the Flutter Gradle Plugin (Built-in Kotlin).
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// Load keystore properties AFTER plugins block
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
@@ -59,7 +57,6 @@ flutter {
     source = "../.."
 }
 
-// Distribution builds must never silently use the debug key.
 gradle.taskGraph.whenReady { graph ->
     if (!keystorePropertiesFile.exists() && graph.allTasks.any {
         it.project == project && (it.name == 'assembleRelease' || it.name == 'bundleRelease')

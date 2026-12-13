@@ -88,8 +88,6 @@ final List<JourneyPath> journeyCatalog = List.unmodifiable([
   ),
 ]);
 
-/// Refreshes only editorial text for a known, structurally identical v1 path.
-/// Enrollment identity, progress, timestamps, and actions remain unchanged.
 JourneyPath refreshedJourneyCopy(JourneyPath stored) {
   if (stored.contentVersion != 1) return stored;
   final current = journeyCatalog

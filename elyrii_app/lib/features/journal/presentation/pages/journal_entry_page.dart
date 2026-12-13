@@ -14,8 +14,6 @@ import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import '../widgets/journal_sheets.dart';
 
-/// Pushes a Journal page above the shell, without the dock. The board swaps
-/// these screens instantly.
 Future<void> pushJournalPage(BuildContext context, Widget page) =>
     Navigator.of(context, rootNavigator: true).push<void>(
       PageRouteBuilder(
@@ -28,7 +26,6 @@ Future<void> pushJournalPage(BuildContext context, Widget page) =>
 Future<void> openJournalEntry(BuildContext context, JournalEntry entry) =>
     pushJournalPage(context, JournalEntryPage(entry: entry));
 
-/// Reading one entry: its mood and hour, the full text, and its actions.
 class JournalEntryPage extends StatelessWidget {
   final JournalEntry entry;
   const JournalEntryPage({super.key, required this.entry});
@@ -43,7 +40,6 @@ class JournalEntryPage extends StatelessWidget {
     }
     showJournalToast(context, 'Note supprimée de ton journal.');
     Navigator.of(context).pop();
-    // A leftover draft of a deleted entry is harmless; cleanup is best effort.
     unawaited(provider.deleteDraft(entry.id).catchError((Object _) {}));
   }
 
@@ -213,7 +209,6 @@ class JournalEntryPage extends StatelessWidget {
   }
 }
 
-/// The glass bar of the pushed Journal pages, always visible.
 class JournalBar extends StatelessWidget {
   final String? title;
   final Widget? leading;

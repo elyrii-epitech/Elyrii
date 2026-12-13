@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 
 import 'launch_painter.dart';
 
-/// Overlays the real first route so it can lay out before the water recedes.
 class LaunchSplash extends StatefulWidget {
   const LaunchSplash({
     super.key,
@@ -94,8 +93,6 @@ class _LaunchSplashState extends State<LaunchSplash>
   }
 
   void _tick(Duration elapsed) {
-    // The animation never decides where to navigate. A slow restore simply
-    // keeps the bear floating until the requested page is available.
     if (!widget.ready && elapsed > _revealStart) _revealStart = elapsed;
     final reveal = elapsed <= _revealStart
         ? 0.0

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'breath_phase.dart';
 import 'meditation_exercise.dart';
 
-/// Sources describe the practices; the French scripts and timed adaptations
-/// are written for Elyrii, not endorsements or clinical protocols.
 class MeditationExercises {
   MeditationExercises._();
 

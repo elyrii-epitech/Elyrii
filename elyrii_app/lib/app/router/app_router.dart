@@ -22,8 +22,6 @@ import 'app_routes.dart';
 import 'app_shell.dart';
 import 'page_transitions.dart';
 
-/// The router releases its subscriptions when disposed; no permanent wrapper
-/// subscriptions are installed on the source notifiers.
 class _CompositeListenable extends ChangeNotifier {
   final List<Listenable> _listenables;
 
@@ -67,8 +65,6 @@ abstract final class AppRouter {
         if (isAuthRoute) {
           return setupDone ? AppRoutes.home : AppRoutes.profileSetup;
         }
-        // The account's setup flag can finish loading after auth redirects.
-        // A restored, completed account must not stay stranded in onboarding.
         if (setupDone && location == AppRoutes.profileSetup) {
           return AppRoutes.home;
         }

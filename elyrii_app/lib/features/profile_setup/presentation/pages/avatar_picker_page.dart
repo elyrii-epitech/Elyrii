@@ -24,14 +24,8 @@ import '../widgets/profile_controls.dart';
 import '../../../settings/providers/settings_provider.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 
-/// Avatar selection page opened by tapping the avatar. Choose initials, a
-/// DiceBear preset, or import and crop a personal gallery image. Returns the
-/// selection through [Navigator.pop] as a nullable String: null for the default
-/// initials, a DiceBear URL for a preset, or a local image path uploaded on save.
 class AvatarPickerPage extends StatefulWidget {
-  /// Current avatar, used for preselection.
   final String? currentPfp;
-
   const AvatarPickerPage({super.key, this.currentPfp});
 
   @override
@@ -54,7 +48,6 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
         (Object e) => AppDiagnostics.record('avatar_restore_failed', e),
       ),
     );
-    // Si l'utilisateur avait une image custom, la conserver pour l'apercu
     if (_selectedId == '__custom__' && widget.currentPfp != null) {
       if (isLocalAvatarPath(widget.currentPfp!)) {
         _customImagePath = localAvatarFilePath(widget.currentPfp!);
@@ -110,7 +103,6 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
         return;
       }
 
-      // Recadrage carre
       final cropped = (await ImageCropper().cropImage(
         sourcePath: picked.path,
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
@@ -146,7 +138,6 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
         setState(() {
           _customImagePath = ownedPath;
           _customAvatarUrl = null;
-          // Deselectionner les presets
           _selectedId = '__custom__';
         });
       }

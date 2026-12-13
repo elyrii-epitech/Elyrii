@@ -5,9 +5,6 @@ import 'package:integration_test/integration_test.dart';
 
 import 'support/native_app.dart';
 
-/// Frame timings for startup, tab switches and flings on a real device.
-/// Run with `flutter drive --profile --driver=test_driver/integration_test.dart
-/// --target=integration_test/scroll_performance_test.dart -d DEVICE_ID`.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -46,7 +43,6 @@ void main() {
       void collect(List<FrameTiming> t) => frames.addAll(t);
       SchedulerBinding.instance.addTimingsCallback(collect);
       await action();
-      // Timings are delivered in batches; wait for the last one.
       await idle(1200);
       SchedulerBinding.instance.removeTimingsCallback(collect);
       return frames;
