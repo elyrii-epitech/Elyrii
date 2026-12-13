@@ -152,12 +152,11 @@ class MeditationSessionView extends StatelessWidget {
                                     color: AppColors.meditationCount(dark),
                                   ),
                                 ),
-                                if (!controller.isFinished) ...[
+                                if (!controller.isFinished)
                                   const SizedBox(
                                     height: AppDimensions.spacing16,
                                   ),
-                                  MeditationSound(controller: controller),
-                                ],
+                                MeditationSound(controller: controller),
                                 if (controller.isGuidedPractice) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,

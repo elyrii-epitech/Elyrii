@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
 
 class MeditationSound extends StatefulWidget {
@@ -23,7 +24,15 @@ class MeditationSound extends StatefulWidget {
 }
 
 class _MeditationSoundState extends State<MeditationSound> {
-  AudioPlayer? _player;
+  static final _context = AudioContext(
+    android: const AudioContextAndroid(audioFocus: AndroidAudioFocus.none),
+    iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+  );
+
+  AudioPlayer? _ambient;
+  AudioPlayer? _cue;
+  BreathAction? _phase;
+  bool _finished = false;
   bool _enabled = false;
   bool _playing = false;
   Future<void> _pending = Future.value();
@@ -45,24 +54,63 @@ class _MeditationSoundState extends State<MeditationSound> {
     }
   }
 
+  AudioPlayer _createPlayer() => widget.createPlayer?.call() ?? AudioPlayer();
+
+  String? _breathCue(BreathAction? phase) {
+    final session = widget.controller;
+    if (phase == null ||
+        session.phaseSecondsRemaining != session.currentPhase.seconds) {
+      return null;
+    }
+    return switch (phase) {
+      BreathAction.expand => 'chime_inhale',
+      BreathAction.contract => 'chime_exhale',
+      BreathAction.hold => null,
+    };
+  }
+
   void _sync() {
-    final play = _enabled && widget.controller.isRunning;
-    if (play == _playing) return;
+    final session = widget.controller;
+    final play = _enabled && session.isRunning;
+    final finish = _enabled && session.isFinished;
+    final phase = play && session.selectedBreathingType != null
+        ? session.currentPhase.action
+        : null;
+    if (play == _playing && phase == _phase && finish == _finished) return;
+    final start = play && !_playing;
+    final signal = finish ? 'bell' : _breathCue(phase);
     _playing = play;
+    _finished = finish;
+    _phase = phase;
     _pending = _pending.then((_) async {
+      if (!mounted) return;
       try {
+        await _cue?.stop();
         if (!play) {
-          await _player?.pause();
-        } else if (mounted && _playing) {
-          if (_player == null) {
-            final player = _player =
-                widget.createPlayer?.call() ?? AudioPlayer();
+          await _ambient?.pause();
+        } else if (start && _playing) {
+          if (_ambient == null) {
+            final player = _ambient = _createPlayer();
+            await player.setAudioContext(_context);
             await player.setReleaseMode(ReleaseMode.loop);
-            await player.setVolume(.45);
-            await player.setSource(AssetSource('audio/rivage.mp3'));
+            await player.setVolume(phase == null ? .55 : .28);
+            await player.setSource(AssetSource('sounds/ambient_zen.wav'));
           }
-          if (mounted && _playing) await _player!.resume();
+          if (mounted && _playing) await _ambient!.resume();
         }
+        if (signal == null ||
+            !mounted ||
+            !_enabled ||
+            finish != _finished ||
+            phase != _phase) {
+          return;
+        }
+        final cue = _cue ??= _createPlayer();
+        await cue.play(
+          AssetSource('sounds/$signal.wav'),
+          volume: .65,
+          ctx: _context,
+        );
       } catch (_) {
         _playing = false;
         await _release();
@@ -78,11 +126,16 @@ class _MeditationSoundState extends State<MeditationSound> {
   }
 
   Future<void> _release() async {
-    final player = _player;
-    _player = null;
-    try {
-      await player?.dispose();
-    } catch (_) {}
+    final players = <AudioPlayer>[?_ambient, ?_cue];
+    _ambient = null;
+    _cue = null;
+    for (final player in players) {
+      try {
+        await player.dispose();
+      } catch (_) {
+        continue;
+      }
+    }
   }
 
   @override
@@ -95,6 +148,7 @@ class _MeditationSoundState extends State<MeditationSound> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.controller.isFinished) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
     return TextButton.icon(
       style: TextButton.styleFrom(
@@ -114,9 +168,7 @@ class _MeditationSoundState extends State<MeditationSound> {
         _enabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
         size: AppDimensions.iconSm,
       ),
-      label: Text(
-        _enabled ? 'Rivage · Couper le son' : 'Rivage · Activer le son',
-      ),
+      label: Text(_enabled ? 'Zen · Couper le son' : 'Zen · Activer le son'),
       onPressed: () {
         setState(() => _enabled = !_enabled);
         _sync();

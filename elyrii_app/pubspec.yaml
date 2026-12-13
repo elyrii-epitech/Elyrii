@@ -61,7 +61,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/audio/rivage.mp3
     - assets/brand/launcher_bear.png
     - assets/optimized/mascot.glb
     - assets/optimized/mascot_wardrobe.glb
@@ -70,6 +69,7 @@ flutter:
     - assets/scenes/
     - assets/accessory_portraits/
     - assets/brand/mascot_nav.png
+    - assets/sounds/
   fonts:
     - family: Poppins
       fonts:

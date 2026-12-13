@@ -23,11 +23,11 @@ stretching the moon. The circle and Elyrii's pose follow practice phases and
 freeze on pause. Elyrii retains the user's outfit without added locked
 accessories. Reduced motion fixes the circle and pose without stopping the timer.
 
-The **Rivage** control toggles a bundled 40-second stereo loop
-(`assets/audio/rivage.mp3`). It combines synthesized waves and sustained tones.
-Playback follows the session timer, including pauses when the app leaves the
-foreground. It ends when the session finishes or the user exits. If playback
-fails, the timer and written instructions remain available.
+The **Zen** control plays the bundled 30-second ambient loop. Guided breathing
+adds a chime at the start of each inhale and exhale. Holds are silent apart
+from the ambient track. A bell marks the end of a session when sound is on.
+Pausing or leaving the app silences playback. Exiting releases both players.
+If audio fails, the timer and written instructions remain available.
 
 Closing an active session requires confirmation. Finishing records the end and
 opens a summary with actual elapsed time, complete cycles, and five feeling
