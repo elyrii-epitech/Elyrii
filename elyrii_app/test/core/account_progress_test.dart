@@ -48,6 +48,18 @@ class _Challenges extends GamificationRepository {
   _Challenges() : super(client: _Client());
   int calls = 0;
   Future<List<UserChallenge>>? completed;
+
+  @override
+  Future<UserChallenge> startChallenge(String challengeId) async =>
+      UserChallenge(
+        id: 'alice-$challengeId',
+        userId: 'alice',
+        challengeId: challengeId,
+        status: 'ACTIVE',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      );
+
   @override
   Future<List<ChallengeTemplate>> getAvailableChallenges() async {
     calls++;
@@ -205,6 +217,29 @@ void main() {
     expect(provider.completedChallenges, isEmpty);
     expect(repository.calls, 4);
   });
+
+  test(
+    'un défi en attente ne relance pas le chargement du compte suivant',
+    () async {
+      final pending = Completer<List<UserChallenge>>();
+      final repository = _Challenges()..completed = pending.future;
+      final provider = GamificationProvider(repository: repository);
+      addTearDown(provider.dispose);
+      provider.onUserChanged(userId: 'alice');
+      final loading = provider.loadAll();
+      final command = provider.startChallenge('walk');
+      await Future<void>.delayed(Duration.zero);
+      expect(await provider.startChallenge('walk'), isFalse);
+      provider.onUserChanged(userId: 'bob');
+      pending.complete([]);
+      await loading;
+      expect(await command, isFalse);
+      expect(repository.calls, 4);
+      expect(provider.hasLoadedData, isFalse);
+      expect(await provider.startChallenge('walk'), isTrue);
+      expect(repository.calls, 8);
+    },
+  );
 
   test('une réponse de défis ancienne ne remplace pas la progression du nouveau compte', () async {
     final stale = Completer<List<UserChallenge>>();

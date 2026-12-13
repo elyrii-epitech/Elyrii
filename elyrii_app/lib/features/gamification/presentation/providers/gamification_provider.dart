@@ -7,6 +7,8 @@ import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../../data/models/gamification_models.dart';
 import '../../data/repositories/gamification_repository.dart';
 
+enum _ChallengeAction { start, accept, reject }
+
 class GamificationProvider extends ChangeNotifier {
   final GamificationRepository _repository;
   final bool Function()? _isDemoSession;
@@ -125,17 +127,23 @@ class GamificationProvider extends ChangeNotifier {
     return _loadFuture = request;
   }
 
-  Future<void> _reloadAfterCommand() async {
+  bool _isCurrent(int session) => !_disposed && session == _sessionRevision;
+
+  Future<void> _refresh(int session) async {
     await _loadFuture;
-    if (!_disposed) await loadAll(force: true);
+    if (_isCurrent(session)) await loadAll(force: true);
   }
 
-  Future<void> refreshAfterActivity() async {
-    final session = _sessionRevision;
+  Future<void> refreshAfterActivity() {
     _loadedAt = null;
-    await _loadFuture;
-    if (_disposed || session != _sessionRevision) return;
-    await loadAll(force: true);
+    return _refresh(_sessionRevision);
+  }
+
+  void _reportFailure(String event, Object error) {
+    _error = error is ApiException
+        ? error.message
+        : 'Impossible de synchroniser tes défis. Réessaie.';
+    AppDiagnostics.record(event, error);
   }
 
   Future<void> _loadAll() async {
@@ -155,7 +163,7 @@ class GamificationProvider extends ChangeNotifier {
         _repository.getCompletedChallenges(),
         _repository.getProposals(),
       ]);
-      if (session != _sessionRevision || request != _loadRevision) return;
+      if (!_isCurrent(session) || request != _loadRevision) return;
       _availableChallenges = List.unmodifiable(
         results[0] as List<ChallengeTemplate>,
       );
@@ -177,85 +185,56 @@ class GamificationProvider extends ChangeNotifier {
       );
       _loadedAt = _now();
     } catch (e) {
-      if (session == _sessionRevision && request == _loadRevision) {
-        _error = e is ApiException
-            ? e.message
-            : 'Impossible de synchroniser tes défis. Réessaie.';
-        AppDiagnostics.record('challenges_load_failed', e);
+      if (_isCurrent(session) && request == _loadRevision) {
+        _reportFailure('challenges_load_failed', e);
       }
     } finally {
-      if (session == _sessionRevision && request == _loadRevision) {
+      if (_isCurrent(session) && request == _loadRevision) {
         _isLoading = false;
         _notify();
       }
     }
   }
 
-  Future<bool> startChallenge(String challengeId) async {
-    if (_isDemo) return true;
-    if (!_commands.add(challengeId)) return false;
-    final session = _sessionRevision;
-    try {
-      await _repository.startChallenge(challengeId);
-      if (session != _sessionRevision) return false;
-      await _reloadAfterCommand();
-      return session == _sessionRevision && !_disposed;
-    } catch (e) {
-      if (session != _sessionRevision) return false;
-      _error = e is ApiException
-          ? e.message
-          : 'Impossible de synchroniser tes défis. Réessaie.';
-      AppDiagnostics.record('challenge_start_failed', e);
-      _notify();
-      return false;
-    } finally {
-      if (session == _sessionRevision) _commands.remove(challengeId);
-    }
-  }
+  Future<bool> startChallenge(String id) =>
+      _runCommand(id, _ChallengeAction.start);
 
-  Future<bool> acceptChallenge(String challengeId) async {
-    if (_isDemo) return true;
-    if (!_commands.add(challengeId)) return false;
-    final session = _sessionRevision;
-    try {
-      await _repository.acceptChallenge(challengeId);
-      if (session != _sessionRevision) return false;
-      await _reloadAfterCommand();
-      return session == _sessionRevision && !_disposed;
-    } catch (e) {
-      if (session != _sessionRevision) return false;
-      _error = e is ApiException
-          ? e.message
-          : 'Impossible de synchroniser tes défis. Réessaie.';
-      _notify();
-      return false;
-    } finally {
-      if (session == _sessionRevision) _commands.remove(challengeId);
-    }
-  }
+  Future<bool> acceptChallenge(String id) =>
+      _runCommand(id, _ChallengeAction.accept);
 
-  Future<bool> rejectChallenge(String challengeId) async {
+  Future<bool> rejectChallenge(String id) =>
+      _runCommand(id, _ChallengeAction.reject);
+
+  Future<bool> _runCommand(String id, _ChallengeAction action) async {
+    if (_disposed) return false;
     if (_isDemo) return true;
-    if (!_commands.add(challengeId)) return false;
+    if (!_commands.add(id)) return false;
     final session = _sessionRevision;
     try {
-      await _repository.rejectChallenge(challengeId);
-      if (session != _sessionRevision) return false;
-      _rejectedProposalIds.add(challengeId);
-      _proposals = List.unmodifiable(
-        _proposals.where((c) => c.id != challengeId),
-      );
-      _notify();
-      return true;
-    } catch (e) {
-      if (session != _sessionRevision) return false;
-      _error = e is ApiException
-          ? e.message
-          : 'Impossible de synchroniser tes défis. Réessaie.';
+      final execute = switch (action) {
+        _ChallengeAction.start => _repository.startChallenge,
+        _ChallengeAction.accept => _repository.acceptChallenge,
+        _ChallengeAction.reject => _repository.rejectChallenge,
+      };
+      await execute(id);
+      if (!_isCurrent(session)) return false;
+      if (action == _ChallengeAction.reject) {
+        _rejectedProposalIds.add(id);
+        _proposals = List.unmodifiable(
+          _proposals.where((item) => item.id != id),
+        );
+        _notify();
+      } else {
+        await _refresh(session);
+      }
+      return _isCurrent(session);
+    } catch (error) {
+      if (!_isCurrent(session)) return false;
+      _reportFailure('challenge_${action.name}_failed', error);
       _notify();
       return false;
     } finally {
-      if (session == _sessionRevision) _commands.remove(challengeId);
+      if (session == _sessionRevision) _commands.remove(id);
     }
   }
 }
