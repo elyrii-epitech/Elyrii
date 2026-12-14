@@ -66,12 +66,11 @@ class QuestLogic {
                 const key = `condition_${i}`;
                 const prev = newProgress[key];
                 const startedAt = this.resolveStartedAt(userChallenge, prev);
-                const current = await this.evaluateCondition(
-                    userId,
-                    condition,
-                    startedAt,
+                const { current, completed } = this.settle(
+                    prev,
+                    await this.evaluateCondition(userId, condition, startedAt),
+                    condition.target,
                 );
-                const completed = current >= condition.target;
 
                 if (
                     !prev ||
@@ -119,12 +118,11 @@ class QuestLogic {
             const key = `condition_${i}`;
             const prev = currentProgress[key];
             const startedAt = this.resolveStartedAt(joined, prev);
-            const current = await this.evaluateCondition(
-                userId,
-                condition,
-                startedAt,
+            const { current, completed } = this.settle(
+                prev,
+                await this.evaluateCondition(userId, condition, startedAt),
+                condition.target,
             );
-            const completed = current >= condition.target;
             const conditionChanged =
                 !prev ||
                 prev.current !== current ||
@@ -242,6 +240,18 @@ class QuestLogic {
 
     // ─── Helpers de période ──────────────────────────────────────────────────
 
+    /** A met condition stays met until the user claims the challenge. */
+    private settle(
+        prev: ConditionProgress | undefined,
+        measured: number,
+        target: number,
+    ): { current: number; completed: boolean } {
+        if (prev?.completed && prev.target === target) {
+            return { current: Math.max(measured, target), completed: true };
+        }
+        return { current: measured, completed: measured >= target };
+    }
+
     private resolveStartedAt(
         userChallenge: { createdAt: Date | null },
         prev?: ConditionProgress,
@@ -250,6 +260,8 @@ class QuestLogic {
             const parsed = new Date(prev.startedAt);
             if (!Number.isNaN(parsed.getTime())) return parsed;
         }
+        // Progress saved before start dates existed keeps its all-time count.
+        if (prev && !prev.startedAt) return undefined;
         return userChallenge.createdAt ?? undefined;
     }
 

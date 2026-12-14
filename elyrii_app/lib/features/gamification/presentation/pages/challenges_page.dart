@@ -16,9 +16,9 @@ import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart';
 import '../../../dashboard/domain/civil_day.dart';
-import '../../../mascot/data/models/mascot_accessory.dart';
 import '../../../meditation/presentation/launch_session.dart';
 import '../../data/models/gamification_models.dart';
+import '../../domain/challenge_rewards.dart';
 import '../providers/gamification_provider.dart';
 import '../widgets/challenge_collection.dart';
 import '../widgets/monthly_garden.dart';
@@ -551,13 +551,7 @@ class _ChallengeFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unlocked = [
-      for (final item in MascotAccessories.all)
-        if (!item.isUnlocked(before) && item.isUnlocked(after)) item.name,
-      if (before < MascotDecorRules.clearingChallenges &&
-          after >= MascotDecorRules.clearingChallenges)
-        'Décor Clairière',
-    ];
+    final unlocked = ChallengeRewards.between(before, after).unlockedLabels;
     final count = after - before;
     final message = count == 1
         ? 'Bravo, tu as terminé un défi.'

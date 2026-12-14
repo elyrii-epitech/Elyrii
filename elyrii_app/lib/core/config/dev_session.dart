@@ -1,5 +1,3 @@
-import '../../features/gamification/data/models/gamification_models.dart';
-
 /// Local development session adapted from Lucas's studio. Its data never
 /// reaches the backend or another account's preferences.
 abstract final class DevSession {
@@ -52,62 +50,6 @@ abstract final class DevSession {
           : <Map<String, dynamic>>[],
     };
   }
-
-  /// Starter local SYSTEM challenge templates available in a fresh demo session.
-  static List<ChallengeTemplate> demoChallengeTemplates(DateTime now) => [
-    ChallengeTemplate(
-      id: 'demo-tpl-mood-1',
-      title: 'Premier pas',
-      description: 'Enregistre ton humeur une fois.',
-      source: 'SYSTEM',
-      rewardPoints: 50,
-      conditions: const [
-        {'type': 'mood_count', 'target': 1},
-      ],
-      aggregator: 'ALL',
-      createdAt: now,
-      updatedAt: now,
-    ),
-    ChallengeTemplate(
-      id: 'demo-tpl-journal-1',
-      title: 'Première page',
-      description: 'Écris une première note dans ton journal.',
-      source: 'SYSTEM',
-      rewardPoints: 50,
-      conditions: const [
-        {'type': 'journal_count', 'target': 1},
-      ],
-      aggregator: 'ALL',
-      createdAt: now,
-      updatedAt: now,
-    ),
-    ChallengeTemplate(
-      id: 'demo-tpl-mood-3',
-      title: 'À l’écoute',
-      description: 'Enregistre ton humeur 3 fois.',
-      source: 'SYSTEM',
-      rewardPoints: 75,
-      conditions: const [
-        {'type': 'mood_count', 'target': 3},
-      ],
-      aggregator: 'ALL',
-      createdAt: now,
-      updatedAt: now,
-    ),
-    ChallengeTemplate(
-      id: 'demo-tpl-journal-2',
-      title: 'Plume régulière',
-      description: 'Écris 2 notes dans ton journal.',
-      source: 'SYSTEM',
-      rewardPoints: 75,
-      conditions: const [
-        {'type': 'journal_count', 'target': 2},
-      ],
-      aggregator: 'ALL',
-      createdAt: now,
-      updatedAt: now,
-    ),
-  ];
 
   /// Deterministic demo completion dates: one finished challenge per day,
   /// the most recent today, so the week parterre, the older unlocks and the
