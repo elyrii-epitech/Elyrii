@@ -24,7 +24,9 @@ class ChatbotProvider extends ChangeNotifier {
     String? initialOwner,
     ChatConnector? connector,
     this.authorizeConnection,
-    this._replyTimeout = const Duration(seconds: 60),
+    // Server REPLY_TIMEOUT_MS (330 s, elyrii_server/modules/chat/chat-delivery.ts)
+    // plus a margin: a slow reply or the server's own timeout error arrives first.
+    this._replyTimeout = const Duration(seconds: 340),
   }) : _history = history ?? ChatHistoryService(),
        _ownsHistory = history == null,
        _connector = connector ?? openChatConnection {
