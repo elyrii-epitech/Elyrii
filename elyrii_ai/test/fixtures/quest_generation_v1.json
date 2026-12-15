@@ -1,0 +1,30 @@
+[
+  {
+    "context": {
+      "wellnessGoal": "Je veux prendre le temps d’écrire dans mon journal.",
+      "language": "fr",
+      "week": {"journal_count": 0, "mood_count": 0}
+    },
+    "action": {"type": "journal_count"},
+    "proposal": {
+      "title": "Un moment pour écrire",
+      "description": "Écris au total 1 note dans ton journal sur 7 jours glissants.",
+      "conditions": [{"type": "journal_count", "target": 1, "period": "week"}],
+      "aggregator": "ALL"
+    }
+  },
+  {
+    "context": {
+      "wellnessGoal": "I want to understand my feelings by tracking my mood.",
+      "language": "en",
+      "week": {"journal_count": 1, "mood_count": 3}
+    },
+    "action": {"type": "mood_count"},
+    "proposal": {
+      "title": "Checking in with my mood",
+      "description": "Log your mood 4 times in total in a rolling 7-day period.",
+      "conditions": [{"type": "mood_count", "target": 4, "period": "week"}],
+      "aggregator": "ALL"
+    }
+  }
+]

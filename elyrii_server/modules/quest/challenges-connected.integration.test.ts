@@ -1,12 +1,15 @@
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {and, eq, inArray, sql} from "drizzle-orm";
 import {db} from "../../config/db.config";
-import {challengesTable, userChallengesTable} from "../../config/db/quest.table";
+import {challengesTable, generationRequestsTable, userChallengesTable} from "../../config/db/quest.table";
 import {pointsLedgerTable} from "../../config/db/reward.table";
 import {notificationsTable} from "../../config/db/notification.table";
+import {moodLogsTable, userTable} from "../../config/db/user.table";
+import {journalEntriesTable} from "../../config/db/journal.table";
 import AuthRepository from "../../repository/auth.repository";
 import UserRepository from "../../repository/user.repository";
 import QuestRepository from "../../repository/quest.repository";
+import {handleProposalMessage} from "./consumer.service";
 const connected = Bun.env.CHALLENGES_INTEGRATION === "1" ? describe : describe.skip;
 connected("new frontend challenges against disposable PostgreSQL and HTTP", () => {
     const base = Bun.env.MOBILE_TEST_API_URL!;
@@ -33,7 +36,8 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
     }
     beforeAll(async () => {
         if (new URL(base).hostname !== "127.0.0.1" || Bun.env.DB_NAME !== "elyrii_frontend_test" || Bun.env.NODE_ENV !== "test") throw new Error("Local disposable fixture required");
-        for (let i = 0; i < 2; i++) {
+        const accountCount = Bun.env.QUEST_INTEGRATION === "1" ? 3 : 2;
+        for (let i = 0; i < accountCount; i++) {
             const email = `challenge-${crypto.randomUUID()}@example.test`, password = "ChallengeSecret123";
             const user = await new AuthRepository().createUser({email, password, firstName: "Challenge", lastName: "Fixture", age: 25, emailVerified: true});
             const session = await fetch(base + "/auth/login", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -46,6 +50,7 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         if (templates.length) await db.delete(challengesTable).where(inArray(challengesTable.id, templates));
     });
     test("catalogue and pages match the new frontend and require authentication", async () => {
+        expect((await fetch(base + "/challenge/proposals/generate", {method: "POST"})).status).toBe(401);
         expect((await fetch(base + "/challenge/active")).status).toBe(401);
         const available = await json("/challenge/available?pageSize=100");
         expect(available.items.length).toBeGreaterThanOrEqual(12);
@@ -55,6 +60,60 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
             expect((await request("/challenge/completed?" + query)).status).toBe(400);
         }
     });
+    test.if(Bun.env.QUEST_INTEGRATION === "1")("concurrent opens dispatch once, recover after an outage and respect rejection", async () => {
+        const userId = accounts[2]!.id;
+        const generate = () => json("/challenge/proposals/generate", 2, {userId: accounts[0]!.id});
+        const requests = () => db.select().from(generationRequestsTable).where(eq(generationRequestsTable.userId, userId));
+        expect(await generate()).toEqual({status: "skipped"});
+        await json("/user/me", 2, {wellnessGoal: "Unavailable fixture"}, "PUT");
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+        expect(await requests()).toBeEmpty();
+        const attempts = await Promise.all(Array.from({length: 5}, generate));
+        expect(attempts.filter(item => item.status === "queued")).toHaveLength(1);
+        expect(await requests()).toHaveLength(1);
+        expect(await generate()).toEqual({status: "skipped"});
+        expect((await json("/challenge/available", 2)).length).toBeGreaterThan(0);
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+
+        const [expired] = await requests();
+        await db.update(generationRequestsTable).set({requestedAt: sql`now() - interval '16 minutes'`})
+            .where(eq(generationRequestsTable.requestId, expired!.requestId));
+        await json("/user/me", 2, {wellnessGoal: "Écrire dans mon journal"}, "PUT");
+        const next = await generate();
+        expect(next.status).toBe("queued");
+        expect(next.requestId).not.toBe(expired!.requestId);
+        const replay = (requestId: string) => handleProposalMessage({
+            key: Buffer.from(requestId), value: Buffer.from(JSON.stringify({
+                userId, version: 1, requestId,
+                proposal: {title: "Replay", conditions: [{type: "journal_count", target: 1, period: "week"}]},
+            })),
+        });
+        expect(await replay(expired!.requestId)).toBe("invalid");
+        for (let i = 0; i < 100; i++) {
+            if ((await json("/challenge/proposals", 2)).length) break;
+            await Bun.sleep(100);
+        }
+        expect(await replay(next.requestId)).toBe("duplicate");
+        const pending = await json("/challenge/proposals", 2);
+        expect(pending).toHaveLength(1);
+        expect(pending[0].challenge.conditions).toEqual([{type: "journal_count", target: 1, period: "week"}]);
+        expect(await json("/challenge/proposals", 0)).toBeEmpty();
+        await db.update(generationRequestsTable).set({requestedAt: sql`now() - interval '25 hours'`})
+            .where(eq(generationRequestsTable.requestId, next.requestId));
+        expect(await generate()).toEqual({status: "skipped"});
+        await json("/challenge/proposals/" + pending[0].id + "/reject", 2, {});
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+        expect(await generate()).toEqual({status: "skipped"});
+        expect(await requests()).toHaveLength(2);
+        await db.update(userChallengesTable).set({updatedAt: sql`now() - interval '25 hours'`})
+            .where(eq(userChallengesTable.id, pending[0].id));
+        const job = await new QuestRepository().reserveGenerationJob(userId);
+        expect(job).not.toBeNull();
+        await json("/journal", 2, {title: "Written while generating"});
+        expect(await replay(job!.requestId)).toBe("invalid");
+        expect(await json("/challenge/proposals", 2)).toBeEmpty();
+    });
+
     test("concurrent starts and lost-ack retries create a single owned assignment", async () => {
         moodTemplate = await template("mood_count", 3);
         const attempts = await Promise.all(Array.from({length: 4}, () => request("/challenge/available/" + moodTemplate + "/start", 0, {})));
@@ -155,6 +214,78 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
             expect((await request("/challenge/proposals", 0, {title: "Invalid fixture", conditions})).status).toBe(400);
         }
     });
+    async function generationFixture() {
+        const request = await new QuestRepository().registerGenerationRequest(accounts[0]!.id);
+        const proposal = {title: "Generated " + request.requestId, conditions: [{type: "journal_count", target: 3}]};
+        const result = {...request, proposal};
+        const deliver = (body: unknown = result) => handleProposalMessage({
+            key: Buffer.from(request.requestId), value: Buffer.from(JSON.stringify(body)),
+        });
+        const findTemplates = () => db.select().from(challengesTable).where(eq(challengesTable.title, proposal.title));
+        return {result, deliver, findTemplates};
+    }
+
+    test("concurrent generated results and later replays produce one private pending assignment", async () => {
+        const {result, deliver, findTemplates} = await generationFixture();
+        const outcomes = await Promise.all(Array.from({length: 6}, () => deliver()));
+        expect(outcomes.filter(outcome => outcome === "created")).toHaveLength(1);
+        expect(outcomes.filter(outcome => outcome === "duplicate")).toHaveLength(5);
+        const rows = await findTemplates();
+        expect(rows).toHaveLength(1);
+        const id = rows[0]!.id;
+        const [assignment] = (await json("/challenge/proposals")).filter((r: any) => r.challengeId === id);
+        expect(assignment).toMatchObject({userId: result.userId, status: "PENDING", challenge: {
+            ...result.proposal, source: "AI", aggregator: "ALL",
+        }});
+        expect((await json("/challenge/proposals", 1)).some((r: any) => r.challengeId === id)).toBe(false);
+        expect((await json("/challenge/available", 1)).some((r: any) => r.id === id)).toBe(false);
+        await json("/challenge/proposals/" + assignment.id + "/reject", 0, {});
+        expect(await deliver()).toBe("duplicate");
+        const assignments = await db.select().from(userChallengesTable).where(eq(userChallengesTable.challengeId, id));
+        expect(assignments).toHaveLength(1);
+        expect(assignments[0]!.status).toBe("REJECTED");
+    });
+
+    test("invalid results and account mismatches leave the registered request usable", async () => {
+        const {result, deliver, findTemplates} = await generationFixture();
+        const key = Buffer.from(result.requestId);
+        expect(await handleProposalMessage({key, value: null})).toBe("invalid");
+        expect(await handleProposalMessage({key, value: Buffer.from("{")})).toBe("invalid");
+        const repository = new QuestRepository();
+        await expect(repository.registerGenerationRequest(result.userId, result.requestId)).resolves.toMatchObject({requestId: result.requestId});
+        await expect(repository.registerGenerationRequest(accounts[1]!.id, result.requestId)).rejects.toMatchObject({status: 409});
+        for (const body of [
+            {...result, version: 2},
+            {...result, requestId: crypto.randomUUID()},
+            {...result, userId: accounts[1]!.id},
+            {...result, proposal: {...result.proposal, userId: accounts[1]!.id}},
+            {...result, proposal: {...result.proposal, description: "invalid\u0000text"}},
+            {...result, proposal: {...result.proposal, conditions: []}},
+            {...result, proposal: {...result.proposal, conditions: [{type: "mood_count", target: 0}]}},
+            {...result.proposal, userId: result.userId},
+        ]) expect(await deliver(body)).toBe("invalid");
+        expect(await findTemplates()).toBeEmpty();
+        expect(await deliver()).toBe("created");
+    });
+
+    test("a database failure rolls back the template and request claim before Kafka retries", async () => {
+        const {deliver, findTemplates} = await generationFixture();
+        // Fail the second insert on the disposable database, after creating the template.
+        await db.execute(sql`ALTER TABLE user_challenges ADD CONSTRAINT fixture_fail_pending
+            CHECK (status <> 'PENDING') NOT VALID`);
+        try {
+            await expect(deliver()).rejects.toMatchObject({retriable: true});
+            expect(await findTemplates()).toBeEmpty();
+        } finally {
+            await db.execute(sql`ALTER TABLE user_challenges DROP CONSTRAINT fixture_fail_pending`);
+        }
+        expect(await deliver()).toBe("created");
+        expect(await deliver()).toBe("duplicate");
+        const rows = await findTemplates();
+        expect(rows).toHaveLength(1);
+        expect(await db.select().from(userChallengesTable).where(eq(userChallengesTable.challengeId, rows[0]!.id))).toHaveLength(1);
+    });
+
     test("all completed history is reachable across timestamp ties and milliseconds", async () => {
         const id = await template("mood_count", 1);
         await db.insert(userChallengesTable).values(Array.from({length: 125}, () => ({
@@ -189,6 +320,59 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         expect((await json("/challenge/completed")).some((row: any) => row.id === completed.id)).toBe(true);
         expect(await ledger(started.userChallenge.id)).toHaveLength(1);
     });
+    test("worker fixtures use owned weekly counts and still require one action on acceptance", async () => {
+        const fixtures = await Bun.file(new URL("../../../elyrii_ai/test/fixtures/quest_generation_v1.json", import.meta.url)).json();
+        const repository = new QuestRepository();
+        const userId = accounts[1]!.id;
+        const old = new Date(Date.now() - 8 * 86400000);
+        await db.insert(journalEntriesTable).values([
+            {userId, title: "Deleted", deletedAt: new Date()},
+            {userId, title: "Old", createdAt: old},
+        ]);
+        await db.insert(moodLogsTable).values({userId, moodType: "happy", createdAt: old});
+        for (const {context, proposal} of fixtures) {
+            await db.update(userTable).set({wellnessGoal: context.wellnessGoal}).where(eq(userTable.id, userId));
+            await new UserRepository().updateUserSettings(userId, {language: context.language});
+            const request = await repository.registerGenerationRequest(userId);
+            expect(await repository.getGenerationJob(accounts[0]!.id, request.requestId)).toBeNull();
+            expect(await repository.getGenerationJob(userId, request.requestId)).toEqual({...request, context});
+            expect(await handleProposalMessage({
+                key: Buffer.from(request.requestId), value: Buffer.from(JSON.stringify({...request, proposal})),
+            })).toBe("created");
+            expect(await repository.getGenerationJob(userId, request.requestId)).toBeNull();
+            const [pending] = await json("/challenge/proposals", 1);
+            const active = await json("/challenge/proposals/" + pending.id + "/accept", 1, {});
+            const condition = proposal.conditions[0];
+            expect(active.status).toBe("ACTIVE");
+            expect(active.progress.condition_0).toMatchObject({current: condition.target - 1, target: condition.target});
+            if (condition.type === "journal_count") {
+                await json("/journal", 1, {title: "Private title", content: "Private body"});
+                for (let i = 0; i < 3; i++) await json("/user/mood", 1, {moodType: "neutral"});
+            } else {
+                await json("/user/mood", 1, {moodType: "happy"});
+            }
+            expect((await json("/challenge/completed", 1)).some((row: any) => row.id === active.id)).toBe(true);
+        }
+    });
+
+    test("generation skips missing goals, strict privacy and suppressed activity sources", async () => {
+        const repository = new QuestRepository();
+        const userId = accounts[1]!.id;
+        const {requestId} = await repository.registerGenerationRequest(userId);
+        const job = () => repository.getGenerationJob(userId, requestId);
+        await db.update(userTable).set({wellnessGoal: "   "}).where(eq(userTable.id, userId));
+        expect(await job()).toBeNull();
+        await db.update(userTable).set({wellnessGoal: "Prendre soin de moi"}).where(eq(userTable.id, userId));
+        const settings = new UserRepository();
+        await settings.updateUserSettings(userId, {privacyMode: "STRICT"});
+        expect(await job()).toBeNull();
+        await settings.updateUserSettings(userId, {privacyMode: "STANDARD"});
+        await db.insert(moodLogsTable).values({userId, moodType: "sad", contextSuppressed: true});
+        expect((await job())?.context.week.mood_count).toBeNull();
+        await db.insert(journalEntriesTable).values({userId, title: "Excluded", contextSuppressed: true});
+        expect(await job()).toBeNull();
+    });
+
     test("account deletion removes private proposal templates and rewards while retaining shared and system challenges", async () => {
         const make = async () => {
             const result = await json("/challenge/proposals", 0, {title: "Private deletion fixture",

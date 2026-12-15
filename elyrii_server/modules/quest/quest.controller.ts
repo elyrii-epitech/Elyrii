@@ -5,6 +5,8 @@ import {describeRoute} from "hono-openapi";
 import QuestRepository from "../../repository/quest.repository";
 import type {HonoEnv} from "../../utils/hono.types";
 import QuestLogic from "./quest.logic";
+import {shouldEnableKafkaConsumers} from "../../config/kafka.config";
+import {sendGenerationJob} from "./producer.service";
 import {challengePageSchema, proposalSchema, QuestRequestError} from "./quest.contracts";
 
 type Ctx = Context<HonoEnv>;
@@ -109,6 +111,25 @@ class QuestController {
     readonly rejectChallenge = this.factory.createHandlers(
         this.document("Reject Challenge", "Reject an owned pending proposal; matching retries are idempotent."),
         ctx => this.safely(ctx, () => this.transition(ctx, "REJECTED")));
+    readonly requestGeneration = this.factory.createHandlers(
+        describeRoute({summary: "Request a personalized challenge when due", tags: ["Quest"], responses: {
+            200: {description: "Generation skipped"},
+            202: {description: "Generation queued"},
+            503: {description: "Generation temporarily unavailable"},
+        }}),
+        ctx => this.safely(ctx, async () => {
+            if (!shouldEnableKafkaConsumers) return ctx.json({status: "skipped"});
+            const job = await this.repository.reserveGenerationJob(ctx.get("user").userId);
+            if (!job) return ctx.json({status: "skipped"});
+            try {
+                await sendGenerationJob(job);
+                return ctx.json({status: "queued", requestId: job.requestId}, 202);
+            } catch {
+                // A lost acknowledgement can still yield a result. Keep the reservation until expiry.
+                console.warn(`[Quest] requestId=${job.requestId} outcome=dispatch_failed`);
+                return ctx.json({status: "unavailable"}, 503);
+            }
+        }));
     readonly createProposal = this.factory.createHandlers(
         this.document("Create Challenge Proposal", "Create a validated proposal and pending assignment for the authenticated user.", true),
         ctx => this.safely(ctx, async () =>

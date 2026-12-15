@@ -28,6 +28,21 @@ class _GardenRepository extends GamificationRepository {
   List<UserChallenge> active = [];
   List<UserChallenge> completed = [];
   bool unavailable = false;
+  int requests = 0;
+  bool generationUnavailable = false;
+  Map<String, dynamic>? generationResponse;
+  List<UserChallenge> proposals = [];
+  int proposalLoads = 0;
+
+  @override
+  Future<dynamic> requestProposal() async {
+    requests++;
+    if (generationUnavailable) {
+      throw const ApiException(statusCode: 503, message: 'IA indisponible');
+    }
+    return generationResponse;
+  }
+
   Completer<void>? completeGate;
 
   @override
@@ -41,7 +56,11 @@ class _GardenRepository extends GamificationRepository {
   @override
   Future<List<UserChallenge>> getActiveChallenges() async => active;
   @override
-  Future<List<UserChallenge>> getProposals() async => [];
+  Future<List<UserChallenge>> getProposals() async {
+    proposalLoads++;
+    return proposals;
+  }
+
   @override
   Future<List<ChallengeTemplate>> getAvailableChallenges() async => [];
 
@@ -91,7 +110,11 @@ void main() {
     garden.dispose();
   });
 
-  Future<void> open(WidgetTester tester, {double height = 844}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double height = 844,
+    bool visible = true,
+  }) async {
     await tester.binding.setSurfaceSize(Size(390, height));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -102,7 +125,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.darkTheme,
-          home: const ChallengesPage(),
+          home: TickerMode(enabled: visible, child: const ChallengesPage()),
         ),
       ),
     );
@@ -157,6 +180,53 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'a queued suggestion is reloaded until it arrives, then reloads stop',
+    (tester) async {
+      repository.generationResponse = {'status': 'queued'};
+      await garden.loadAll(force: true);
+      await garden.requestProposalIfDue();
+      final loads = repository.proposalLoads;
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(repository.proposalLoads, loads + 1);
+      expect(garden.proposals, isEmpty);
+
+      repository.proposals = [challenge('suggestion')];
+      await tester.pump(const Duration(seconds: 5));
+      expect(repository.proposalLoads, loads + 2);
+      expect(garden.proposals.single.id, 'suggestion');
+
+      // Handling the suggestion must not restart the chain.
+      repository.proposals = [];
+      await tester.pump(const Duration(seconds: 30));
+      expect(repository.proposalLoads, loads + 2);
+    },
+  );
+
+  testWidgets(
+    'only visible opens request generation and an outage leaves reads usable',
+    (tester) async {
+      repository.generationUnavailable = true;
+      await open(tester);
+      expect(repository.requests, 1);
+      expect(garden.error, isNull);
+      expect(garden.hasLoadedData, isTrue);
+      await garden.loadAll(force: true);
+      expect(repository.requests, 1);
+      await open(tester, visible: false);
+      expect(repository.requests, 1);
+      await open(tester);
+      expect(repository.requests, 2);
+      garden.onUserChanged(userId: 'demo', isDemo: true);
+      await garden.requestProposalIfDue();
+      garden.resetSession();
+      await garden.requestProposalIfDue();
+      expect(repository.requests, 2);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'validating a ready demo flower reveals the garden, shows the unlock celebration, and does not duplicate inline feedback',

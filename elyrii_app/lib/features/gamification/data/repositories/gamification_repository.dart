@@ -77,6 +77,11 @@ class GamificationRepository {
     );
   }
 
+  /// Returns the server response, e.g. `{status: queued}` or `{status: skipped}`.
+  Future<dynamic> requestProposal() {
+    return _client.post(ApiConfig.generateProposalUrl);
+  }
+
   Future<List<UserChallenge>> getProposals() async {
     return _pages(ApiConfig.proposalsUrl, UserChallenge.fromJson, owned: true);
   }

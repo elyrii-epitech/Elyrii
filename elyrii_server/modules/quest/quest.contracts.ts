@@ -14,6 +14,33 @@ export const proposalSchema = z.object({
     conditions: conditionsSchema, aggregator: z.enum(["ALL", "ANY"]).default("ALL"),
     constraints: z.unknown().optional(),
 });
+// The server registers this envelope before dispatch. The worker copies it
+// onto the result and places only the model's challenge definition in proposal.
+export const proposalTopic = "elyrii.ai.quest-proposals";
+export const generationRequestSchema = z.strictObject({
+    version: z.literal(1),
+    requestId: z.uuid(),
+    userId: z.uuid(),
+});
+const weeklyCount = z.number().int().min(0).lt(1000000).nullable();
+export const generationJobSchema = generationRequestSchema.extend({
+    context: z.strictObject({
+        wellnessGoal: z.string().trim().min(1).max(120),
+        language: z.enum(["fr", "en"]),
+        week: z.strictObject({journal_count: weeklyCount, mood_count: weeklyCount})
+            .refine(counts => counts.journal_count !== null || counts.mood_count !== null),
+    }),
+});
+
+export function challengeWeekStart() {
+    const start = new Date();
+    start.setDate(start.getDate() - 7);
+    return start;
+}
+
+export const generationResultSchema = generationRequestSchema.extend({
+    proposal: proposalSchema.strict(),
+});
 export const challengePageSchema = z.object({
     pageSize: z.coerce.number().int().min(1).max(100),
     cursorDate: z.iso.datetime().optional(), cursorId: z.uuid().optional(),
