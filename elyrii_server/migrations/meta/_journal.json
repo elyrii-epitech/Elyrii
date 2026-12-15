@@ -120,6 +120,13 @@
       "when": 1797120000000,
       "tag": "0012_quest_generation_cooldown",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797292800000,
+      "tag": "0013_password_changed_at",
+      "breakpoints": true
     }
   ]
 }

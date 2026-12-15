@@ -149,15 +149,26 @@ docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES
 
 Use the same `COMPOSE_FILE`, project name, credentials, database name, and volume
 throughout the upgrade. This remains PostgreSQL major version 16, but the image
-changes from Alpine to Debian; check existing locale/collation compatibility.
-Where necessary, restore the logical backup into a fresh volume rather than
-reusing incompatible data files. Never delete the original volume to retry an
-upgrade.
+changes from Alpine (musl) to Debian (glibc). The two C libraries sort text
+differently, so every text index built under Alpine (for example the unique index
+on `users.email`) is out of order under Debian until it is rebuilt: lookups can
+miss existing rows and unique constraints can accept duplicates. PostgreSQL does
+not warn about this, because musl reports no collation version. Alternatively,
+restore the logical backup into a fresh volume instead of reusing the data files.
+Never delete the original volume to retry an upgrade.
 
-After updating the repository, start PostgreSQL and build the migration image:
+After updating the repository, start PostgreSQL on the new image and rebuild every
+index before any application writer connects (`REINDEX DATABASE` without a name
+requires PostgreSQL 16):
 
 ```sh
 docker compose up -d postgres
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "REINDEX DATABASE;" -c "ALTER DATABASE \"$POSTGRES_DB\" REFRESH COLLATION VERSION;"'
+```
+
+Then build the migration image and adopt the baseline:
+
+```sh
 docker compose build db-migrate
 docker compose run --rm db-migrate bun run db:baseline
 docker compose run --rm db-migrate

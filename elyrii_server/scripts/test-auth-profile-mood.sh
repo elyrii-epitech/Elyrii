@@ -11,6 +11,8 @@ export SECRET_KEY=local-auth-integration-secret REFRESH_SECRET_KEY=local-auth-re
 export REQUIRE_EMAIL_VERIFICATION=false ENABLE_KAFKA_CONSUMERS=false KAFKAJS_NO_PARTITIONER_WARNING=1
 export AUTH_PROFILE_MOOD_INTEGRATION=1 MOBILE_TEST_API_URL="http://127.0.0.1:$PORT"
 export JOURNAL_INTEGRATION=1
+# Challenge fixtures create proposals directly; the route is disabled everywhere else.
+export ALLOW_DIRECT_QUEST_PROPOSALS=true
 unset PASSWORD_RESET_MAIL_WEBHOOK PASSWORD_RESET_MAIL_SECRET EMAIL_VERIFICATION_MAIL_WEBHOOK EMAIL_VERIFICATION_MAIL_SECRET
 api_pid=""
 broker_id=""
@@ -51,6 +53,7 @@ psql_fixture=("$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d 
 "${psql_fixture[@]}" -f migrations/0010_home_activities.sql
 "${psql_fixture[@]}" -f migrations/0011_quest_generation_requests.sql
 "${psql_fixture[@]}" -f migrations/0012_quest_generation_cooldown.sql
+"${psql_fixture[@]}" -f migrations/0013_password_changed_at.sql
 if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
     # The real API also starts its extraction consumer when Kafka is enabled.
     bun --no-env-file scripts/prepare-chat-fixture.ts "$runtime/context.sql"

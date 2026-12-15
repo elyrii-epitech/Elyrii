@@ -31,7 +31,11 @@ class QuestRoutes {
 
         // Propositions IA (PENDING)
         this.router.get("/proposals", ...this.questController.getPendingChallenges);
-        this.router.post("/proposals", ...this.questController.createProposal);
+        // Proposals reach users through the AI generation flow. Direct creation would let
+        // anyone mint rewarded challenges, so it exists only for local fixtures.
+        if (Bun.env.NODE_ENV !== "production" && Bun.env.ALLOW_DIRECT_QUEST_PROPOSALS === "true") {
+            this.router.post("/proposals", ...this.questController.createProposal);
+        }
         this.router.post("/proposals/generate", ...this.questController.requestGeneration);
         this.router.post("/proposals/:challengeId/accept", ...this.questController.acceptChallenge);
         this.router.post("/proposals/:challengeId/reject", ...this.questController.rejectChallenge);

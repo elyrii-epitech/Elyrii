@@ -7,6 +7,7 @@ import { extractionMessageSchema } from "../modules/context/extraction.contracts
 import { createHash, randomUUID } from "node:crypto";
 
 import { contextSourceEligible } from "../modules/context/source-eligibility";
+import { REPLY_TIMEOUT_MS } from "../modules/chat/chat-delivery";
 
 class ChatRepository {
     constructor(private readonly database: typeof db = db) {}
@@ -109,9 +110,13 @@ class ChatRepository {
         // projection normalizes interpolated columns, which would resolve an
         // unqualified ID against the inner reply row.
         const rows = await this.database
+            // A reply can still arrive until the delivery deadline; only then is it failed.
+            // created_at defaults to now() stored without time zone, so compare with localtimestamp.
             .select({...getTableColumns(chatMessagesTable), delivery: sql<string>`CASE WHEN ${chatMessagesTable.role} = 'user' AND NOT EXISTS
                 (SELECT 1 FROM chat_messages reply WHERE reply.reply_to_id = "chat_messages"."id")
-                THEN 'failed' ELSE 'delivered' END`})
+                THEN CASE WHEN "chat_messages"."created_at" > localtimestamp - make_interval(secs => ${REPLY_TIMEOUT_MS / 1000}::double precision)
+                    THEN 'pending' ELSE 'failed' END
+                ELSE 'delivered' END`})
             .from(chatMessagesTable)
             .where(and(...conditions))
             .orderBy(desc(date), desc(chatMessagesTable.id))

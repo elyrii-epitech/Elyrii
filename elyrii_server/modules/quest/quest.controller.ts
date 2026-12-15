@@ -131,7 +131,7 @@ class QuestController {
             }
         }));
     readonly createProposal = this.factory.createHandlers(
-        this.document("Create Challenge Proposal", "Create a validated proposal and pending assignment for the authenticated user.", true),
+        this.document("Create Challenge Proposal", "Local fixtures only (ALLOW_DIRECT_QUEST_PROPOSALS outside production): create a validated proposal and pending assignment.", true),
         ctx => this.safely(ctx, async () =>
         ctx.json(await this.repository.createProposal(ctx.get("user").userId, proposalSchema.parse(await ctx.req.json())), 201)));
     readonly completeChallenge = this.factory.createHandlers(
