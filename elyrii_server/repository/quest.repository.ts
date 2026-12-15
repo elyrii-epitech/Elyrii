@@ -71,7 +71,8 @@ class QuestRepository {
             if (row.assignment.status === status || (status === "ACTIVE" && row.assignment.status === "COMPLETED")) return row.assignment;
             if (row.assignment.status !== "PENDING") throw new QuestRequestError("Challenge is no longer pending", 409);
             return (await tx.update(userChallengesTable).set({status,
-                ...(status === "ACTIVE" ? {progress: initialProgress(row.challenge.conditions), completedAt: null} : {})})
+                // Proposals target rolling-window totals, so earlier activity in the window counts.
+                ...(status === "ACTIVE" ? {progress: initialProgress(row.challenge.conditions, true), completedAt: null} : {})})
                 .where(eq(userChallengesTable.id, id)).returning())[0]!;
         });
     }

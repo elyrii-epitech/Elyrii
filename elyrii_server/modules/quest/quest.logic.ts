@@ -260,7 +260,8 @@ class QuestLogic {
             const parsed = new Date(prev.startedAt);
             if (!Number.isNaN(parsed.getTime())) return parsed;
         }
-        // Progress saved before start dates existed keeps its all-time count.
+        // No start date: legacy progress keeps its all-time count, and accepted
+        // proposals count over their rolling period (see initialProgress).
         if (prev && !prev.startedAt) return undefined;
         return userChallenge.createdAt ?? undefined;
     }

@@ -48,13 +48,20 @@ export const challengePageSchema = z.object({
 export class QuestRequestError extends Error {
     constructor(message: string, readonly status: 404 | 409 | 422) { super(message); }
 }
-export function initialProgress(raw: unknown): ChallengeProgress {
+/**
+ * With `rollingWindows`, conditions that have a day/week/month period get no start
+ * date: they count over that rolling window, as a generated proposal's target
+ * ("this week's count + 1") assumes. Every other condition counts from now.
+ */
+export function initialProgress(raw: unknown, rollingWindows = false): ChallengeProgress {
     const parsed = conditionsSchema.safeParse(raw);
     if (!parsed.success) throw new QuestRequestError("Invalid challenge conditions", 422);
     const now = new Date().toISOString();
-    return Object.fromEntries(parsed.data.map((condition, i) => [`condition_${i}`, {
-        current: 0, target: condition.target, completed: false, updatedAt: now, startedAt: now,
-    }]));
+    return Object.fromEntries(parsed.data.map((condition, i) => {
+        const rolling = rollingWindows && condition.period != null && condition.period !== "all_time";
+        return [`condition_${i}`, {current: 0, target: condition.target, completed: false, updatedAt: now,
+            ...(rolling ? {} : {startedAt: now})}];
+    }));
 }
 export function conditionsMet(
     progress: ChallengeProgress,
