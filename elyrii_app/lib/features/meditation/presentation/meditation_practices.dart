@@ -14,7 +14,6 @@ class MeditationPractice {
   final IconData icon;
   final Color color;
   final List<int> durations;
-
   const MeditationPractice(
     this.id,
     this.title,
@@ -30,24 +29,6 @@ class MeditationPractice {
   String get rhythm =>
       exercise.breathingType?.phases.map((phase) => phase.seconds).join('·') ??
       'Guidage écrit';
-
-  List<int> get rhythmSeconds {
-    final phases = exercise.breathingType?.phases ?? const <BreathPhase>[];
-    final result = <int>[0, 0, 0, 0];
-    var exhaled = false;
-    for (final phase in phases) {
-      switch (phase.action) {
-        case BreathAction.expand:
-          result[0] = phase.seconds;
-        case BreathAction.contract:
-          result[2] = phase.seconds;
-          exhaled = true;
-        case BreathAction.hold:
-          result[exhaled ? 3 : 1] = phase.seconds;
-      }
-    }
-    return result;
-  }
 
   static const durationsAvailable = [3, 5, 10, 15];
   static const all = [

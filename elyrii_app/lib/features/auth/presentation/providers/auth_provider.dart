@@ -5,13 +5,21 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/config/dev_session.dart';
+import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../data/models/user_model.dart';
+import '../../data/native_identity.dart';
 import '../../data/repositories/auth_repository.dart';
 
-enum AuthStatus { initial, authenticated, unauthenticated, loading }
+enum AuthStatus {
+  initial,
+  authenticated,
+  unauthenticated,
+  awaitingVerification,
+  loading,
+}
 
 class AuthProvider extends ChangeNotifier {
   final AuthRepository _repository;
@@ -44,7 +52,6 @@ class AuthProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Logout cannot be overtaken by an already-started platform credential write.
   Future<T> _credentials<T>(Future<T> Function() operation) {
     final task = _credentialsTail.then((_) => operation());
     _credentialsTail = task.then<void>(
@@ -85,14 +92,6 @@ class AuthProvider extends ChangeNotifier {
       _error =
           'Le stockage sécurisé est indisponible. Réessaie de te connecter.';
       _notify();
-    }
-  }
-
-  Future<void> revalidateSession({
-    void Function(Map<String, dynamic>)? onProfile,
-  }) async {
-    if (isAuthenticated && !isDemoSession) {
-      await fetchProfile(onProfile: onProfile);
     }
   }
 
@@ -195,7 +194,7 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     if (!_current(revision)) return false;
     if (result.verificationRequired) {
-      _status = AuthStatus.unauthenticated;
+      _status = AuthStatus.awaitingVerification;
       _error = result.message;
       _notify();
       return false;
@@ -219,8 +218,6 @@ class AuthProvider extends ChangeNotifier {
       if (!_current(revision)) return false;
       await _storage.saveUserId(result.user!.id);
       if (!_current(revision)) return false;
-      // Authentication can replace the login route immediately. Finish every
-      // native write before publishing it so the caller can enter onboarding.
       if (completeProfileSetup) await _storage.setProfileSetupCompleted();
       return _current(revision);
     });
@@ -232,8 +229,6 @@ class AuthProvider extends ChangeNotifier {
     return true;
   }
 
-  /// Share a refresh across concurrent requests and guard every credential write
-  /// against logout or a new account session.
   Future<String?> refreshAccessToken() {
     if (_refreshing != null) return _refreshing!;
     late final Future<String?> pending;
@@ -292,8 +287,8 @@ class AuthProvider extends ChangeNotifier {
           await _credentials(() async {
             if (_current(revision)) await _storage.clearAuthData();
           });
-        } catch (_) {
-          /* Surface the authentication/storage failure below. */
+        } catch (error) {
+          AppDiagnostics.record('auth_cleanup_failed', error);
         }
       }
       _fail(revision, e);
@@ -301,13 +296,19 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> resendVerification(String email) =>
+      _repository.resendVerification(email);
+
+  Future<bool> signInWith(NativeIdentity identity) =>
+      _authenticate(() => _repository.signInWith(identity));
+
   Future<bool> login({required String email, required String password}) =>
       _authenticate(() => _repository.login(email: email, password: password));
   Future<bool> register({
     required String email,
     required String password,
     required String firstName,
-    required String lastName,
+    String? lastName,
     int? age,
   }) => _authenticate(
     () => _repository.register(

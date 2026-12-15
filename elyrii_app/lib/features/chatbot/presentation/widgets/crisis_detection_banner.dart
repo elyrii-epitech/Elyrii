@@ -33,7 +33,6 @@ final _crisisPattern = RegExp(
   r'(?:^| )(?:' + _crisisPhrases.map(RegExp.escape).join('|') + r')(?: |$)',
 );
 
-/// Conservative French cues for offering help, not a clinical assessment.
 bool containsCrisisKeyword(String text) {
   final normalized = text
       .toLowerCase()
@@ -49,9 +48,7 @@ bool containsCrisisKeyword(String text) {
 
 class CrisisDetectionBanner extends StatelessWidget {
   final bool visible;
-
   final VoidCallback onDismiss;
-
   const CrisisDetectionBanner({
     super.key,
     required this.visible,

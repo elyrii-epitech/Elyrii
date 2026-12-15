@@ -13,13 +13,15 @@ Widget _accueilOverlayPanel(
   final calendar = kind == _AccueilOverlay.calendar;
   final dressing = kind == _AccueilOverlay.dressing;
   final safe = MediaQuery.paddingOf(context);
-  final dock = AppShell.bottomClearanceOf(context) - AppDimensions.spacing24;
   final screen = MediaQuery.sizeOf(context);
   final top = calendar
       ? safe.top + AppDimensions.accueilBarHeight
       : math.min(safe.top + AppDimensions.accueilDressTop, screen.height * .46);
   final maxHeight = calendar
-      ? math.max(0.0, screen.height - top - dock - AppDimensions.spacing12)
+      ? math.max(
+          0.0,
+          screen.height - top - safe.bottom - AppDimensions.spacing12,
+        )
       : dressing
       ? screen.height - top
       : screen.height - safe.top - AppDimensions.spacing24;

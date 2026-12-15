@@ -10,7 +10,6 @@ void main() {
     late SecureStorageService service;
 
     setUp(() {
-      // Mock basic implementation for testing
       FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
       service = SecureStorageService();
@@ -70,7 +69,6 @@ void main() {
     });
 
     test('isAvailable should return true in mock environment', () async {
-      // Logic in isAvailable sets a dummy key, mock environment allows basic operations
       final available = await service.isAvailable();
       expect(available, isTrue);
     });

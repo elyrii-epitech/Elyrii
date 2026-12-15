@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../providers/chatbot_provider.dart';
 import '../widgets/chat_composer.dart';
@@ -35,6 +36,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
   bool _hasText = false;
   final _submitting = <String?>{};
   int _draftRevision = 0;
+  ({String? previous, String session, TextEditingValue draft})? _undo;
   bool _showCrisisBanner = false;
   bool _keyboardWasOpen = false;
   double _restingBottomInset = 0;
@@ -54,6 +56,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     if (text == _previousText) return;
     _previousText = text;
     _draftRevision++;
+    _undo = null;
     final hasText = text.trim().isNotEmpty;
     final showCrisisBanner = _showCrisisBanner || containsCrisisKeyword(text);
     if (_hasText != hasText || _showCrisisBanner != showCrisisBanner) {
@@ -64,13 +67,20 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
   }
 
-  void _handleFocusChanged() {
+  void _dismissKeyboard() {
     if (_focusNode.hasFocus) {
-      setState(
-        () =>
-            _editingSessionId = context.read<ChatbotProvider>().activeSessionId,
-      );
+      _focusNode.unfocus();
     }
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _handleFocusChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_focusNode.hasFocus) {
+        _editingSessionId = context.read<ChatbotProvider>().activeSessionId;
+      }
+    });
   }
 
   @override
@@ -135,49 +145,54 @@ class _ChatbotPageState extends State<ChatbotPage> {
     _focusNode.requestFocus();
   }
 
-  void _startNewConversation() {
+  Future<void> _startNewConversation() async {
     _focusNode.unfocus();
+    final provider = context.read<ChatbotProvider>();
+    final previous = provider.activeSessionId;
+    final hasHistory = provider.messages.isNotEmpty;
+    final draft = _textController.value;
+    final revision = _draftRevision;
+    await provider.startNewConversation();
+    if (!mounted ||
+        previous == provider.activeSessionId ||
+        revision != _draftRevision) {
+      return;
+    }
+    final session = provider.activeSessionId;
     _textController.clear();
-    setState(() => _showCrisisBanner = false);
-    context.read<ChatbotProvider>().startNewConversation();
+    setState(() {
+      _showCrisisBanner = false;
+      _undo = session != null && draft.text.trim().isNotEmpty
+          ? (
+              previous: hasHistory ? previous : null,
+              session: session,
+              draft: draft,
+            )
+          : null;
+    });
+  }
+
+  Future<void> _undoNewConversation() async {
+    final undo = _undo;
+    final provider = context.read<ChatbotProvider>();
+    if (undo == null || provider.activeSessionId != undo.session) return;
+    if (undo.previous case final previous?) {
+      await provider.loadSession(previous);
+      if (!mounted ||
+          _undo != undo ||
+          provider != context.read<ChatbotProvider>() ||
+          (provider.activeSessionId != previous &&
+              provider.activeSessionId != undo.session)) {
+        return;
+      }
+    }
+    _textController.value = undo.draft;
+    _focusNode.requestFocus();
   }
 
   void _showHistory() {
     _focusNode.unfocus();
     ChatHistorySheet.show(context, onNewConversation: _startNewConversation);
-  }
-
-  void _showActions() {
-    _focusNode.unfocus();
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppSheetRoute<void>(
-        reduced: MediaQuery.disableAnimationsOf(context),
-        builder: (sheetContext) => AppSheetPanel(
-          title: 'Conversation',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_square),
-                title: const Text('Nouvelle conversation'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _startNewConversation();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: const Text('Historique des conversations'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _showHistory();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -210,8 +225,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
     if (!keyboardOpen) {
       _restingBottomInset = MediaQuery.paddingOf(context).bottom;
     }
-    // The dock is removed on the first IME inset. Keep the composer at least
-    // as high as its resting position until the keyboard reaches it.
     final composerClearance =
         (_restingBottomInset + AppDimensions.spacing12 - keyboardHeight).clamp(
           AppDimensions.spacing8,
@@ -236,6 +249,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 780),
             child: ChatScene(
+              showUndo: _undo != null && _undo!.session == sessionId,
               showWelcomeScene: showWelcomeScene,
               keyboardHeight: keyboardHeight,
               restingBottomInset: _restingBottomInset,
@@ -243,16 +257,29 @@ class _ChatbotPageState extends State<ChatbotPage> {
               minBodyHeight: minBodyHeight,
               motion: motion,
               header: ElyriiHeaderBar(
+                showBand: !showWelcomeScene,
                 title: 'Elyrii',
                 leading: LiquidGlassIconButton(
                   tooltip: 'Historique des conversations',
                   icon: Icons.menu_rounded,
                   onPressed: _showHistory,
                 ),
-                actions: const [EmergencyResourcesButton(compact: true)],
+                actions: [
+                  if (keyboardOpen || _focusNode.hasFocus)
+                    LiquidGlassIconButton(
+                      tooltip: 'Fermer le clavier',
+                      icon: Icons.keyboard_hide_rounded,
+                      onPressed: _dismissKeyboard,
+                    ),
+                  LiquidGlassIconButton(
+                    tooltip: 'Nouvelle conversation',
+                    icon: Icons.edit_square,
+                    onPressed: _startNewConversation,
+                  ),
+                  const EmergencyResourcesButton(compact: true),
+                ],
               ),
               child: _buildChatBody(
-                isDark,
                 composerClearance: composerClearance,
                 sessionId: sessionId,
                 loadingSession: loadingSession,
@@ -267,8 +294,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     );
   }
 
-  Widget _buildChatBody(
-    bool isDark, {
+  Widget _buildChatBody({
     required double composerClearance,
     required String? sessionId,
     required bool loadingSession,
@@ -279,77 +305,106 @@ class _ChatbotPageState extends State<ChatbotPage> {
     builder: (context, constraints) => Column(
       children: [
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, threadConstraints) => Column(
-              children: [
-                Expanded(
-                  child: Consumer<ChatbotProvider>(
-                    builder: (context, provider, _) => provider.messages.isEmpty
-                        ? AnimatedSwitcher(
-                            duration: motion,
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            layoutBuilder: (current, previous) => Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                for (final child in previous)
-                                  ExcludeSemantics(
-                                    child: IgnorePointer(child: child),
-                                  ),
-                                ?current,
-                              ],
-                            ),
-                            child: showWelcomeScene
-                                ? _buildWelcomeState()
-                                : _buildEmptyThread(),
-                          )
-                        : _buildConversation(provider, isDark),
-                  ),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: threadConstraints.maxHeight * .5,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Selector<ChatbotProvider, String?>(
-                          selector: (_, provider) => provider.error,
-                          builder: (_, error, _) => error == null
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppDimensions.spacing20,
-                                    vertical: AppDimensions.spacing8,
-                                  ),
-                                  child: Text(
-                                    error,
-                                    style: AppTextStyles.bodySmall(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .error,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.translucent,
+            onTap: keyboardOpen || _focusNode.hasFocus
+                ? _dismissKeyboard
+                : null,
+            child: LayoutBuilder(
+              builder: (context, threadConstraints) => Column(
+                children: [
+                  Expanded(
+                    child: Consumer<ChatbotProvider>(
+                      builder: (context, provider, _) =>
+                          provider.messages.isEmpty
+                          ? AnimatedSwitcher(
+                              duration: motion,
+                              switchInCurve: Curves.easeOut,
+                              switchOutCurve: Curves.easeIn,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  for (final child in previous)
+                                    ExcludeSemantics(
+                                      child: IgnorePointer(child: child),
                                     ),
-                                  ),
-                                ),
-                        ),
-                        CrisisDetectionBanner(
-                          visible: _showCrisisBanner,
-                          onDismiss: () =>
-                              setState(() => _showCrisisBanner = false),
-                        ),
-                      ],
+                                  ?current,
+                                ],
+                              ),
+                              child: showWelcomeScene
+                                  ? _buildWelcomeState()
+                                  : _buildEmptyThread(),
+                            )
+                          : _buildConversation(provider),
                     ),
                   ),
-                ),
-              ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: threadConstraints.maxHeight * .5,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Selector<ChatbotProvider, String?>(
+                            selector: (_, provider) => provider.error,
+                            builder: (_, error, _) => error == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppDimensions.spacing20,
+                                      vertical: AppDimensions.spacing8,
+                                    ),
+                                    child: Text(
+                                      error,
+                                      style: AppTextStyles.bodySmall(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          if (_undo != null && _undo!.session == sessionId)
+                            Semantics(
+                              liveRegion: true,
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Nouvelle conversation ouverte.',
+                                    style: AppTextStyles.bodySmall(
+                                      color: context.textSecondary,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: loadingSession
+                                        ? null
+                                        : _undoNewConversation,
+                                    child: const Text('Annuler'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          CrisisDetectionBanner(
+                            visible: _showCrisisBanner,
+                            onDismiss: () =>
+                                setState(() => _showCrisisBanner = false),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
         ChatComposer(
           controller: _textController,
           focusNode: _focusNode,
-          onShowActions: _showActions,
           onSend:
               _hasText && !_submitting.contains(sessionId) && !loadingSession
               ? _sendMessage
@@ -367,6 +422,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
 
   Widget _buildEmptyThread() => Center(
     child: SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppDimensions.pageHorizontalPadding),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -437,7 +493,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
     },
   );
 
-  Widget _buildConversation(ChatbotProvider provider, bool isDark) {
+  Widget _buildConversation(ChatbotProvider provider) {
     final messages = provider.messages;
     final olderOffset = provider.hasMoreMessages ? 1 : 0;
     final typingOffset = provider.isTyping ? 1 : 0;
@@ -454,8 +510,6 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
     return ListView.builder(
       controller: _scrollController,
-      // Zero is the newest message. Opening a long conversation now lays out
-      // only the visible tail, and older pages extend the far end of the list.
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing12),
@@ -468,8 +522,10 @@ class _ChatbotPageState extends State<ChatbotPage> {
           return olderOffset == 1 ? itemCount - 1 : null;
         }
         if (key is! ValueKey<String>) return null;
-        final index = messages.indexWhere((message) => message.id == key.value);
-        return index < 0 ? null : messages.length - 1 - index + typingOffset;
+        final index = provider.messageIndex(key.value);
+        return index == null
+            ? null
+            : messages.length - 1 - index + typingOffset;
       },
       itemBuilder: (context, index) {
         if (typingOffset == 1 && index == 0) {
@@ -488,16 +544,17 @@ class _ChatbotPageState extends State<ChatbotPage> {
         }
         final messageIndex = messages.length - 1 - index + typingOffset;
         final message = messages[messageIndex];
+        final localDate = message.timestamp.toLocal();
         final showDate =
             messageIndex == 0 ||
             !DateUtils.isSameDay(
-              message.timestamp,
-              messages[messageIndex - 1].timestamp,
+              localDate,
+              messages[messageIndex - 1].timestamp.toLocal(),
             );
         return Column(
           key: ValueKey(message.id),
           children: [
-            if (showDate) _buildDateLabel(message.timestamp),
+            if (showDate) _buildDateLabel(localDate),
             ChatMessageBubble(
               key: ValueKey(message.id),
               delivery: message.delivery,
@@ -532,21 +589,12 @@ class _ChatbotPageState extends State<ChatbotPage> {
     await provider.loadOlderMessages();
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Existing reversed-list indices and offsets stay stable when older
-      // messages arrive. An estimated maxScrollExtent must not move the reader.
       _loadingOlderMessages = false;
     });
   }
 
   Widget _buildDateLabel(DateTime date) {
-    final difference = DateUtils.dateOnly(DateTime.now())
-        .difference(DateUtils.dateOnly(date))
-        .inDays;
-    final label = difference == 0
-        ? 'Aujourd’hui'
-        : difference == 1
-        ? 'Hier'
-        : '${date.day}/${date.month}/${date.year}';
+    final label = AppDates.chatDay(date, DateTime.now());
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing20),
       child: Text(

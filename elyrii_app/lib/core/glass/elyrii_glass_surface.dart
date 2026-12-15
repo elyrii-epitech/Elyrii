@@ -18,8 +18,6 @@ final _navigationFilter = ui.ImageFilter.compose(
   ),
 );
 
-/// Unified, efficient Liquid Glass primitive for Elyrii. Wraps [GlassContainer]
-/// from `liquid_glass_widgets`, rendering opaquely in high contrast.
 class ElyriiGlassSurface extends StatelessWidget {
   final Widget child;
   final GlassRole role;
@@ -30,14 +28,8 @@ class ElyriiGlassSurface extends StatelessWidget {
   final VoidCallback? onTap;
   final double? width;
   final double? height;
-
-  /// List rows already sit inside a glass sheet: avoid another offscreen layer.
   final bool lightweight;
-
-  /// Navigation only: denser fill, brighter hairline and a soft drop shadow,
-  /// for floating controls that must stand out from the content below.
   final bool lifted;
-
   const ElyriiGlassSurface({
     super.key,
     required this.child,
@@ -59,8 +51,6 @@ class ElyriiGlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
-    // La surface v2 est translucide : le repli opaque la compose sur le fond
-    // pour garder son rendu sans alpha.
     final surface = Color.alphaBlend(
       isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
       isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
@@ -126,7 +116,6 @@ class ElyriiGlassSurface extends StatelessWidget {
       return content;
     }
 
-    // Opaque fallback for the platform accessibility contrast setting.
     if (shouldFallback) {
       Widget content = Container(
         width: width,
@@ -163,7 +152,6 @@ class ElyriiGlassSurface extends StatelessWidget {
       return content;
     }
 
-    // Rendu Liquid Glass accéléré par shader via liquid_glass_widgets
     final radiusValue = borderRadius.topLeft.x;
 
     Widget glass = GlassContainer(
@@ -184,8 +172,6 @@ class ElyriiGlassSurface extends StatelessWidget {
       ),
       child: child,
     );
-    // Ombre d'ambiance douce + bordure vitreuse par défaut : la carte se
-    // détache du fond avec rondeur au lieu de former un aplat brutal.
     glass = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,

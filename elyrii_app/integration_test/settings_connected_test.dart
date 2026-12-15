@@ -57,8 +57,6 @@ void main() {
       var deleted = false;
       Map? exported;
       const share = MethodChannel('dev.fluttercommunity.plus/share');
-      // Exercise consent, remote aggregation and the actual native file. Stop at
-      // the OS handoff so this fixture is never delivered to another application.
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(share, (
         call,
       ) async {
@@ -118,8 +116,6 @@ void main() {
           () => target.evaluate().isNotEmpty,
           description: 'settings control to appear',
         );
-        // PushedPage has a fixed header: aligning controls at scroll offset
-        // zero hides them behind it. Center the target before hit testing.
         await Scrollable.ensureVisible(
           tester.element(target.first),
           alignment: .5,

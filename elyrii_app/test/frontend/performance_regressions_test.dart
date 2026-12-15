@@ -158,6 +158,10 @@ void main() {
         await provider.loadOlderMessages();
       }
       expect(provider.messages.length, 1000);
+      expect(provider.messageIndex('m49'), isNull);
+      for (var i = 0; i < provider.messages.length; i++) {
+        expect(provider.messageIndex('m${i + 50}'), i);
+      }
       await tester.pumpWidget(_chatHost(provider));
       await tester.pumpAndSettle();
       final viewport = tester.getRect(find.byType(ListView));
@@ -170,11 +174,12 @@ void main() {
         tester.getCenter(_message(history.all[1048].content)).dy,
         lessThan(tester.getCenter(_message(history.all.last.content)).dy),
       );
-      // Selectable assistant messages retain their copy controls, but editors
-      // and selection controllers remain bounded to the visible viewport.
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byType(EditableText).evaluate().length, lessThan(20));
       await tester.pumpWidget(const SizedBox());
+      await provider.startNewConversation();
+      expect(provider.messages, isEmpty);
+      expect(provider.messageIndex('m1049'), isNull);
       provider.dispose();
     },
   );

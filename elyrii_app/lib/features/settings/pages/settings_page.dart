@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/content/account_information.dart';
+import '../../../core/services/daily_reminder.dart';
 import '../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -24,11 +25,86 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String _version = 'Chargement…';
+  TimeOfDay? _scheduled;
+  bool? _reminderReady;
+  bool _savingReminder = false;
+
+  Future<void> _loadReminder() async {
+    try {
+      if (_reminderReady == false) setState(() => _reminderReady = null);
+      final active = await DailyReminder.instance.scheduledTime();
+      if (mounted) {
+        setState(() {
+          _scheduled = active;
+          _reminderReady = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _reminderReady = false);
+    }
+  }
+
+  Future<void> _chooseTime() async {
+    final auth = context.read<AuthProvider>();
+    final session = auth.sessionRevision;
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _scheduled ?? DailyReminder.defaultTime,
+      helpText: 'Heure du rappel',
+      confirmText: 'Enregistrer',
+    );
+    if (!mounted ||
+        auth.sessionRevision != session ||
+        selected == null ||
+        selected == _scheduled) {
+      return;
+    }
+    await _toggleReminder(true, time: selected);
+  }
+
+  Future<void> _toggleReminder(
+    bool enabled, {
+    TimeOfDay time = DailyReminder.defaultTime,
+  }) async {
+    if (_savingReminder) return;
+    setState(() => _savingReminder = true);
+    try {
+      if (enabled) {
+        final allowed = await DailyReminder.instance.enable(time: time);
+        if (!mounted) return;
+        if (!allowed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Autorise les notifications d’Elyrii dans les réglages de ton téléphone.',
+              ),
+            ),
+          );
+          return;
+        }
+      } else {
+        await DailyReminder.instance.cancel();
+      }
+      if (mounted) setState(() => _scheduled = enabled ? time : null);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible de modifier le rappel. Réessaie.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingReminder = false);
+    }
+  }
+
   bool _deleting = false;
   bool _exporting = false;
   @override
   void initState() {
     super.initState();
+    if (DailyReminder.supported) _loadReminder();
     PackageInfo.fromPlatform()
         .then((info) {
           if (mounted) setState(() => _version = info.version);
@@ -67,13 +143,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: AppDimensions.spacing16),
             ProfileButton(
-              label: 'Annuler',
-              filled: false,
-              onPressed: () => Navigator.pop(sheet, false),
-            ),
-            TextButton(
+              label: 'Se déconnecter',
+              danger: true,
               onPressed: () => Navigator.pop(sheet, true),
-              child: const Text('Se déconnecter'),
+            ),
+            const SizedBox(height: AppDimensions.spacing8),
+            TextButton(
+              onPressed: () => Navigator.pop(sheet, false),
+              child: const Text('Annuler'),
             ),
           ],
         ),
@@ -91,6 +168,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PushedPage(
       title: 'Réglages',
+      scene: Landscape.stones,
       children: [
         if (user.error != null)
           Semantics(
@@ -113,64 +191,57 @@ class _SettingsPageState extends State<SettingsPage> {
         ProfileSection(
           title: 'Apparence',
           child: ProfileCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: AppDimensions.profileSquare,
-                  height: AppDimensions.profileSquare,
-                  decoration: BoxDecoration(
-                    color: AppColors.violet(dark),
-                    borderRadius: BorderRadius.circular(
-                      AppDimensions.profileSquareRadius,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.contrast_rounded,
-                    color: Colors.white,
-                    size: AppDimensions.profileIcon,
-                  ),
-                ),
-                const SizedBox(width: AppDimensions.spacing12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Apparence',
-                        style: AppTextStyles.titleSmall(
-                          color: context.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppDimensions.spacing12),
-                      ProfileSegments<String>(
-                        options: const {
-                          'DARK': 'Sombre',
-                          'LIGHT': 'Clair',
-                          'SYSTEM': 'Système',
-                        },
-                        selected: settings?.themeMode ?? 'SYSTEM',
-                        onChanged: settings == null
-                            ? null
-                            : (value) => user.updateSettings(themeMode: value),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: ProfileSegments<String>(
+              options: const {
+                'DARK': 'Sombre',
+                'LIGHT': 'Clair',
+                'SYSTEM': 'Système',
+              },
+              selected: settings?.themeMode ?? 'SYSTEM',
+              onChanged: settings == null
+                  ? null
+                  : (value) => user.updateSettings(themeMode: value),
             ),
           ),
         ),
         ProfileSection(
-          title: 'Interactions',
+          title: 'Rappels et vibrations',
+          footer: DailyReminder.supported
+              ? 'Le rappel est silencieux et reste sur cet appareil.'
+              : null,
           child: ProfileGroup(
             children: [
+              if (DailyReminder.supported)
+                ProfileRow(
+                  title: 'Rappel quotidien',
+                  icon: Icons.notifications_none_rounded,
+                  color: AppColors.teal(dark),
+                  trailing: _reminderReady == null
+                      ? const CupertinoActivityIndicator()
+                      : _reminderReady == false
+                      ? IconButton(
+                          tooltip: 'Relire le rappel',
+                          onPressed: _loadReminder,
+                          icon: const Icon(Icons.refresh_rounded),
+                        )
+                      : ProfileToggle(
+                          value: _scheduled != null,
+                          onChanged: _savingReminder ? null : _toggleReminder,
+                        ),
+                ),
+              if (DailyReminder.supported && _scheduled != null)
+                ProfileRow(
+                  title: 'Heure du rappel',
+                  value: _scheduled!.format(context),
+                  icon: Icons.schedule_rounded,
+                  color: AppColors.teal(dark),
+                  onTap: _savingReminder ? null : _chooseTime,
+                ),
               ProfileRow(
                 title: 'Vibrations',
                 icon: Icons.vibration_rounded,
                 color: AppColors.pink(dark),
                 trailing: ProfileToggle(
-                  label: 'Vibrations',
                   value: settings?.hapticsEnabled ?? true,
                   onChanged: settings == null
                       ? null
@@ -180,44 +251,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           if (value) ElyriiHaptics.medium();
                         },
                 ),
-              ),
-            ],
-          ),
-        ),
-        ProfileSection(
-          title: 'Confidentialité',
-          footer: 'Stockage, export et suppression.',
-          child: ProfileGroup(
-            children: [
-              ProfileRow(
-                title: 'Mes données',
-                icon: Icons.storage_rounded,
-                color: AppColors.teal(dark),
-                onTap: () => showAccountData(context),
-              ),
-            ],
-          ),
-        ),
-        ProfileSection(
-          title: 'Compte',
-          child: ProfileGroup(
-            children: [
-              ProfileRow(
-                title: 'Exporter mes données',
-                icon: Icons.download_rounded,
-                color: AppColors.green(dark),
-                onTap: _exporting ? null : _export,
-                trailing: _exporting
-                    ? const CupertinoActivityIndicator()
-                    : null,
-              ),
-              ProfileRow(
-                title: 'Supprimer mon compte',
-                icon: Icons.delete_rounded,
-                color: AppColors.pink(dark),
-                destructive: true,
-                onTap: _deleting ? null : _delete,
-                trailing: _deleting ? const CupertinoActivityIndicator() : null,
               ),
             ],
           ),
@@ -240,6 +273,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   context,
                   AccountInformation.serviceTitle,
                   AccountInformation.service,
+                  document: AccountInformation.termsUrl,
                 ),
               ),
               ProfileRow(
@@ -250,6 +284,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   context,
                   AccountInformation.dataTitle,
                   AccountInformation.data,
+                  document: AccountInformation.privacyUrl,
                 ),
               ),
               ProfileRow(
@@ -298,22 +333,40 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        ProfileCard(
-          padding: EdgeInsets.zero,
-          child: TextButton(
-            onPressed: _logout,
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(
-                AppDimensions.profileRowHeight,
+        ProfileSection(
+          title: 'Compte',
+          child: ProfileGroup(
+            children: [
+              ProfileRow(
+                title: 'Exporter mes données',
+                icon: Icons.download_rounded,
+                color: AppColors.green(dark),
+                onTap: _exporting ? null : _export,
+                trailing: _exporting
+                    ? const CupertinoActivityIndicator()
+                    : null,
               ),
-            ),
-            child: Text(
-              'Se déconnecter',
-              style: AppTextStyles.titleSmall(
+              ProfileRow(
+                title: 'Se déconnecter',
+                icon: Icons.logout_rounded,
                 color: AppColors.profileDanger(dark),
+                destructive: true,
+                onTap: _logout,
               ),
-            ),
+            ],
           ),
+        ),
+        ProfileGroup(
+          children: [
+            ProfileRow(
+              title: 'Supprimer mon compte',
+              icon: Icons.delete_rounded,
+              color: AppColors.pink(dark),
+              destructive: true,
+              onTap: _deleting ? null : _delete,
+              trailing: _deleting ? const CupertinoActivityIndicator() : null,
+            ),
+          ],
         ),
         const SizedBox(height: AppDimensions.spacing32),
         Text(

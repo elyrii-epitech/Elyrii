@@ -197,7 +197,6 @@ void main() {
           dark ? '' : 'J’aimerais parler de ma journée',
         );
 
-        // AppShell reserves the dock while closed and drops it on the first IME frame.
         tester.view.padding = const FakeViewPadding(bottom: 68);
         await tester.pump();
         final restingBottom = tester.getBottomRight(composer).dy;
@@ -248,6 +247,37 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'undo new chat restores unsent text without replacing a newer draft',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      await _showChat(tester, provider, const Size(390, 844));
+      final input = find.byType(TextField);
+      for (final replacement in ['', 'Plus récent']) {
+        await tester.enterText(input, 'Brouillon');
+        await tester.tap(find.byTooltip('Nouvelle conversation'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+        if (replacement.isNotEmpty) await tester.enterText(input, replacement);
+        if (replacement.isEmpty) {
+          await tester.tap(find.text('Annuler'));
+        } else {
+          await tester.pump();
+          expect(find.text('Annuler'), findsNothing);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          replacement.isEmpty ? 'Brouillon' : replacement,
+        );
+      }
+    },
+  );
 
   testWidgets('a multiline composer stays above the landscape keyboard', (
     tester,
@@ -310,17 +340,26 @@ void main() {
       );
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // Actions button inside the composer stays unobstructed and tappable.
-      await tester.tap(find.byTooltip('Actions de conversation'));
+      expect(
+        find.byTooltip('Envoyer le message').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(input);
       await tester.pumpAndSettle();
-      expect(find.text('Nouvelle conversation'), findsOneWidget);
-      Navigator.of(tester.element(find.text('Nouvelle conversation'))).pop();
-      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
-      // Closing the keyboard restores the header bar.
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.byType(ElyriiHeaderBar), findsOneWidget);
+      await tester.tap(find.byTooltip('Nouvelle conversation'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour\nLigne 2\nLigne 3',
+      );
     },
   );
 
@@ -351,7 +390,6 @@ void main() {
         greaterThanOrEqualTo(48),
       );
 
-      // Even with a status bar, deeper keyboard, and multiline text, the line stays unclipped.
       await tester.enterText(
         input,
         'Bonjour Elyrii\nDeuxième ligne\nTroisième',
@@ -389,9 +427,7 @@ void main() {
       await tester.tap(send);
       await tester.pump();
       final oldId = provider.activeSessionId;
-      await tester.tap(find.byTooltip('Actions de conversation'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Nouvelle conversation'));
+      await tester.tap(find.byTooltip('Nouvelle conversation'));
       await tester.pumpAndSettle();
 
       await tester.enterText(input, 'Bonjour');
@@ -411,6 +447,53 @@ void main() {
       expect(tester.widget<TextField>(input).controller!.text, 'Bonjour');
       expect(provider.messages, isEmpty);
       expect(provider.error, isNull);
+    },
+  );
+
+  testWidgets(
+    'dismiss keyboard header button and tapping conversation area unfocus chat input',
+    (tester) async {
+      final provider = ChatbotProvider(
+        storage: SecureStorageService(),
+        history: EmptyChatHistory(),
+        initialOwner: 'fixture',
+      );
+      await _showChat(tester, provider, const Size(390, 844));
+
+      final input = find.byType(TextField);
+      final dismissButton = find.byTooltip('Fermer le clavier');
+
+      expect(dismissButton, findsNothing);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+
+      // Focus input and open keyboard: header dismiss button appears.
+      await tester.tap(input);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(dismissButton, findsOneWidget);
+
+      // Tapping header dismiss button unfocuses input and hides the button once keyboard closes.
+      await tester.tap(dismissButton);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+      expect(dismissButton, findsNothing);
+
+      // Focus input again (without keyboard inset) and tap the conversation area above ChatComposer.
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(dismissButton, findsOneWidget);
+
+      await tester.tap(find.text('De quoi veux-tu parler ?'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
+      expect(dismissButton, findsNothing);
     },
   );
 }

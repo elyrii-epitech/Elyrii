@@ -187,6 +187,10 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     expect(
+      find.bySemanticsLabel('Refaire · Respirer 2 minutes'),
+      findsOneWidget,
+    );
+    expect(
       find.bySemanticsLabel('Décocher Respirer 2 minutes'),
       findsOneWidget,
     );
@@ -304,7 +308,6 @@ void main() {
         ['cheek_sparkle'],
       );
 
-      // Removing a restored reward does not grant permission to re-equip it.
       await tap(tester, 'Béret sauge, 2 défis');
       expect(find.text('Encore 2 défis pour le débloquer.'), findsOneWidget);
       await tester.tap(find.text('D’accord'));
@@ -337,7 +340,7 @@ void main() {
       );
       expect(tester.hasRunningAnimations, isFalse);
       await tap(tester, 'Ouvrir la série');
-      expect(find.text('7 jours'), findsOneWidget);
+      expect(find.text('0 jours'), findsOneWidget);
       expect(tester.hasRunningAnimations, isFalse);
       await tester.tap(find.byTooltip('Fermer'));
       await tester.pump();

@@ -1,6 +1,5 @@
 import 'api_exception.dart';
 
-/// Decode external JSON at repository boundaries, preserving transport errors.
 T decodeResponse<T>(Object? data, T Function(Map<String, dynamic>) decode) {
   try {
     if (data is! Map<String, dynamic>) {
@@ -22,7 +21,6 @@ T decodeResponse<T>(Object? data, T Function(Map<String, dynamic>) decode) {
   }
 }
 
-/// Accept a JSON list or a data envelope, and validate each element.
 List<T> decodeListResponse<T>(
   Object? response,
   T Function(Map<String, dynamic>) decode,

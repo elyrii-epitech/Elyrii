@@ -57,8 +57,6 @@ class DashboardRepository {
     final raw = prefs.getString(key);
     if (raw == null) return null;
     try {
-      // Discard legacy plaintext instead of continuing to retain sensitive
-      // moods. A fresh request can recreate the cache under the account key.
       if (!raw.startsWith('aesgcm1:')) {
         await prefs.remove(key);
         return null;
@@ -119,7 +117,6 @@ class DashboardRepository {
       }
       return parsed;
     } catch (error) {
-      // Session, validation and protocol failures must never appear as offline success.
       if (error is! ApiException ||
           !error.canUseOfflineData ||
           generation != _generation) {

@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 import '../config/dev_session.dart';
 import 'api_exception.dart';
 
-/// Ephemeral, local HTTP contracts. Demo credentials must never reach transport.
 class DemoApi {
   final _journal = <String, Map<String, dynamic>>{};
   final _sessions = <String, Map<String, dynamic>>{};
@@ -23,6 +22,8 @@ class DemoApi {
     'language': 'fr',
   };
   Map<String, dynamic> _mascot = {};
+  int _moodLogsCount = 0;
+  String? _latestMood;
   static bool accepts(String? token) {
     if (token == null || !token.endsWith('.demo')) return false;
     try {
@@ -63,16 +64,25 @@ class DemoApi {
       );
     }
     if (path == '/user/mood' || path == '/user/mood/latest') {
-      return {'moodType': body['moodType'], 'createdAt': now};
+      if (path == '/user/mood' && method == 'POST') {
+        _moodLogsCount++;
+        _latestMood = body['moodType'] as String?;
+      }
+      return {
+        'moodType': method == 'POST' ? body['moodType'] : _latestMood,
+        'createdAt': now,
+      };
     }
     if (path == '/user/dashboard' || path == '/user/stats') {
-      // Same range parsing as the real controller: Nd capped at 365.
       final requested = uri.queryParameters['range'];
       final parsed = int.tryParse(requested?.replaceAll('d', '') ?? '');
       final rangeDays = parsed != null && parsed > 0 ? parsed.clamp(1, 365) : 7;
       final stats = DevSession.statsPayload(
         now: DateTime.now(),
         journalCount: _journal.length,
+        moodLogsCount: _moodLogsCount,
+        streak: (_moodLogsCount > 0 || _journal.isNotEmpty) ? 1 : 0,
+        latestMood: _latestMood,
         rangeDays: rangeDays,
       );
       return path == '/user/stats'

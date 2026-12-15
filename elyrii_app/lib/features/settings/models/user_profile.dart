@@ -1,6 +1,5 @@
 import '../../../core/data/json_contract.dart';
 
-/// User profile model matching the backend user service response.
 class UserProfile {
   final String id;
   final String email;
@@ -15,7 +14,6 @@ class UserProfile {
   final String? timezone;
   final DateTime? createdAt;
   final DateTime? updatedAt;
-
   const UserProfile({
     required this.id,
     required this.email,
@@ -49,18 +47,6 @@ class UserProfile {
       updatedAt: _parseDate(json['updatedAt'] ?? json['updated_at']),
     );
   }
-
-  Map<String, dynamic> toJson() => {
-    'firstName': firstName,
-    'lastName': lastName,
-    'age': age,
-    'pfp': pfp,
-    'bio': bio,
-    'gender': gender,
-    'pronouns': pronouns,
-    'wellnessGoal': wellnessGoal,
-    'timezone': timezone,
-  };
 
   String get displayName {
     if (firstName != null && firstName!.isNotEmpty) {

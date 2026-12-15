@@ -1,4 +1,3 @@
-// Non-regression scenarios discovered in the frontend audit.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

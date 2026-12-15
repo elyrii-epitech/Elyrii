@@ -12,30 +12,28 @@ enum ApiFailureKind {
 class ApiException implements Exception {
   final int statusCode;
   final String message;
-  final Object? body;
   final ApiFailureKind? _kind;
   const ApiException({
     required this.statusCode,
     required this.message,
-    this.body,
     this._kind,
   });
   ApiFailureKind get kind =>
       _kind ??
-      (statusCode == 401
-          ? ApiFailureKind.unauthorized
-          : statusCode == 403
-          ? ApiFailureKind.forbidden
-          : statusCode >= 500
-          ? ApiFailureKind.server
-          : statusCode == 0
-          ? ApiFailureKind.offline
-          : ApiFailureKind.validation);
-  bool get isUnauthorized => kind == ApiFailureKind.unauthorized;
-  bool get canUseOfflineData =>
-      kind == ApiFailureKind.offline ||
-      kind == ApiFailureKind.timeout ||
-      kind == ApiFailureKind.server;
+      switch (statusCode) {
+        0 => ApiFailureKind.offline,
+        401 => ApiFailureKind.unauthorized,
+        403 => ApiFailureKind.forbidden,
+        >= 500 => ApiFailureKind.server,
+        _ => ApiFailureKind.validation,
+      };
+
+  bool get canUseOfflineData => switch (kind) {
+    ApiFailureKind.offline ||
+    ApiFailureKind.timeout ||
+    ApiFailureKind.server => true,
+    _ => false,
+  };
   @override
   String toString() => message;
 }

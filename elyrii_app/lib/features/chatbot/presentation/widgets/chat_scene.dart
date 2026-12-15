@@ -8,6 +8,7 @@ import '../../../../core/config/mascot_3d_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/widgets/mascot_poster.dart';
+import '../../../../core/widgets/mascot_contact_shadow.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/section_sky_header.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
@@ -16,6 +17,7 @@ class ChatScene extends StatelessWidget {
   const ChatScene({
     super.key,
     required this.showWelcomeScene,
+    this.showUndo = false,
     required this.keyboardHeight,
     required this.restingBottomInset,
     required this.barHeight,
@@ -26,6 +28,7 @@ class ChatScene extends StatelessWidget {
   });
 
   final bool showWelcomeScene;
+  final bool showUndo;
   final double keyboardHeight;
   final double restingBottomInset;
   final double barHeight;
@@ -41,14 +44,15 @@ class ChatScene extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
+        final undoHeight = showUndo ? AppDimensions.controlSize : 0.0;
         final welcomeReserve =
             AppDimensions.chatWelcomeContentHeight +
+            undoHeight +
             (constraints.maxWidth < AppDimensions.dockMinWidth
                 ? AppDimensions.controlSize
                 : 0);
-        // Keep the landscape's starting geometry stable as the IME rises.
         final fullHeight = height + keyboardHeight;
-        final expandedHeight = (fullHeight * .54).clamp(
+        final expandedHeight = (fullHeight * .54 - undoHeight).clamp(
           0.0,
           (fullHeight - restingBottomInset - welcomeReserve).clamp(
             0.0,
@@ -82,9 +86,6 @@ class ChatScene extends StatelessWidget {
                 child: child,
               ),
               builder: (context, expansion, body) {
-                // Leave the composer room as the keyboard contracts the
-                // viewport, including mid-transition. Never let the panel
-                // slide underneath the visible header bar.
                 final panelTop = hideHeader
                     ? statusBarTop.clamp(
                         0.0,
@@ -158,7 +159,6 @@ class ChatScene extends StatelessWidget {
 
 class _ChatLandscape extends StatelessWidget {
   const _ChatLandscape({required this.expansion, required this.isDark});
-
   final double expansion;
   final bool isDark;
 
@@ -182,13 +182,7 @@ class _ChatLandscape extends StatelessWidget {
           if (expansion > 0)
             Opacity(
               opacity: expansion,
-              child: Image.asset(
-                'assets/optimized/chat_shore.webp',
-                fit: BoxFit.cover,
-                alignment: Alignment.bottomCenter,
-                color: tint,
-                colorBlendMode: BlendMode.srcATop,
-              ),
+              child: const Atmosphere(Landscape.cove),
             ),
         ],
       ),
@@ -198,7 +192,6 @@ class _ChatLandscape extends StatelessWidget {
 
 class _ChatMascot extends StatelessWidget {
   const _ChatMascot({required this.size, required this.live});
-
   final double size;
   final bool live;
 
@@ -212,27 +205,16 @@ class _ChatMascot extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       children: [
         Positioned(
-          bottom: size * .09,
-          width: size * .36,
-          height: AppDimensions.spacing8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
-              boxShadow: [
-                BoxShadow(
-                  color: (isDark ? Colors.black : AppColors.primary).withValues(
-                    alpha: .23,
-                  ),
-                  blurRadius: AppDimensions.spacing8,
-                  spreadRadius: AppDimensions.spacing2,
-                ),
-              ],
-            ),
+          bottom: size * .065,
+          child: MascotContactShadow(
+            width: size * .5,
+            elevation: 0,
+            isDark: isDark,
           ),
         ),
         hasMascot
             ? MascotWithAccessories(
-                config: const Mascot3DConfig.chatbotFull(),
+                config: const Mascot3DConfig(),
                 width: size,
                 height: size,
                 live: live,

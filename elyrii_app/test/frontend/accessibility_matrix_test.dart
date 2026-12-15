@@ -1,30 +1,10 @@
-// Headless Flutter layout evidence. Native WebViews and plugins are mocked;
-// screenshots do not measure device performance or native 3D rendering.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/date_symbol_data_local.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/password_reset_page.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:elyrii_app/features/auth/presentation/pages/register_page.dart';
-import 'package:elyrii_app/features/chatbot/presentation/pages/chatbot_page.dart';
-import 'package:elyrii_app/features/parcours/presentation/pages/parcours_page.dart';
-import 'package:elyrii_app/features/dashboard/presentation/pages/dashboard_page.dart';
-import 'package:elyrii_app/features/gamification/presentation/pages/challenges_page.dart';
-import 'package:elyrii_app/features/journal/presentation/pages/journal_page.dart';
-import 'package:elyrii_app/features/meditation/presentation/pages/meditation_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_setup_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/edit_profile_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/avatar_picker_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_page.dart';
-import 'package:elyrii_app/features/reviews/presentation/pages/reviews_page.dart';
-import 'package:elyrii_app/features/settings/pages/settings_page.dart';
 
 import '../support/accessibility_fixture.dart';
 
@@ -37,52 +17,16 @@ final records = <Map<String, Object?>>[];
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    PackageInfo.setMockInitialValues(
-      appName: 'Elyrii',
-      packageName: 'com.elyrii.app',
-      version: '1.0.0',
-      buildNumber: '1',
-      buildSignature: '',
-    );
-    await initializeDateFormatting('fr');
-    final loader = FontLoader('Poppins')
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Bold.ttf'));
-    await loader.load();
-    await (FontLoader(
-      'MaterialIcons',
-    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-    await (FontLoader('CupertinoIcons')..addFont(
-          rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
-        ))
-        .load();
+    await initializeAudit();
     Directory('$auditDir/screenshots').createSync(recursive: true);
   });
   tearDownAll(
     () => File('$auditDir/layout.json')
         .writeAsStringSync(const JsonEncoder.withIndent('  ').convert(records)),
   );
-  final pages = <String, Widget>{
-    'login': const LoginPage(),
-    'register': const RegisterPage(),
-    'password-reset': const PasswordResetPage(),
-    'dashboard': const DashboardPage(),
-    'challenges': const ChallengesPage(),
-    'journal': const JournalPage(),
-    'chat': const ChatbotPage(),
-    'parcours': const ParcoursPage(),
-    'meditation': const MeditationPage(),
-    'profile-setup': const ProfileSetupPage(),
-    'profile': const ProfilePage(),
-    'profile-edit': const EditProfilePage(),
-    'avatar': const AvatarPickerPage(),
-    'settings': const SettingsPage(),
-    'reviews': const ReviewsPage(),
-  };
   for (final cfg in [
     (name: 'mobile', size: const Size(390, 844), scale: 1.0, dark: false),
+    (name: 'dark', size: const Size(390, 844), scale: 1.0, dark: true),
     (
       name: 'small-text300',
       size: const Size(320, 568),
@@ -115,7 +59,7 @@ void main() {
       dark: false,
     ),
   ]) {
-    for (final page in pages.entries) {
+    for (final page in auditPages.entries) {
       testWidgets('${page.key} ${cfg.name}', (tester) async {
         tester.view.physicalSize = cfg.size;
         tester.view.devicePixelRatio = 1;
@@ -144,6 +88,7 @@ void main() {
             await app.mascot.flushed;
           });
           await tester.pump();
+          await loadVisibleImages(tester);
           final boundary =
               key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final png = await tester.runAsync(() async {

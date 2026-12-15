@@ -41,7 +41,7 @@ void main() {
       expect(day.year, 2026);
       expect(day.month, 10);
       expect(day.day, 22);
-      expect(day.weekday, 4); // jeudi
+      expect(day.weekday, 4);
       expect(day, CivilDay(2026, 10, 22));
       expect(day.hashCode, CivilDay(2026, 10, 22).hashCode);
     });
@@ -51,7 +51,7 @@ void main() {
       expect(() => CivilDay.parse(''), throwsFormatException);
       expect(() => CivilDay(2026, 2, 30), throwsFormatException);
       expect(() => CivilDay(2026, 13, 1), throwsFormatException);
-      expect(CivilDay(2024, 2, 29).day, 29); // bissextile
+      expect(CivilDay(2024, 2, 29).day, 29);
     });
 
     test('arithmétique de jours sans fuseau ni changement d’heure', () {
@@ -131,10 +131,7 @@ void main() {
       await provider.loadDashboardData();
       expect(repository.ranges, ['30d']);
       expect(provider.coverage!.throughDay, CivilDay(2026, 10, 22));
-      expect(
-        provider.coverage!.firstDay,
-        CivilDay(2026, 9, 23),
-      ); // 30 jours bornés à aujourd'hui
+      expect(provider.coverage!.firstDay, CivilDay(2026, 9, 23));
       expect(provider.history[CivilDay(2026, 10, 22)]!.moodLogs, 2);
 
       await provider.ensureCalendarHistory(CivilMonth(2026, 10));
@@ -184,21 +181,28 @@ void main() {
       },
     );
 
-    test('la démo expose le même mois sans toucher au dépôt', () async {
-      final repository = _RangeRepository();
-      final provider = DashboardProvider(
-        repository: repository,
-        isDemoSession: () => true,
-        now: () => DateTime(2026, 10, 22, 9),
-      );
-      addTearDown(provider.dispose);
-      provider.onUserChanged(userId: DevSession.userId, isDemo: true);
-      await provider.loadDashboardData();
-      expect(repository.ranges, isEmpty);
-      expect(provider.currentStreak, DevSession.streakDays);
-      expect(provider.coverage!.throughDay, CivilDay(2026, 10, 22));
-      expect(provider.coverage!.firstDay, CivilDay(2026, 9, 23));
-      expect(provider.history[CivilDay(2026, 10, 22)]!.moodLogs, 1);
-    });
+    test(
+      'la démo démarre vierge sans toucher au dépôt et suit les humeurs',
+      () async {
+        final repository = _RangeRepository();
+        final provider = DashboardProvider(
+          repository: repository,
+          isDemoSession: () => true,
+          now: () => DateTime(2026, 10, 22, 9),
+        );
+        addTearDown(provider.dispose);
+        provider.onUserChanged(userId: DevSession.userId, isDemo: true);
+        await provider.loadDashboardData();
+        expect(repository.ranges, isEmpty);
+        expect(provider.currentStreak, 0);
+        expect(provider.coverage!.throughDay, CivilDay(2026, 10, 22));
+        expect(provider.coverage!.firstDay, CivilDay(2026, 9, 23));
+        expect(provider.history, isEmpty);
+        expect(await provider.selectMood(MoodType.happy), isTrue);
+        expect(provider.currentStreak, 1);
+        expect(provider.history[CivilDay(2026, 10, 22)]!.moodLogs, 1);
+        expect(repository.ranges, isEmpty);
+      },
+    );
   });
 }

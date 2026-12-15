@@ -62,7 +62,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final provider = MascotProvider(userId: 'poster-test-user');
     await tester.runAsync(provider.loadMascot);
-    const config = Mascot3DConfig.chatbotFull();
+    const config = Mascot3DConfig();
     final model = provider.mascot;
     final appearance = MascotAppearance(
       colors: Map.unmodifiable({

@@ -1,5 +1,3 @@
-// Reproducible review captures of real Flutter widgets. Native plugins and the
-// 3D WebView use the existing test adapters; these are not device screenshots.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -93,7 +91,6 @@ Future<void> tapText(WidgetTester tester, List<String> labels) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    // This executable uses flutter_test, outside the automatically discovered test directory.
     // ignore: invalid_use_of_visible_for_testing_member
     PackageInfo.setMockInitialValues(
       appName: 'Elyrii',
@@ -202,7 +199,6 @@ void main() {
           await controller.startSession();
           if (name.startsWith('24-')) {
             for (var i = 0; i < 12; i++) {
-              // Advance the deterministic test clock without a device timer.
               // ignore: invalid_use_of_visible_for_testing_member
               controller.tick();
             }
@@ -226,7 +222,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         if (page is LoginPage && stage == 1) {
-          await tapText(tester, ['Commencer', 'Entrer dans Elyrii']);
+          await tapText(tester, [
+            'Se connecter',
+            'Commencer',
+            'Entrer dans Elyrii',
+          ]);
         }
         if (page is ProfileSetupPage) {
           for (var i = 0; i < stage; i++) {
@@ -275,7 +275,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
         if (page is SettingsPage && stage == 1) {
-          showAccountData(tester.element(find.byType(SettingsPage)));
+          exportAccount(tester.element(find.byType(SettingsPage)));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
         }

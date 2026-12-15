@@ -91,8 +91,6 @@ void main() {
           () => target.evaluate().isNotEmpty,
           description: 'challenge action to appear',
         );
-        // ExpansionTile lays out its children before the reveal animation has
-        // finished; scroll using the final viewport geometry.
         await tester.pump(const Duration(milliseconds: 500));
         await Scrollable.ensureVisible(
           tester.element(target.first),
@@ -186,7 +184,37 @@ void main() {
         description: 'started system challenge',
       );
 
+      Future<void> finishActivity(int expectedTotal) async {
+        final garden = services.gamification;
+        await waitFor(
+          tester,
+          () =>
+              !garden.isLoading &&
+              (garden.completedChallenges.length == expectedTotal ||
+                  garden.activeChallenges.any(
+                    (item) => item.isReadyToComplete,
+                  )),
+          description: 'automatic completion or ready challenge',
+        );
+        await openChallenges();
+        if (garden.completedChallenges.length == expectedTotal) return;
+        final ready = garden.activeChallenges.singleWhere(
+          (item) => item.isReadyToComplete,
+        );
+        await tap(action(ready.displayTitle, 'Valider le défi'));
+        await waitFor(
+          tester,
+          () => tester
+              .widget<MonthlyGarden>(find.byType(MonthlyGarden))
+              .flowers
+              .any((flower) => flower.challengeId == ready.id),
+          description: 'the confirmed flower to appear after scrolling',
+        );
+        await tap(find.text('Super'));
+      }
+
       await mood('Bien', MoodType.happy, services);
+      await finishActivity(1);
       await waitFor(
         tester,
         () =>
@@ -195,9 +223,9 @@ void main() {
                 .5,
         description: 'server-backed half progress',
       );
-      await openChallenges();
       expect(find.text('1 / 2'), findsOneWidget);
       await mood('Bof', MoodType.neutral, services);
+      await finishActivity(2);
       await waitFor(
         tester,
         () =>
@@ -206,7 +234,6 @@ void main() {
             !services.gamification.isLoading,
         description: 'two completed challenges',
       );
-      await openChallenges();
       expect(
         tester.widget<MonthlyGarden>(find.byType(MonthlyGarden)).flowers.length,
         greaterThanOrEqualTo(2),

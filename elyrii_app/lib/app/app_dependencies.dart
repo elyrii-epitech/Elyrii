@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/dev_session.dart';
 import '../core/network/api_client.dart';
 import '../core/export/private_export.dart';
 import '../core/media/avatar_files.dart';
+import '../core/services/daily_reminder.dart';
 import '../core/services/secure_storage_service.dart';
 import '../core/services/theme_provider.dart';
 import '../core/storage/content_cipher.dart';
@@ -31,8 +33,6 @@ import '../features/dashboard/presentation/providers/dashboard_provider.dart';
 import '../features/gamification/presentation/providers/gamification_provider.dart';
 import '../features/mascot/presentation/providers/mascot_provider.dart';
 
-/// Composition and lifetime owner for all application services. Session-bound
-/// state is invalidated synchronously, before background account hydration.
 class AppDependencies {
   final SecureStorageService storage;
   final ApiClient api;
@@ -55,7 +55,6 @@ class AppDependencies {
   bool _disposed = false;
   bool _restoringSession = true;
   bool _deleting = false;
-  bool get isDeletingAccount => _deleting;
 
   AppDependencies({
     required this.storage,
@@ -92,6 +91,8 @@ class AppDependencies {
     );
     gamification = GamificationProvider(
       client: api,
+      demoMoodCount: () => dashboard.demoMoodCount,
+      demoJournalCount: () => journal.createdCount,
       isDemoSession: () => auth.isDemoSession,
     );
     mascot = MascotProvider(client: api);
@@ -156,6 +157,9 @@ class AppDependencies {
     final owner = auth.isAuthenticated ? auth.accountId : null;
     final scope = auth.isDemoSession ? 'demo' : owner ?? 'guest';
     if (_scope == scope) return;
+    if (DailyReminder.supported && _scope != null && _scope != 'guest') {
+      _track(DailyReminder.instance.cancel(), 'daily_reminder_cancel');
+    }
     _scope = scope;
     final revision = _revision;
     profileSetupDone.value = auth.isDemoSession || owner == null;
@@ -246,8 +250,6 @@ class AppDependencies {
           throw StateError('Deletion marker write refused');
         }
       } catch (error) {
-        // The server has already accepted deletion. A marker failure must
-        // still trigger credential removal and every local purge below.
         AppDiagnostics.record('deletion_marker_failed', error);
       }
       await Future.wait([
@@ -275,20 +277,59 @@ class AppDependencies {
     }
   }
 
-  Future<void> _purgeOwner(String owner) async {
-    final operations = <Future<void>>[
+  /// Starts a completely blank local demo session, purging any leftover demo
+  /// data without permanently tombstoning the reusable demo scopes.
+  Future<void> startFreshDemoSession() async {
+    if (_disposed) return;
+    if (auth.isAuthenticated) {
+      await auth.clearLocalSession();
+    }
+    if (_disposed) return;
+    await Future.wait([
+      chat.flushed.catchError((Object _) {}),
+      user.flushed.catchError((Object _) {}),
+      mascot.flushed.catchError((Object _) {}),
+      accueilActivities.flushed.catchError((Object _) {}),
+    ], eagerError: false);
+    if (_disposed) return;
+    await Future.wait([
+      _purgeOwner('demo', permanent: false),
+      _purgeOwner(DevSession.userId, permanent: false),
+    ], eagerError: false);
+    if (_disposed) return;
+    api.invalidateSession();
+    _scope = null;
+    gamification.resetSession();
+    dashboard.resetSession();
+    await auth.startDemoSession();
+    if (_disposed) return;
+    profileSetupDone.value = false;
+  }
+
+  Future<void> _purgeOwner(String owner, {bool permanent = true}) async {
+    final rawOperations = <Future<void>>[
       PrivateExport.cleanup(all: true),
       AvatarFiles.deleteOwner(owner),
-      MascotPosterStore.purgeScope(owner),
-      journalStore.deleteOwner(owner),
-      history.deleteOwner(owner),
+      if (permanent) MascotPosterStore.purgeScope(owner),
+      journalStore.deleteOwner(owner, permanent: permanent),
+      history.deleteOwner(owner, permanent: permanent),
       accueilActivities.deleteOwner(owner),
-      parcours.deleteOwner(owner),
+      parcours.deleteOwner(owner, permanent: permanent),
       storage.clearProfileSetup(owner),
-      cipher.deleteOwner(owner),
+      permanent
+          ? cipher.deleteOwner(owner)
+          : ContentCipher.resetOwner(cipher, owner),
       () async {
         final prefs = await SharedPreferences.getInstance();
         await AccountPreferences.removeOwner(prefs, owner);
+        final dashboardPrefix = 'cache_dashboard_data_${owner}_';
+        for (final key
+            in prefs
+                .getKeys()
+                .where((key) => key.startsWith(dashboardPrefix))
+                .toList()) {
+          await prefs.remove(key);
+        }
         if (prefs.getString('elyrii_mascot_legacy_owner') == owner) {
           for (final key in const [
             'elyrii_mascot_legacy_owner',
@@ -320,8 +361,16 @@ class AppDependencies {
         }
       }(),
     ];
-    // Every purge runs, even if another store fails. The tombstone survives
-    // until all stores and the encryption key have been removed.
+    final operations = permanent
+        ? rawOperations
+        : rawOperations
+              .map(
+                (op) => op.catchError(
+                  (Object error) =>
+                      AppDiagnostics.record('demo_purge_failed', error),
+                ),
+              )
+              .toList();
     await Future.wait(operations, eagerError: false);
   }
 

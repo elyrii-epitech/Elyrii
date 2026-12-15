@@ -7,8 +7,6 @@ import '../../../../core/storage/local_database.dart';
 import '../../../../core/storage/content_cipher.dart';
 import '../models/journal_entry_model.dart';
 
-/// Durable account-owned journal snapshots and drafts. Each mutation updates
-/// one row; replacing a remote snapshot is transactional and revision-guarded.
 class JournalStore {
   final ContentCipher cipher;
   final DatabaseFactory _factory;
@@ -240,13 +238,8 @@ class JournalStore {
     _ensureOwner(owner);
     if (revision(owner) != expectedRevision) return;
     await db.transaction((tx) async {
-      // One platform/FFI batch per page rather than 101 awaited calls, while
-      // retaining the same atomic transaction and revision checks.
       final batch = tx.batch();
       if (newestFirst != null && hasMore != null) {
-        // Reconcile only the range this server page proves complete. Keep
-        // unknown older pages, but remove remotely deleted rows in this range.
-        // Prefix comparison uses the same millisecond precision as API cursors.
         final conditions = <String>['owner = ?'];
         final arguments = <Object?>[owner];
         const date = 'substr(createdAt, 1, 23)';
@@ -379,8 +372,8 @@ class JournalStore {
       whereArgs: [owner, id],
     ),
   );
-  Future<void> deleteOwner(String owner) {
-    _removedOwners.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _removedOwners.add(owner);
     _revisions[owner] = revision(owner) + 1;
     return _write(
       (db) => db.transaction((txn) async {
@@ -389,6 +382,20 @@ class JournalStore {
         }
       }),
     );
+  }
+
+  Future<String?> latestNewDraft(String owner) async {
+    await _writes;
+    if (_removedOwners.contains(owner)) return null;
+    final rows = await (await _db).query(
+      'drafts',
+      columns: ['id'],
+      where: "owner = ? AND (id = 'new' OR id LIKE 'new:%')",
+      whereArgs: [owner],
+      orderBy: 'rowid DESC',
+      limit: 1,
+    );
+    return rows.firstOrNull?['id'] as String?;
   }
 
   Future<List<Map<String, dynamic>>> exportDrafts(String owner) async {

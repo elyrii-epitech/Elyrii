@@ -1,4 +1,3 @@
-// npm run build:wardrobe. Reuses the optimized bear once for every accessory.
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS, KHRMaterialsVariants, KHRMaterialsClearcoat} from '@gltf-transform/extensions';
 import {dedup, mergeDocuments, prune, unpartition} from '@gltf-transform/functions';
@@ -12,8 +11,6 @@ const body = await io.read(`${assets}/optimized/mascot.glb`);
 const extension = body.createExtension(KHRMaterialsVariants);
 const clearcoat = body.createExtension(KHRMaterialsClearcoat);
 for (const material of body.getRoot().listMaterials()) {
-  // Authored matte appearance remains the default. The studio can adjust the
-  // clearcoat through model-viewer's public material API without reloading.
   if (['root.2', 'root.8', 'Velours eyelids'].includes(material.getName())) {
     material.setExtension('KHR_materials_clearcoat', clearcoat.createClearcoat()
       .setClearcoatFactor(0).setClearcoatRoughnessFactor(0.12));
@@ -23,8 +20,6 @@ const hidden = body.createMaterial('Accessory_hidden')
   .setBaseColorFactor([1, 1, 1, 0]).setAlphaMode('MASK').setAlphaCutoff(0.5);
 const controls = new Map(body.getRoot().listNodes().map(node => [node.getName(), node]));
 
-// Column-major glTF matrices. Preserve the authored world-space fit when
-// parenting an accessory underneath an animated head or chest control.
 function inverse(matrix) {
   const rows = Array.from({length: 4}, (_, row) => [
     ...Array.from({length: 4}, (_, col) => matrix[col * 4 + row]),
@@ -95,8 +90,6 @@ if (new Set(accessories.map(a => a.id)).size !== accessories.length) {
 for (const accessory of accessories) {
   attach(await io.read(`${assets}/accessories/${accessory.id}.glb`), accessory.id, accessory.parent, accessory.controlLocalTranslation);
 }
-// Every one-per-slot outfit is a public glTF variant. Geometry, skins and
-// animations are shared, including when four accessories are equipped.
 const slots = ['Tête', 'Visage', 'Cou', 'Dos'].map(category =>
   accessories.filter(piece => piece.category === category).map(piece => piece.id));
 let outfits = [[]];
@@ -105,9 +98,6 @@ for (const slot of slots) {
 }
 for (const outfit of outfits.filter(outfit => outfit.length)) {
   const variant = extension.createVariant(outfit.join('+'));
-  // The bundled model-viewer keeps the previous material when a primitive has
-  // no mapping for the next variant. Explicitly hide every absent piece so
-  // replacing a hat or removing one item does not accumulate old accessories.
   for (const [id, primitives] of attachedPrimitives) {
     for (const {primitive, material} of primitives) {
       const target = outfit.includes(id) ? material : hidden;
@@ -125,8 +115,6 @@ for (const outfit of outfits.filter(outfit => outfit.length)) {
     }
   }
 }
-// MASK + alpha zero gives a clean bare bear by default. Each active variant
-// restores only that piece's original materials; other pieces stay invisible.
 await body.transform(unpartition(), dedup(), prune());
 const output = `${assets}/optimized/mascot_wardrobe.glb`;
 await io.write(output, body);

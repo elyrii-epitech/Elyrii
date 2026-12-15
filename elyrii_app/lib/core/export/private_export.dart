@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
-/// Explicit readable exports. Only app-owned temporary files are touched.
 abstract final class PrivateExport {
   @visibleForTesting
   static Future<Directory> Function() temporaryDirectory =
@@ -65,8 +64,6 @@ abstract final class PrivateExport {
     );
   }
 
-  /// A readable text file, written by the share sheet under the export
-  /// prefix so [cleanup] removes it with the others.
   static Future<ShareResult> shareText(
     BuildContext context,
     String text, {

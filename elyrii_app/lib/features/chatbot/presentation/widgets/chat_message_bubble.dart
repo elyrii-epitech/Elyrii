@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../data/entities/chat_message.dart';
 
 abstract final class ChatBubbleStyles {
@@ -23,23 +24,8 @@ class ChatMascotAvatar extends StatelessWidget {
   const ChatMascotAvatar({super.key});
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: AppDimensions.spacing32,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: .10),
-        shape: BoxShape.circle,
-      ),
-      child: const Center(
-        child: Image(
-          image: AssetImage('assets/brand/mascot_nav.png'),
-          width: AppDimensions.spacing24,
-          height: AppDimensions.spacing24,
-          excludeFromSemantics: true,
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      const ElyriiMark(size: AppDimensions.spacing32);
 }
 
 class ChatMessageBubble extends StatelessWidget {
@@ -49,7 +35,6 @@ class ChatMessageBubble extends StatelessWidget {
   final String? deliveryError;
   final VoidCallback? onRetry;
   final VoidCallback? onReport;
-
   const ChatMessageBubble({
     super.key,
     required this.message,

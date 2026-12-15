@@ -36,7 +36,6 @@ class _MonthlyGardenState extends State<MonthlyGarden>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final CurvedAnimation _animation;
-
   final Map<String, int> _slotByChallengeId = {};
   Set<String> _animatingIds = {};
 
@@ -295,7 +294,6 @@ class _MeadowViewport extends StatelessWidget {
   final Animation<double> animation;
   final bool dark;
   final ValueChanged<WeekFlower> onFlower;
-
   static const double _meadowHeight = 200.0;
   static const double _slotWidth = 56.0;
   static const double _horizontalPadding = 32.0;
@@ -319,12 +317,17 @@ class _MeadowViewport extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: flowers.isEmpty
-          ? Stack(
-              alignment: Alignment.center,
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Positioned.fill(child: CustomPaint(painter: painter)),
                 Padding(
-                  padding: const EdgeInsets.all(AppDimensions.spacing24),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.spacing24,
+                    AppDimensions.spacing20,
+                    AppDimensions.spacing24,
+                    AppDimensions.spacing12,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -351,6 +354,11 @@ class _MeadowViewport extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                SizedBox(
+                  height: 64,
+                  width: double.infinity,
+                  child: CustomPaint(painter: painter),
                 ),
               ],
             )
@@ -413,7 +421,6 @@ class _MeadowPainter extends CustomPainter {
   final Set<String> animatingIds;
   final Animation<double> animation;
   final bool dark;
-
   final Paint _skyPaint = Paint()..style = PaintingStyle.fill;
   final Paint _hillPaint = Paint()..style = PaintingStyle.fill;
   final Paint _soilPaint = Paint()..style = PaintingStyle.fill;
@@ -549,7 +556,6 @@ class _MeadowPainter extends CustomPainter {
   void _drawBlossom(Canvas canvas, int species) {
     switch (species) {
       case 0:
-        // Marguerite à 6 pétales arrondis
         const count = 6;
         for (var i = 0; i < count; i++) {
           final angle = i * (2 * math.pi / count);
@@ -559,13 +565,11 @@ class _MeadowPainter extends CustomPainter {
         }
         canvas.drawCircle(Offset.zero, 4.0, _centerPaint);
       case 1:
-        // Tulipe / cloche à 3 pétales enveloppants
         canvas.drawOval(const Rect.fromLTWH(-7, -10, 6, 12), _petalPaint);
         canvas.drawOval(const Rect.fromLTWH(1, -10, 6, 12), _petalPaint);
         canvas.drawOval(const Rect.fromLTWH(-4, -12, 8, 14), _petalPaint);
         canvas.drawCircle(const Offset(0, -2), 3.0, _centerPaint);
       case 2:
-        // Étoile campagnarde à 5 pétales fins
         const count = 5;
         for (var i = 0; i < count; i++) {
           final angle = i * (2 * math.pi / count) - math.pi / 2;
@@ -575,7 +579,6 @@ class _MeadowPainter extends CustomPainter {
         }
         canvas.drawCircle(Offset.zero, 3.5, _centerPaint);
       default:
-        // Rosette / pivoine double
         const count = 7;
         for (var i = 0; i < count; i++) {
           final angle = i * (2 * math.pi / count);
