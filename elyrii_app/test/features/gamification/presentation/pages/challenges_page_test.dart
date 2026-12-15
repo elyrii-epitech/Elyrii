@@ -42,6 +42,7 @@ class _GardenRepository extends GamificationRepository {
     }
     return generationResponse;
   }
+
   Completer<void>? completeGate;
 
   @override
@@ -59,6 +60,7 @@ class _GardenRepository extends GamificationRepository {
     proposalLoads++;
     return proposals;
   }
+
   @override
   Future<List<ChallengeTemplate>> getAvailableChallenges() async => [];
 
