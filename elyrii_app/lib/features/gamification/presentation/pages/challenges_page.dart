@@ -91,7 +91,8 @@ class _ChallengesPageState extends State<ChallengesPage>
 
   void _openChallenges() {
     final provider = context.read<GamificationProvider>();
-    unawaited(provider.loadAll(force: true));
+    // Respect the provider's freshness window; only a queued suggestion forces reloads.
+    unawaited(provider.loadAll());
     unawaited(provider.requestProposalIfDue());
   }
 

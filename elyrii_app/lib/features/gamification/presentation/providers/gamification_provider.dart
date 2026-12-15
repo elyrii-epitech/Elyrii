@@ -25,10 +25,16 @@ class GamificationProvider extends ChangeNotifier {
   bool _disposed = false;
   Timer? _proposalRefresh;
   // A queued suggestion arrives asynchronously, after inference and delivery.
+  // Cover the worker's 120 s generation timeout, e.g. a cold model load.
   static const _proposalRefreshDelays = [
     Duration(seconds: 2),
     Duration(seconds: 5),
     Duration(seconds: 10),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 30),
+    Duration(seconds: 30),
+    Duration(seconds: 30),
   ];
 
   bool get _isDemo => _demo || _isDemoSession?.call() == true;

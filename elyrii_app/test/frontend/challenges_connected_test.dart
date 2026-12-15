@@ -185,12 +185,13 @@ void main() {
         body: {'wellnessGoal': 'Écrire dans mon journal'},
       );
       await garden.requestProposalIfDue();
+      // A live model can take up to the worker's 120 s generation timeout.
       for (
         var attempt = 0;
-        attempt < 50 && garden.proposals.isEmpty;
+        attempt < 600 && garden.proposals.isEmpty;
         attempt++
       ) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         await garden.loadAll(force: true);
       }
       final proposal = garden.proposals.single;
@@ -218,5 +219,7 @@ void main() {
       final retry = await api.post(ApiConfig.generateProposalUrl);
       expect(retry['status'], 'skipped');
     }
-  }, skip: !const bool.fromEnvironment('MOBILE_API_INTEGRATION'));
+  },
+      timeout: const Timeout(Duration(minutes: 4)),
+      skip: !const bool.fromEnvironment('MOBILE_API_INTEGRATION'));
 }

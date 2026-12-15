@@ -7,6 +7,12 @@ import {generationRequestSchema, generationResultSchema, proposalTopic, QuestReq
 
 const questRepository = new QuestRepository();
 
+// 08 connection, 53 insufficient resources, 57P admin shutdown/unavailable,
+// 40001 serialization failure, 40P01 deadlock.
+function isTransientDatabaseError(code: string | undefined) {
+    return !code || /^(08|53|57P)/.test(code) || code === "40001" || code === "40P01";
+}
+
 export async function handleProposalMessage(message: Pick<KafkaMessage, "value" | "key">) {
     let body;
     try {
@@ -33,6 +39,12 @@ export async function handleProposalMessage(message: Pick<KafkaMessage, "value" 
         if (error instanceof QuestRequestError || (cause instanceof DatabaseError && cause.code?.startsWith("22"))) {
             console.warn(`[Kafka] Quest proposal requestId=${requestId} outcome=invalid`);
             return "invalid";
+        }
+        // Retrying a deterministic SQL error would block the partition forever.
+        // Only connection, resource and concurrency failures can succeed later.
+        if (cause instanceof DatabaseError && !isTransientDatabaseError(cause.code)) {
+            console.error(`[Kafka] Quest proposal requestId=${requestId} outcome=failed code=${cause.code}`);
+            return "failed";
         }
         // KafkaJS logs thrown errors, and a database error can contain the
         // generated text in its query parameters. Throw only a safe retry signal.

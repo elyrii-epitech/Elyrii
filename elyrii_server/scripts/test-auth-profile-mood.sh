@@ -65,6 +65,9 @@ if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
         if docker exec "$broker_id" rpk cluster info -X brokers=localhost:9092 >/dev/null 2>&1; then break; fi
         sleep 0.3
     done
+    if ! docker exec "$broker_id" rpk cluster info -X brokers=localhost:9092 >/dev/null 2>&1; then
+        echo "Redpanda broker failed to start." >&2; docker logs "$broker_id" 2>&1 | tail -40; exit 1
+    fi
     if [[ "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
         export AI_BASE_URL="${AI_BASE_URL:-http://127.0.0.1:11434}" AI_MODEL="${AI_MODEL:?Set AI_MODEL to the installed Ollama model}"
         bun --no-env-file run scripts/quest-fixture-model.ts
@@ -119,12 +122,10 @@ elif [[ "${MOBILE_TEST_SCOPE:-}" == challenges ]]; then
     export CHALLENGES_INTEGRATION=1
     bun --no-env-file test --timeout 30000 modules/quest/challenges-connected.integration.test.ts
     flutter_connected_tests=(test/frontend/challenges_connected_test.dart)
-    if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
-        flutter_connected_tests+=(test/frontend/quest_garden_connected_test.dart)
-    fi
     ios_connected_test=integration_test/challenges_connected_test.dart
 elif [[ "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
-    flutter_connected_tests=(test/frontend/quest_garden_connected_test.dart)
+    # QUEST_INTEGRATION=1 enables the generation block of this test.
+    flutter_connected_tests=(test/frontend/challenges_connected_test.dart)
 else
     bun --no-env-file test --timeout 30000 modules/user/auth-profile-mood.integration.test.ts modules/auth/auth-database.integration.test.ts modules/journal/journal-connected.integration.test.ts
     flutter_connected_tests=(test/frontend/auth_profile_mood_connected_test.dart test/frontend/journal_connected_test.dart)

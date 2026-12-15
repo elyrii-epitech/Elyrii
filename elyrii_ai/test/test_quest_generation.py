@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 
-from elyrii_ai.quest_worker import MAX_JOB_AGE_MS, PUBLISH_RETRY_DELAY, job_expired, process_job, retry_publish
+from elyrii_ai.quest_worker import MAX_JOB_AGE_MS, PUBLISH_RETRY_DELAY, QUEST_SYSTEM_PROMPT, job_expired, process_job, retry_publish
 
 
 CASES = json.loads((Path(__file__).parent / "fixtures/quest_generation_v1.json").read_text())
@@ -28,6 +28,7 @@ class QuestGenerationTests(unittest.IsolatedAsyncioTestCase):
                 body = json.loads(request.content)
                 self.assertEqual(request.url.path, "/api/generate")
                 self.assertEqual(body["model"], "test-model")
+                self.assertEqual(body["system"], QUEST_SYSTEM_PROMPT)
                 self.assertNotIn(REQUEST["requestId"], body["prompt"])
                 self.assertNotIn(REQUEST["userId"], body["prompt"])
                 self.assertEqual(json.loads(body["prompt"].split("\n")[-1]), {

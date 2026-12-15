@@ -26,6 +26,7 @@ GENERATION_TIMEOUT = 120
 REQUEST_EXPIRY = 15 * 60
 MAX_JOB_AGE_MS = (REQUEST_EXPIRY - GENERATION_TIMEOUT - 30) * 1000
 PUBLISH_RETRY_DELAY = 5
+QUEST_SYSTEM_PROMPT = "You select in-app wellness actions. Reply with JSON only."
 WeeklyCount = Annotated[int, Field(ge=0, lt=1_000_000)]
 
 
@@ -92,6 +93,8 @@ async def generate(context: Context, client: httpx.AsyncClient, model: str):
     )
     body = {
         "model": model, "prompt": prompt, "stream": False,
+        # Replace any persona SYSTEM prompt from the model's Modelfile (e.g. the chat LoRA).
+        "system": QUEST_SYSTEM_PROMPT,
         "format": Action.model_json_schema(),
         "options": {"temperature": 0, "num_predict": 48},
     }

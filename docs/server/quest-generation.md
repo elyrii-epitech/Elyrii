@@ -74,8 +74,10 @@ to the Kafka handler and exercised acceptance and completion through HTTP.
 
 ## Monthly garden acceptance check
 
-Run the two commands below from `elyrii_server`. Both use
-`elyrii_app/test/frontend/quest_garden_connected_test.dart`. Prepare Flutter
+Run the two commands below from `elyrii_server`. Both run
+`elyrii_app/test/frontend/challenges_connected_test.dart` with
+`QUEST_INTEGRATION=1`, which requests a proposal, waits for delivery and
+accepts it. Prepare Flutter
 packages and Bun dependencies, start Docker and install
 `elyrii_ai/requirements-bridge.txt` in the worker's Python environment.
 Set `QUEST_PYTHON` to that interpreter and `POSTGRES_BINDIR` to the PostgreSQL
@@ -92,15 +94,14 @@ worker. The first uses a deterministic Ollama response. The second checks the
 configured model tag, prints its digest and sends the job to that Ollama server.
 The runner prints the diagnostics directory containing `worker.log` and
 `api.log`. Match the worker's `published` request ID to the API's `created`
-entry. The Flutter output records the observed states on lines starting with
-`F27`.
-
-The test runs the app at 412 × 915 in the Flutter widget harness with
-in-memory SQLite and test storage for credentials and preferences. It uses
-the app's router, challenge cards, dashboard and monthly garden. Reopening
-rebuilds the Flutter widget tree and dependencies from the saved session.
+entry.
 
 ### Results on 2026-12-13
+
+These results came from a widget-level garden harness (router, challenge
+cards, dashboard and monthly garden at 412 × 915) that is not in the
+repository. The commands above cover generation, delivery and acceptance,
+not the garden screens.
 
 Each run registered a fictional account with the goal “Je veux suivre mon
 humeur pour mieux comprendre mes émotions.” The dashboard confirmed one
