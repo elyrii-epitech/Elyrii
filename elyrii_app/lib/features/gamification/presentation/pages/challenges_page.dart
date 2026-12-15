@@ -8,12 +8,17 @@ import '../../../../app/router/app_shell.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/accueil_content.dart';
 import '../../../dashboard/domain/civil_day.dart';
+import '../../../meditation/presentation/launch_session.dart';
+import '../../data/models/gamification_models.dart';
+import '../../domain/challenge_rewards.dart';
 import '../providers/gamification_provider.dart';
 import '../widgets/challenge_collection.dart';
 import '../widgets/monthly_garden.dart';
@@ -59,8 +64,9 @@ class ChallengesPage extends StatefulWidget {
 class _ChallengesPageState extends State<ChallengesPage>
     with WidgetsBindingObserver {
   static const _collapsedCount = 3;
-
   final _scroll = ScrollController();
+  final _gardenKey = GlobalKey();
+  final Set<String> _heldFlowerIds = <String>{};
   late CivilDay _today;
   late CivilMonth _month;
   Timer? _midnight;
@@ -139,6 +145,67 @@ class _ChallengesPageState extends State<ChallengesPage>
     _showAllCompleted = false;
   });
 
+  Future<void> _waitForNextFrame() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return completer.future;
+  }
+
+  void _holdFlower(String id) {
+    if (!mounted) return;
+    setState(() => _heldFlowerIds.add(id));
+  }
+
+  Future<void> _revealCompletedFlower(
+    UserChallenge challenge, {
+    required bool saved,
+  }) async {
+    if (!mounted) return;
+    final garden = context.read<GamificationProvider>();
+    final session = garden.sessionRevision;
+    bool current() =>
+        mounted &&
+        session == garden.sessionRevision &&
+        identical(context.read<GamificationProvider>(), garden);
+    if (!saved) {
+      if (_heldFlowerIds.contains(challenge.id)) {
+        setState(() => _heldFlowerIds.remove(challenge.id));
+      }
+      return;
+    }
+    try {
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      if (_month != _today.civilMonth) {
+        _selectMonth(_today.civilMonth);
+      }
+      await _waitForNextFrame();
+      if (!current()) return;
+      if (_gardenKey.currentContext case final gardenContext?
+          when gardenContext.mounted) {
+        await Scrollable.ensureVisible(
+          gardenContext,
+          alignment: 0.3,
+          duration: reduced ? Duration.zero : AppMotion.gardenTodayScroll,
+          curve: AppMotion.accueilRise,
+        );
+      }
+      if (!current()) return;
+      setState(() => _heldFlowerIds.remove(challenge.id));
+      if (!reduced) {
+        await Future<void>.delayed(
+          AppMotion.flowerGrow + AppMotion.flowerRevealHold,
+        );
+      }
+    } finally {
+      if (mounted && _heldFlowerIds.contains(challenge.id)) {
+        setState(() => _heldFlowerIds.remove(challenge.id));
+      }
+    }
+  }
+
   void _openFlower(WeekFlower flower) {
     Navigator.of(context, rootNavigator: true).push<void>(
       AppSheetRoute<void>(
@@ -184,7 +251,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                         children: [
                           const SectionSkyHeader(
                             title: 'Défis',
-                            scene: SectionSkyScene.garden,
+                            scene: Landscape.garden,
                           ),
                           Padding(
                             padding: const EdgeInsets.only(
@@ -198,12 +265,19 @@ class _ChallengesPageState extends State<ChallengesPage>
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 spacing: AppDimensions.spacing16,
                                 children: [
-                                  ChallengeCollection(provider: garden),
-                                  _recordedGestures(snapshot, dark),
-                                  const Divider(
-                                    height: AppDimensions.spacing32,
+                                  ChallengeCollection(
+                                    provider: garden,
+                                    onCompleting: _holdFlower,
+                                    onCompleted: _revealCompletedFlower,
                                   ),
-                                  _monthlyGarden(garden, snapshot, dark),
+                                  _recordedGestures(snapshot, dark),
+                                  if (garden.hasLoadedData ||
+                                      garden.error != null) ...[
+                                    const Divider(
+                                      height: AppDimensions.spacing32,
+                                    ),
+                                    _monthlyGarden(garden, snapshot, dark),
+                                  ],
                                   Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -236,11 +310,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                   ],
                 ),
               ),
-              SectionSkyBar(
-                scroll: _scroll,
-                title: 'Défis',
-                trailing: const SizedBox(width: AppDimensions.controlSize),
-              ),
+              SectionSkyBar(scroll: _scroll, title: 'Défis'),
             ],
           ),
         ),
@@ -254,21 +324,22 @@ class _ChallengesPageState extends State<ChallengesPage>
     bool dark,
   ) {
     if (!garden.hasLoadedData) {
-      return garden.error != null
-          ? Text(
-              'Tes fleurs apparaîtront dès que ton jardin sera synchronisé.',
-              style: AppTextStyles.bodyMedium(color: context.textSecondary),
-            )
-          : const Center(child: CircularProgressIndicator());
+      return Text(
+        'Tes fleurs apparaîtront dès que ton jardin sera synchronisé.',
+        style: AppTextStyles.bodyMedium(color: context.textSecondary),
+      );
     }
     final completed = garden.completedChallenges;
     final end = _month.lastDay.isAfter(_today) ? _today : _month.lastDay;
-    final flowers = buildGardenFlowers(
-      completedChallenges: completed,
-      activities: snapshot,
-      start: _month.firstDay,
-      end: end,
-    );
+    final flowers =
+        buildGardenFlowers(
+              completedChallenges: completed,
+              activities: snapshot,
+              start: _month.firstDay,
+              end: end,
+            )
+            .where((flower) => !_heldFlowerIds.contains(flower.challengeId))
+            .toList(growable: false);
     final undated = {
       for (final challenge in completed)
         if (challenge.completedAt == null) challenge.id,
@@ -278,12 +349,23 @@ class _ChallengesPageState extends State<ChallengesPage>
       spacing: AppDimensions.spacing16,
       children: [
         MonthlyGarden(
+          key: _gardenKey,
           month: _month,
           today: _today,
           flowers: flowers,
           onMonth: _selectMonth,
           onFlower: _openFlower,
         ),
+        if (garden.celebration case final rewards?)
+          Visibility.maintain(
+            visible: _heldFlowerIds.isEmpty,
+            child: _ChallengeFeedback(
+              key: ValueKey(rewards),
+              before: rewards.before,
+              after: rewards.after,
+              onClose: garden.dismissCelebration,
+            ),
+          ),
         _completedList(flowers, dark),
         if (undated > 0)
           Text(
@@ -376,26 +458,16 @@ class _ChallengesPageState extends State<ChallengesPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          "Aujourd'hui",
+          "Activités terminées aujourd’hui",
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
         const SizedBox(height: AppDimensions.spacing12),
         if (snapshot.isLoading)
-          const Center(child: CircularProgressIndicator())
-        else if (snapshot.error != null)
-          Column(
-            children: [
-              Text(
-                snapshot.error!,
-                style: AppTextStyles.bodyMedium(
-                  color: AppColors.errorText(dark),
-                ),
-              ),
-              TextButton(
-                onPressed: () => context.read<AccueilActivities>().reload(),
-                child: const Text('Réessayer'),
-              ),
-            ],
+          const SectionStatus.loading('Chargement des activités…')
+        else if (snapshot.error case final error?)
+          SectionStatus.retry(
+            error,
+            onRetry: context.read<AccueilActivities>().reload,
           )
         else
           Material(
@@ -405,11 +477,22 @@ class _ChallengesPageState extends State<ChallengesPage>
             child: done.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(AppDimensions.spacing16),
-                    child: Text(
-                      "Aucune activité enregistrée aujourd’hui.",
-                      style: AppTextStyles.bodyMedium(
-                        color: context.textSecondary,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Retrouve ici les activités terminées depuis l’accueil.",
+                          style: AppTextStyles.bodyMedium(
+                            color: context.textSecondary,
+                          ),
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.air_rounded),
+                          onPressed: () =>
+                              launchBreathing(context, breathingRitualDuration),
+                          label: const Text('Respirer · 2 min'),
+                        ),
+                      ],
                     ),
                   )
                 : Column(
@@ -469,6 +552,57 @@ class _RitualRow extends StatelessWidget {
         style: AppTextStyles.bodySmall(color: context.textSecondary),
       ),
       trailing: trailing,
+    );
+  }
+}
+
+class _ChallengeFeedback extends StatelessWidget {
+  const _ChallengeFeedback({
+    super.key,
+    required this.before,
+    required this.after,
+    required this.onClose,
+  });
+  final int before;
+  final int after;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = ChallengeRewards.between(before, after).unlockedLabels;
+    final count = after - before;
+    final message = count == 1
+        ? 'Bravo, tu as terminé un défi.'
+        : 'Bravo, tu as terminé $count défis.';
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppMotion.bandFade,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          spacing: AppDimensions.spacing8,
+          children: [
+            Icon(Symbols.local_florist_rounded, color: context.textPrimary),
+            Expanded(
+              child: Text(
+                unlocked.isEmpty
+                    ? message
+                    : "$message\n${unlocked.length == 1 ? 'Nouvel élément débloqué' : 'Nouveaux éléments débloqués'} · ${unlocked.join(' · ')}",
+                style: AppTextStyles.bodyMedium(color: context.textPrimary),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Fermer le message',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

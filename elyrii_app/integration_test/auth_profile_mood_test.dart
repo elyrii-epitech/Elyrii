@@ -16,8 +16,6 @@ import 'package:uuid/uuid.dart';
 
 import 'support/native_app.dart';
 
-/// Real new-frontend screens, native Keychain/SQLite, HTTP and PostgreSQL.
-/// Run only with the disposable local auth integration API.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
@@ -62,7 +60,7 @@ void main() {
         () => find.byType(LoginPage).evaluate().isNotEmpty,
         description: 'login',
       );
-      await tapVisible(tester, find.bySemanticsLabel('Commencer'));
+      await tapVisible(tester, find.bySemanticsLabel('Se connecter'));
       await tester.enterText(find.byType(TextFormField).at(0), email);
       await tester.enterText(find.byType(TextFormField).at(1), password);
       FocusManager.instance.primaryFocus?.unfocus();
@@ -73,12 +71,22 @@ void main() {
         description: 'real-account onboarding',
       );
 
-      await tester.enterText(find.byType(TextFormField), 'Camille iOS');
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tapVisible(tester, find.text('Continuer'));
+      await tapVisible(tester, find.text('Compléter mon profil (facultatif)'));
       await waitFor(
         tester,
-        () => find.text('Ton objectif').evaluate().isNotEmpty,
+        () =>
+            find.byType(TextFormField).evaluate().isNotEmpty &&
+            find.text('Native').evaluate().isNotEmpty,
+        description: 'the known first name in the optional profile form',
+      );
+      await tester.enterText(find.byType(TextFormField).first, 'Camille iOS');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tapVisible(tester, find.text('Enregistrer'));
+      await waitFor(
+        tester,
+        () =>
+            find.text('Ton objectif').evaluate().isNotEmpty &&
+            find.textContaining('Camille iOS').evaluate().isNotEmpty,
         description: 'goal step',
       );
       await tapVisible(tester, find.text('Gérer mon stress'));
@@ -124,7 +132,6 @@ void main() {
         ]);
       });
 
-      // Dispose and bootstrap again: native credentials remain, providers do not.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       app.main();

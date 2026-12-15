@@ -9,7 +9,7 @@
 - [Tech Stack](#tech-stack)
   - [Mobile](docs/mobile/index.md)
   - [Backend](docs/backend/index.md)
-  - [AI](docs/ai/index.md)
+  - [AI](elyrii_ai/docs/index.md)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Backend Setup](#backend-setup)

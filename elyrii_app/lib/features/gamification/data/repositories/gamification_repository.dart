@@ -3,7 +3,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/config/api_config.dart';
 import '../models/gamification_models.dart';
 
-/// Repository handling quest/challenge API calls
 class GamificationRepository {
   final ApiClient _client;
 
@@ -62,7 +61,6 @@ class GamificationRepository {
     return List.unmodifiable(result);
   }
 
-  /// Fetch active challenges for the authenticated user
   Future<List<UserChallenge>> getActiveChallenges() async {
     return _pages(
       ApiConfig.activeChallengesUrl,
@@ -71,7 +69,6 @@ class GamificationRepository {
     );
   }
 
-  /// Fetch completed challenges for the authenticated user
   Future<List<UserChallenge>> getCompletedChallenges() async {
     return _pages(
       ApiConfig.completedChallengesUrl,
@@ -85,12 +82,10 @@ class GamificationRepository {
     return _client.post(ApiConfig.generateProposalUrl);
   }
 
-  /// Fetch pending challenge proposals
   Future<List<UserChallenge>> getProposals() async {
     return _pages(ApiConfig.proposalsUrl, UserChallenge.fromJson, owned: true);
   }
 
-  /// Accept a proposed challenge
   Future<UserChallenge> acceptChallenge(String challengeId) async {
     final response = await _client.post(
       ApiConfig.acceptChallengeUrl(challengeId),
@@ -98,7 +93,6 @@ class GamificationRepository {
     return decodeResponse(response, UserChallenge.fromJson);
   }
 
-  /// Reject a proposed challenge
   Future<UserChallenge> rejectChallenge(String challengeId) async {
     final response = await _client.post(
       ApiConfig.rejectChallengeUrl(challengeId),
@@ -106,12 +100,17 @@ class GamificationRepository {
     return decodeResponse(response, UserChallenge.fromJson);
   }
 
-  /// Fetch SYSTEM challenges not yet started by the user
+  Future<UserChallenge> completeChallenge(String userChallengeId) async {
+    final response = await _client.post(
+      ApiConfig.completeChallengeUrl(userChallengeId),
+    );
+    return decodeResponse(response, UserChallenge.fromJson);
+  }
+
   Future<List<ChallengeTemplate>> getAvailableChallenges() async {
     return _pages(ApiConfig.availableChallengesUrl, ChallengeTemplate.fromJson);
   }
 
-  /// Start a SYSTEM challenge (assigns it as ACTIVE)
   Future<UserChallenge> startChallenge(String challengeId) async {
     final response = await _client.post(
       ApiConfig.startChallengeUrl(challengeId),
@@ -120,13 +119,11 @@ class GamificationRepository {
   }
 
   UserChallenge _startedChallenge(Map<String, dynamic> response) {
-    // Backend returns { challenge, userChallenge }
     if (response['userChallenge'] is Map<String, dynamic>) {
       final uc = decodeResponse(
         response['userChallenge'],
         UserChallenge.fromJson,
       );
-      // Attach the template from the response
       if (response['challenge'] is Map<String, dynamic>) {
         final tpl = decodeResponse(
           response['challenge'],

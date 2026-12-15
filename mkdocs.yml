@@ -46,10 +46,22 @@ nav:
       - Hosting: ai/hosting.md
       - Scalability: ai/scalability.md
       - Training: ai/training.md
+      - Preprocessing: ai/training/preprocessing.md
+      - GPU Hardware Profiles: ai/training/hardware.md
+      - LoRA Loading: ai/lora-loading.md
+      - Prompt Suite: ai/evaluation/prompt-suite.md
+      - Reproducible Generation: ai/evaluation/generation.md
+      - Evaluation Setup and Recovery: ai/evaluation/runs.md
+      - Behavioral checks: ai/evaluation/behavior.md
+      - Local judge: ai/evaluation/local-judge.md
+      - Release review: ai/evaluation/release.md
+      - Reports and Tests: ai/reports/index.md
       - Generated Docs: ai/api/index.md
   - Epitech:
       - BTP: epitech/btp.md
       - C39: epitech/c39-diffusion-information.md
+exclude_docs: |
+  ai/source/
 plugins:
   - search
 markdown_extensions:

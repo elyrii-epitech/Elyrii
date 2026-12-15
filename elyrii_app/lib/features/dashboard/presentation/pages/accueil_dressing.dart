@@ -86,8 +86,6 @@ class _DressingState extends State<_Dressing> {
     });
   }
 
-  // A restored reward can always be taken off. Its unlock threshold still
-  // applies when selecting it again after removal.
   bool _isAccessoryLocked(MascotAccessory accessory, int count) =>
       !accessory.isUnlocked(count) &&
       !_draft.equippedCosmetics.contains(accessory.id);
@@ -580,7 +578,7 @@ class _DressingState extends State<_Dressing> {
                   selected: _decor == decor,
                   child: AccessibleAction(
                     label:
-                        '${_decorName(decor)}${known && !MascotDecorRules.isUnlocked(decor, count) ? ', 10 fleurs' : ''}',
+                        '${MascotDecorRules.labelOf(decor)}${known && !MascotDecorRules.isUnlocked(decor, count) ? ', 10 fleurs' : ''}',
                     onPressed: !known
                         ? null
                         : () {
@@ -625,13 +623,9 @@ class _DressingState extends State<_Dressing> {
                                       MascotDecorRules.isUnlocked(decor, count)
                                   ? 1
                                   : .45,
-                              child: CustomPaint(
-                                size: const Size(double.infinity, 92),
-                                painter: AccueilScenePainter(
-                                  decor: decor,
-                                  dark: dark,
-                                  thumbnail: true,
-                                ),
+                              child: AccueilScene(
+                                decor: decor,
+                                thumbnail: true,
                               ),
                             ),
                           ),
@@ -644,7 +638,7 @@ class _DressingState extends State<_Dressing> {
                               spacing: AppDimensions.spacing8,
                               children: [
                                 Text(
-                                  _decorName(decor),
+                                  MascotDecorRules.labelOf(decor),
                                   style: AppTextStyles.labelMedium(
                                     color: context.textPrimary,
                                   ),
@@ -682,13 +676,6 @@ class _DressingState extends State<_Dressing> {
     );
   }
 }
-
-String _decorName(MascotDecor decor) => switch (decor) {
-  MascotDecor.arches => 'Arches',
-  MascotDecor.hills => 'Collines',
-  MascotDecor.waves => 'Vagues',
-  MascotDecor.clearing => 'Clairière',
-};
 
 class _PalettePainter extends CustomPainter {
   final List<Color> colors;

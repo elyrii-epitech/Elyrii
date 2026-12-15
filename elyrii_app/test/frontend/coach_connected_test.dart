@@ -204,7 +204,6 @@ void main() {
     await provider.load(force: true);
     expect(provider.canWrite, isTrue);
     expect(provider.current!.completedStepCount, 0);
-    // A stale device cache never replaces newer server progress.
     await local.cacheConfirmedProgress(owner, paused.current);
     await provider.load(force: true);
     expect(provider.current!.enrollmentId, newId);

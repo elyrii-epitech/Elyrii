@@ -134,10 +134,9 @@ void main() {
         ),
       );
       CalendarCell cell(int day) => month.cells[day - 1];
-      expect(month.leadingBlanks, 3); // le 1er octobre 2026 est un jeudi
+      expect(month.leadingBlanks, 3);
       expect(cell(22).state, CalendarCellState.presentWithMood);
       expect(cell(22).mood, MoodType.happy);
-      // Serveur ancien : présence connue, sans humeur locale.
       expect(cell(20).state, CalendarCellState.presentWithoutMood);
       expect(cell(21).state, CalendarCellState.presentWithoutMood);
       expect(cell(21).journalEntries, 1);
@@ -183,7 +182,7 @@ void main() {
             _done('b', DateTime(2026, 10, 20, 18)),
             _done('b', DateTime(2026, 10, 20, 18)),
             _done('c', DateTime(2026, 10, 22, 10)),
-            _done('old', DateTime(2026, 10, 18, 10)), // dimanche précédent
+            _done('old', DateTime(2026, 10, 18, 10)),
             _done('undated', null),
           ],
           activities: AccueilActivitySnapshot(

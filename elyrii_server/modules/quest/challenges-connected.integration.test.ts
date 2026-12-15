@@ -130,8 +130,17 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         await json("/user/mood", 0, {moodType: "neutral"});
         const active = (await json("/challenge/active")).find((row: any) => row.id === moodAssignment);
         expect(active.progress.condition_0).toMatchObject({current: 2, target: 3, completed: false});
+        expect((await request("/challenge/active/" + moodAssignment + "/complete", 0, {})).status).toBe(409);
         await json("/user/mood", 0, {moodType: "sad"});
-        await Promise.all(Array.from({length: 6}, () => json("/challenge/completed")));
+        const ready = (await json("/challenge/active")).find((row: any) => row.id === moodAssignment);
+        expect(ready.progress.condition_0).toMatchObject({current: 3, target: 3, completed: true});
+        expect((await json("/challenge/completed")).some((row: any) => row.id === moodAssignment)).toBe(false);
+        expect(await ledger(moodAssignment)).toBeEmpty();
+        const completions = await Promise.all(Array.from({length: 6}, () => request("/challenge/active/" + moodAssignment + "/complete", 0, {})));
+        expect(completions.every(r => r.status === 200)).toBe(true);
+        const completedPayloads = await Promise.all(completions.map(r => r.json())) as any[];
+        expect(completedPayloads.every(row => row.status === "COMPLETED" && row.id === moodAssignment)).toBe(true);
+        expect((await request("/challenge/active/" + moodAssignment + "/complete", 1, {})).status).toBe(404);
         const completed = (await json("/challenge/completed")).find((row: any) => row.id === moodAssignment);
         expect(completed).toMatchObject({status: "COMPLETED", challenge: {id: moodTemplate, rewardPoints: 77}});
         expect(completed.completedAt).toBeString();
@@ -151,9 +160,35 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         const current = (await json("/challenge/active")).find((row: any) => row.challengeId === id);
         expect(current.progress.condition_0.current).toBe(1);
         await json("/journal", 0, {title: "Deuxième note", content: "Un autre moment"});
-        const completed = (await json("/challenge/completed")).find((row: any) => row.challengeId === id);
+        const ready = (await json("/challenge/active")).find((row: any) => row.challengeId === id);
+        expect(ready.progress.condition_0).toMatchObject({current: 2, target: 2, completed: true});
+        expect((await json("/challenge/completed")).some((row: any) => row.challengeId === id)).toBe(false);
+        expect(await ledger(started.userChallenge.id)).toBeEmpty();
+        const completed = await json("/challenge/active/" + started.userChallenge.id + "/complete", 0, {});
         expect(completed.status).toBe("COMPLETED");
+        expect((await json("/challenge/completed")).some((row: any) => row.id === started.userChallenge.id)).toBe(true);
         expect(await ledger(started.userChallenge.id)).toHaveLength(1);
+    });
+    test("starting a challenge after prior moods and journals starts at zero and counts only subsequent actions", async () => {
+        const freshMoodId = await template("mood_count", 1, 21);
+        const startedMood = await json("/challenge/available/" + freshMoodId + "/start", 0, {});
+        expect(startedMood.userChallenge.progress.condition_0).toMatchObject({current: 0, target: 1, completed: false});
+        expect((await request("/challenge/active/" + startedMood.userChallenge.id + "/complete", 0, {})).status).toBe(409);
+
+        await json("/user/mood", 0, {moodType: "happy"});
+        const readyMood = (await json("/challenge/active")).find((row: any) => row.id === startedMood.userChallenge.id);
+        expect(readyMood.progress.condition_0).toMatchObject({current: 1, target: 1, completed: true});
+        expect((await json("/challenge/active/" + startedMood.userChallenge.id + "/complete", 0, {})).status).toBe("COMPLETED");
+
+        const freshJournalId = await template("journal_count", 1, 22);
+        const startedJournal = await json("/challenge/available/" + freshJournalId + "/start", 0, {});
+        expect(startedJournal.userChallenge.progress.condition_0).toMatchObject({current: 0, target: 1, completed: false});
+        expect((await request("/challenge/active/" + startedJournal.userChallenge.id + "/complete", 0, {})).status).toBe(409);
+
+        await json("/journal", 0, {title: "Note post-départ", content: "Action après le démarrage du défi"});
+        const readyJournal = (await json("/challenge/active")).find((row: any) => row.id === startedJournal.userChallenge.id);
+        expect(readyJournal.progress.condition_0).toMatchObject({current: 1, target: 1, completed: true});
+        expect((await json("/challenge/active/" + startedJournal.userChallenge.id + "/complete", 0, {})).status).toBe("COMPLETED");
     });
     test("proposals retain template details, validate conditions and remain account scoped", async () => {
         const make = async () => {
@@ -168,7 +203,10 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         }
         const accepted = await Promise.all(Array.from({length: 3}, () => json("/challenge/proposals/" + first.userChallenge.id + "/accept", 0, {})));
         expect(accepted.every(row => row.status === "ACTIVE" && row.challenge.title === "Une proposition privée")).toBe(true);
-        expect(accepted[0].progress.condition_0).toMatchObject({current: 3, target: 20});
+        expect(accepted[0].progress.condition_0).toMatchObject({current: 0, target: 20, completed: false});
+        await json("/user/mood", 0, {moodType: "happy"});
+        const afterMood = (await json("/challenge/active")).find((row: any) => row.id === first.userChallenge.id);
+        expect(afterMood.progress.condition_0).toMatchObject({current: 1, target: 20, completed: false});
         for (let i = 0; i < 2; i++) expect((await json("/challenge/proposals/" + second.userChallenge.id + "/reject", 0, {})).status).toBe("REJECTED");
         expect((await request("/challenge/proposals/" + second.userChallenge.id + "/accept", 0, {})).status).toBe(409);
         expect((await json("/challenge/proposals")).some((row: any) => row.id === second.userChallenge.id)).toBe(false);
@@ -269,10 +307,14 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         expect((await json("/challenge/completed?pageSize=100", 1)).items).toBeEmpty();
     });
     test("competing activity writes cannot regress completion or grant points twice", async () => {
-        const id = await template("journal_count", 5);
+        const id = await template("journal_count", 3);
         const started = await json("/challenge/available/" + id + "/start", 0, {});
+        expect(started.userChallenge.progress.condition_0).toMatchObject({current: 0, target: 3, completed: false});
         await Promise.all(Array.from({length: 3}, (_, i) => json("/journal", 0, {title: "Concurrent " + i, content: "Fixture de concurrence"})));
-        const completed = (await json("/challenge/completed")).find((row: any) => row.challengeId === id);
+        const ready = (await json("/challenge/active")).find((row: any) => row.challengeId === id);
+        expect(ready.progress.condition_0).toMatchObject({current: 3, target: 3, completed: true});
+        expect((await json("/challenge/completed")).some((row: any) => row.challengeId === id)).toBe(false);
+        const completed = await json("/challenge/active/" + started.userChallenge.id + "/complete", 0, {});
         expect(completed.status).toBe("COMPLETED");
         await Promise.all(Array.from({length: 4}, () => json("/challenge/active")));
         expect((await json("/challenge/completed")).some((row: any) => row.id === completed.id)).toBe(true);

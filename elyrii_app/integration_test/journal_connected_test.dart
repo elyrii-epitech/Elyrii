@@ -159,7 +159,6 @@ void main() {
           services.mascot.flushed,
         ]);
       });
-      // Rebuild app state while retaining native Keychain and encrypted SQLite.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       app.main();

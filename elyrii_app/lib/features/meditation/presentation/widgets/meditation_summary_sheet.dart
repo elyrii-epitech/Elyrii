@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
-import '../../../dashboard/presentation/mood_presentation.dart';
+import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../controllers/meditation_controller.dart';
 
 class MeditationSummarySheet extends StatelessWidget {
@@ -19,7 +22,9 @@ class MeditationSummarySheet extends StatelessWidget {
         controller.selectedDurationMinutes * 60 - controller.remainingSeconds;
     final minutes = elapsed ~/ 60;
     final seconds = elapsed % 60;
-    final duration = minutes == 0
+    final duration = controller.remainingSeconds == 0
+        ? controller.selectedDurationLabel
+        : minutes == 0
         ? '$seconds s'
         : seconds == 0
         ? '$minutes min'
@@ -45,20 +50,22 @@ class MeditationSummarySheet extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: _stat(context, duration, 'Temps total')),
-                    VerticalDivider(
-                      width: AppDimensions.spacing32,
-                      thickness: .5,
-                      color: dark
-                          ? AppColors.dividerDark
-                          : AppColors.dividerLight,
-                    ),
-                    Expanded(
-                      child: _stat(
-                        context,
-                        '${controller.completedCycles}',
-                        'Cycles complets',
+                    if (controller.selectedBreathingType != null) ...[
+                      VerticalDivider(
+                        width: AppDimensions.spacing32,
+                        thickness: .5,
+                        color: dark
+                            ? AppColors.dividerDark
+                            : AppColors.dividerLight,
                       ),
-                    ),
+                      Expanded(
+                        child: _stat(
+                          context,
+                          '${controller.completedCycles}',
+                          'Cycles complets',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -134,7 +141,13 @@ class MeditationSummarySheet extends StatelessWidget {
       label: mood.label,
       excludeSemantics: true,
       child: InkWell(
-        onTap: () => controller.selectMood(mood.index, mood.name),
+        onTap: () {
+          unawaited(controller.selectMood(mood.index, mood.name));
+          final dashboard = context.read<DashboardProvider?>();
+          if (dashboard != null) {
+            unawaited(dashboard.selectMood(mood));
+          }
+        },
         borderRadius: BorderRadius.circular(AppDimensions.radius16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing4),

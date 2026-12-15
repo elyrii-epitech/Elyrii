@@ -13,10 +13,17 @@ export PYTHONPATH="$(pwd):$PYTHONPATH"
 #   MODEL_PATH=/mnt/models/mistral_7B_instruct_v0.3 bash elyrii_ai/training/run_pipeline.sh
 # If MODEL_PATH is a Hugging Face ID, export HF_TOKEN first for gated models.
 MODEL_PATH="${MODEL_PATH:-mistralai/Mistral-7B-Instruct-v0.3}"
+EVAL_MODEL_REVISION="${EVAL_MODEL_REVISION:-}"
+# Evaluation now requires an immutable remote snapshot. Fail before training if
+# that provenance is missing; local model directories are content-hashed instead.
+if [[ ! -d "$MODEL_PATH" && ! "$EVAL_MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Set EVAL_MODEL_REVISION to the full base-model commit SHA used for training."
+    exit 1
+fi
 DATA_BASE_DIR="${DATA_BASE_DIR:-./datasets}"
 PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:-./data}"
 OUTPUT_DIR="${OUTPUT_DIR:-./output}"
-EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./evaluation_results.csv}"
+EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./elyrii_ai/artifacts/evaluation/pipeline/scores.csv}"
 EPOCHS="${EPOCHS:-1}"
 LR="${LR:-5e-5}"
 LORA_ALPHA="${LORA_ALPHA:-4}"
@@ -24,6 +31,10 @@ LORA_DROPOUT="${LORA_DROPOUT:-0.10}"
 TARGET_PRESET="${TARGET_PRESET:-all-linear}"
 BATCH="${BATCH:-1}"
 GRAD_ACC="${GRAD_ACC:-16}"
+COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
+# Conservative starting length for both 15 GiB Turing and 16 GiB Blackwell hosts.
+export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1024}"
+MAX_STEPS="${MAX_STEPS:--1}"
 
 echo "========================================"
 echo "🚀 Starting Elyrii Training Pipeline"
@@ -44,6 +55,7 @@ fi
 
 python elyrii_ai/training/prepare_data.py \
     --model_path "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
     --data_base_dir "$DATA_BASE_DIR" \
     --output_dir "$PROCESSED_DATA_DIR"
 
@@ -64,6 +76,10 @@ python elyrii_ai/training/train.py \
     --data_dir "$PROCESSED_DATA_DIR" \
     --output_dir "$OUTPUT_DIR" \
     --model_id "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
+    --dtype "$COMPUTE_DTYPE" \
+    --max_seq_length "$MAX_MODEL_LEN" \
+    --max_steps "$MAX_STEPS" \
     --epochs "$EPOCHS" \
     --lr "$LR" \
     --lora_alpha "$LORA_ALPHA" \
@@ -83,10 +99,13 @@ echo "✅ Model training successful!"
 # Step 3: Evaluation
 echo ""
 echo "==== [3/3] Model Evaluation ===="
-echo "Note: If GEMINI_API_KEY is exported, LLM-as-a-Judge will run."
-python elyrii_ai/training/evaluate.py \
+echo "Evaluation uses local CPU proxies after durable generation; no API judge."
+python -m elyrii_ai.training.evaluate \
     --adapter_path "$ADAPTER_PATH" \
     --model_path "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
+    --dtype "$COMPUTE_DTYPE" \
+    --score proxies \
     --output_file "$EVAL_RESULTS_FILE"
 
 if [ ! -f "$EVAL_RESULTS_FILE" ]; then

@@ -157,8 +157,6 @@ void main() {
         AppColors.primaryText(dark),
         AppColors.controlOutline(dark),
       ]) {
-        // surface-2 sombre est translucide : on mesure la carte rendue,
-        // composée au-dessus du fond de page.
         for (final background
             in dark
                 ? [
@@ -312,16 +310,13 @@ void main() {
                     selected: selected,
                     onChanged: (v) => setState(() => selected = v),
                   ),
-                  MergeSemantics(
-                    child: Row(
-                      children: [
-                        const Text('Vibrations'),
-                        ProfileToggle(
-                          label: 'Vibrations',
-                          value: value,
-                          onChanged: (v) => setState(() => value = v),
-                        ),
-                      ],
+                  ProfileRow(
+                    title: 'Vibrations',
+                    icon: Icons.vibration,
+                    color: Colors.pink,
+                    trailing: ProfileToggle(
+                      value: value,
+                      onChanged: (v) => setState(() => value = v),
                     ),
                   ),
                 ],
@@ -345,6 +340,9 @@ void main() {
       await tester.tap(find.byType(ProfileToggle));
       await tester.pump();
       expect(value, isTrue);
+      await tester.tap(find.text('Vibrations'));
+      await tester.pump();
+      expect(value, isFalse);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       semantics.dispose();

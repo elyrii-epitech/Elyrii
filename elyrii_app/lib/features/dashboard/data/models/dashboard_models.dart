@@ -3,7 +3,6 @@ import '../../domain/civil_day.dart';
 class MoodTrendPoint {
   final String day;
   final int count;
-
   const MoodTrendPoint({required this.day, required this.count});
 
   factory MoodTrendPoint.fromJson(Map<String, dynamic> json) {
@@ -17,7 +16,6 @@ class MoodTrendPoint {
 class MoodDistributionItem {
   final String moodType;
   final int count;
-
   const MoodDistributionItem({required this.moodType, required this.count});
 
   factory MoodDistributionItem.fromJson(Map<String, dynamic> json) {
@@ -32,7 +30,6 @@ class ActivityTimelinePoint {
   final CivilDay day;
   final int moodLogs;
   final int journalEntries;
-
   const ActivityTimelinePoint({
     required this.day,
     required this.moodLogs,
@@ -134,12 +131,6 @@ class DashboardStats {
           )
           .toList(),
     );
-  }
-
-  double get completionRate {
-    final attempts = completedChallengesCount + activeChallengesCount;
-    if (attempts == 0) return 0.0;
-    return completedChallengesCount / attempts;
   }
 }
 

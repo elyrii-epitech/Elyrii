@@ -104,7 +104,7 @@ void main() {
     final restored = AuthProvider(client: client, storage: storage);
     addTearDown(restored.dispose);
     await restored.restoreLocalSession();
-    await restored.revalidateSession();
+    expect(restored.isAuthenticated, isTrue);
     expect(await restored.fetchProfile(), isTrue);
     expect(restored.isDemoSession, isTrue);
     expect(restored.user?.id, DevSession.userId);

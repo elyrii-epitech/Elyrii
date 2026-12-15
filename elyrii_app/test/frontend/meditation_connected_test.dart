@@ -15,8 +15,6 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-// Forward to the real API, then lose its first acknowledgement. This exercises
-// actual committed rows and idempotent retries rather than fake server results.
 class LostAcknowledgementClient extends http.BaseClient {
   final _transport = http.Client();
   bool loseStart = true, loseCompletion = true;
@@ -143,7 +141,6 @@ void main() {
     expect(saved.endedAt, firstCompletion.endedAt);
     expect(saved.moodAfter, 'happy');
 
-    // Hold a real committed start until after the UI has interrupted and left.
     transport.holdStart = Completer<void>();
     transport.startCommitted = Completer<void>();
     final interrupted =

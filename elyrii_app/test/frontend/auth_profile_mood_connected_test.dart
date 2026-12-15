@@ -48,9 +48,7 @@ void main() {
             ApiConfig.userAccountUrl,
             body: {'password': password},
           );
-        } catch (_) {
-          // A failed signup may leave no account to clean up.
-        }
+        } catch (_) {}
       }
       await auth.clearLocalSession();
       auth.dispose();
@@ -92,8 +90,6 @@ void main() {
       reason: dashboard.error,
     );
 
-    // Recreate application state while preserving only platform credentials.
-    // Clear preference caches too: the following values must come from HTTP.
     await (await SharedPreferences.getInstance()).clear();
     auth.dispose();
     profile.dispose();

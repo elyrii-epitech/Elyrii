@@ -4,7 +4,6 @@ enum MascotColorPart { body, details, ears, eyes, accessories }
 
 enum MascotFinish { velours, satin, porcelain }
 
-/// Independent material settings, shared by the studio and every mascot view.
 @immutable
 class MascotAppearance {
   MascotAppearance({
@@ -13,7 +12,6 @@ class MascotAppearance {
   }) : colors = Map.unmodifiable(colors);
   const MascotAppearance._() : colors = const {}, finish = MascotFinish.velours;
   static const defaults = MascotAppearance._();
-
   final Map<String, String> colors;
   final MascotFinish finish;
 
@@ -22,8 +20,6 @@ class MascotAppearance {
     final hex = trimmed.startsWith('#') ? trimmed.substring(1) : trimmed;
     return RegExp(r'^[0-9A-F]{6}$').hasMatch(hex) ? '#$hex' : null;
   }
-
-  String? colorFor(MascotColorPart part) => colors[part.name];
 
   MascotAppearance withFinish(MascotFinish value) =>
       MascotAppearance(colors: colors, finish: value);
@@ -41,7 +37,7 @@ class MascotAppearance {
       }
     }
     return MascotAppearance(
-      colors: Map.unmodifiable(colors),
+      colors: colors,
       finish: MascotFinish.values.firstWhere(
         (value) => value.name == json['finish'],
         orElse: () => MascotFinish.velours,

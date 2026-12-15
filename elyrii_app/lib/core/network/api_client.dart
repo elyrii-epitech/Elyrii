@@ -11,9 +11,6 @@ import 'api_exception.dart';
 import 'demo_api.dart';
 import 'transport_failure.dart';
 
-/// One transport boundary for errors, full-response deadlines, cancellation
-/// and shared concurrent GETs. A request rejected by authentication can be
-/// replayed once after refreshing; transport failures never retry mutations.
 class ApiClient {
   final http.Client _client;
   DemoApi _demoApi = DemoApi();
@@ -189,8 +186,6 @@ class ApiClient {
         headers['Authorization'] = 'Bearer $bearerToken';
       }
       if (auth) {
-        // Independent platform reads share one wait. Session cancellation is
-        // still checked after both complete; no credential cache can go stale.
         final credentials = await Future.wait([
           currentUserId,
           _storage.getAccessToken(),
@@ -353,7 +348,6 @@ class ApiClient {
     throw ApiException(
       statusCode: response.statusCode,
       message: message is String ? message : 'Le service a refusé la demande.',
-      body: body,
     );
   }
 
@@ -368,11 +362,11 @@ class ApiClient {
     return MediaType('application', 'octet-stream');
   }
 
-  String urlWithoutTrailingSlash(String url) =>
+  String _urlWithoutTrailingSlash(String url) =>
       url.endsWith('/') ? url.substring(0, url.length - 1) : url;
   Future<void> checkHealth() async {
     await get(
-      '${urlWithoutTrailingSlash(ApiConfig.baseUrl)}/openapi.json',
+      '${_urlWithoutTrailingSlash(ApiConfig.baseUrl)}/openapi.json',
       auth: false,
     );
   }

@@ -11,13 +11,11 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/accessible_action.dart';
-import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../../routes/app_routes.dart';
-import '../../../settings/pages/account_sheets.dart';
-import '../../../dashboard/data/accueil_activities.dart';
 import '../../../settings/providers/settings_provider.dart';
 import '../widgets/profile_controls.dart';
 
@@ -73,168 +71,141 @@ class _ProfilePageState extends State<ProfilePage> {
             builder: (context, constraints) => Stack(
               children: [
                 SingleChildScrollView(
-                  child: Stack(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(
-                        height: AppDimensions.sectionSkyHeight,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Positioned(
-                              top: -AppDimensions.profileSceneLift,
-                              left: 0,
-                              right: 0,
-                              height: AppDimensions.accueilSceneHeight,
-                              child: CustomPaint(
-                                painter: AccueilScenePainter(
-                                  decor: context
-                                      .watch<AccueilActivities>()
-                                      .snapshot
-                                      .decor,
-                                  dark: dark,
-                                ),
-                              ),
-                            ),
-                            if (profile != null)
-                              Positioned(
-                                left: AppDimensions.pageHorizontalPadding,
-                                right: AppDimensions.pageHorizontalPadding,
-                                bottom: AppDimensions.sectionTitleBottom,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    AccessibleAction(
-                                      label: 'Modifier mon avatar',
-                                      onPressed: _savingAvatar ? null : _avatar,
-                                      child: Container(
-                                        width: AppDimensions.profileAvatar,
-                                        height: AppDimensions.profileAvatar,
-                                        padding: const EdgeInsets.all(
-                                          AppDimensions.spacing8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: AppColors.profileAvatar(dark),
-                                        ),
-                                        child: _savingAvatar
-                                            ? const CupertinoActivityIndicator()
-                                            : UserAvatar(
-                                                pfp: profile.pfp,
-                                                size:
-                                                    AppDimensions
-                                                        .profileAvatar -
-                                                    AppDimensions.spacing16,
-                                                showBorder: false,
-                                              ),
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      height: AppDimensions.spacing12,
-                                    ),
-                                    Text(
-                                      profile.firstName ?? profile.displayName,
-                                      textAlign: TextAlign.center,
-                                      style: AppTextStyles.titleLarge(
-                                        color: dark
-                                            ? Colors.white
-                                            : context.textPrimary,
-                                      ),
-                                    ),
-                                    if (profile.createdAt != null) ...[
-                                      const SizedBox(
-                                        height: AppDimensions.spacing12,
-                                      ),
-                                      Text(
-                                        'Avec Elyrii depuis le ${_joined(profile.createdAt!)}',
-                                        textAlign: TextAlign.center,
-                                        style: AppTextStyles.bodySmall(
-                                          color: dark
-                                              ? Colors.white.withValues(
-                                                  alpha: .78,
-                                                )
-                                              : context.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: bodyTop),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: math.max(
-                              0,
-                              constraints.maxHeight - bodyTop,
-                            ),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Positioned.fill(
+                            bottom: -AppDimensions.sectionBodyOverlap,
+                            child: Atmosphere(Landscape.canopy),
                           ),
-                          child: SectionSkyBody(
-                            bottomPadding:
-                                safe.bottom + AppDimensions.spacing32,
-                            child: profile == null
-                                ? Center(
-                                    child: user.error == null
-                                        ? const CupertinoActivityIndicator()
-                                        : Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                user.error!,
-                                                style: AppTextStyles.bodyMedium(
-                                                  color: context.textPrimary,
-                                                ),
-                                              ),
-                                              TextButton(
-                                                onPressed: user.loadProfile,
-                                                child: const Text('Réessayer'),
-                                              ),
-                                            ],
-                                          ),
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      ProfileGroup(
-                                        children: [
-                                          ProfileRow(
-                                            title: 'Mon profil',
-                                            icon: Icons.person_rounded,
-                                            color: AppColors.violet(dark),
-                                            onTap: () => context.push(
-                                              AppRoutes.editProfile,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: bodyTop,
+                            ),
+                            child: Container(
+                              alignment: Alignment.bottomCenter,
+                              padding: EdgeInsets.fromLTRB(
+                                AppDimensions.pageHorizontalPadding,
+                                safe.top + AppDimensions.accueilBarHeight,
+                                AppDimensions.pageHorizontalPadding,
+                                AppDimensions.spacing20,
+                              ),
+                              child: profile == null
+                                  ? null
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AccessibleAction(
+                                          label: 'Modifier mon avatar',
+                                          onPressed: _savingAvatar
+                                              ? null
+                                              : _avatar,
+                                          child: Container(
+                                            width: AppDimensions.profileAvatar,
+                                            height: AppDimensions.profileAvatar,
+                                            padding: const EdgeInsets.all(
+                                              AppDimensions.spacing8,
                                             ),
-                                          ),
-                                          ProfileRow(
-                                            title: 'Réglages',
-                                            icon: Icons.settings_rounded,
-                                            color: AppColors.violet(dark),
-                                            onTap: () => context.push(
-                                              AppRoutes.settings,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: AppColors.profileAvatar(
+                                                dark,
+                                              ),
                                             ),
+                                            child: _savingAvatar
+                                                ? const CupertinoActivityIndicator()
+                                                : UserAvatar(
+                                                    pfp: profile.pfp,
+                                                    name: profile.displayName,
+                                                    size:
+                                                        AppDimensions
+                                                            .profileAvatar -
+                                                        AppDimensions.spacing16,
+                                                    showBorder: false,
+                                                  ),
                                           ),
-                                          ProfileRow(
-                                            title: 'Mon bilan',
-                                            icon: Icons.bar_chart_rounded,
-                                            color: AppColors.teal(dark),
-                                            onTap: () =>
-                                                context.push(AppRoutes.reviews),
+                                        ),
+                                        const SizedBox(
+                                          height: AppDimensions.spacing12,
+                                        ),
+                                        Text(
+                                          profile.firstName ??
+                                              profile.displayName,
+                                          textAlign: TextAlign.center,
+                                          style: AppTextStyles.titleLarge(
+                                            color: dark
+                                                ? Colors.white
+                                                : context.textPrimary,
                                           ),
-                                          ProfileRow(
-                                            title: 'Mes données',
-                                            icon: Icons.storage_rounded,
-                                            color: AppColors.teal(dark),
-                                            onTap: () =>
-                                                showAccountData(context),
+                                        ),
+                                        if (profile.createdAt != null) ...[
+                                          const SizedBox(
+                                            height: AppDimensions.spacing12,
+                                          ),
+                                          Text(
+                                            'Avec Elyrii depuis le ${_joined(profile.createdAt!)}',
+                                            textAlign: TextAlign.center,
+                                            style: AppTextStyles.bodySmall(
+                                              color: dark
+                                                  ? Colors.white.withValues(
+                                                      alpha: .78,
+                                                    )
+                                                  : context.textSecondary,
+                                            ),
                                           ),
                                         ],
-                                      ),
-                                    ],
-                                  ),
+                                      ],
+                                    ),
+                            ),
                           ),
+                        ],
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: math.max(
+                            0,
+                            constraints.maxHeight - bodyTop,
+                          ),
+                        ),
+                        child: SectionSkyBody(
+                          bottomPadding: safe.bottom + AppDimensions.spacing32,
+                          child: profile == null
+                              ? user.error == null
+                                    ? const SectionStatus.loading(
+                                        'Chargement du profil…',
+                                      )
+                                    : SectionStatus.retry(
+                                        user.error!,
+                                        onRetry: user.loadProfile,
+                                      )
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ProfileGroup(
+                                      children: [
+                                        ProfileRow(
+                                          title: 'Modifier mon profil',
+                                          icon: Icons.person_rounded,
+                                          color: AppColors.violet(dark),
+                                          onTap: () => context.push(
+                                            AppRoutes.editProfile,
+                                          ),
+                                        ),
+                                        ProfileRow(
+                                          title: 'Réglages',
+                                          icon: Icons.settings_rounded,
+                                          color: AppColors.violet(dark),
+                                          onTap: () =>
+                                              context.push(AppRoutes.settings),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                         ),
                       ),
                     ],

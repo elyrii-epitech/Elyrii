@@ -6,24 +6,22 @@ import '../../features/auth/presentation/pages/password_reset_page.dart';
 import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/chatbot/presentation/pages/chatbot_page.dart';
-import '../../features/parcours/presentation/pages/parcours_page.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/gamification/presentation/pages/challenges_page.dart';
 import '../../features/journal/presentation/pages/journal_page.dart';
 import '../../features/meditation/presentation/pages/meditation_page.dart';
 import '../../features/meditation/presentation/pages/meditation_session_page.dart';
+import '../../features/parcours/presentation/pages/parcours_page.dart';
 import '../../features/profile_setup/presentation/pages/avatar_picker_page.dart';
 import '../../features/profile_setup/presentation/pages/edit_profile_page.dart';
-import '../../features/profile_setup/presentation/pages/profile_setup_page.dart';
 import '../../features/profile_setup/presentation/pages/profile_page.dart';
+import '../../features/profile_setup/presentation/pages/profile_setup_page.dart';
 import '../../features/reviews/presentation/pages/reviews_page.dart';
 import '../../features/settings/pages/settings_page.dart';
-import 'app_routes.dart';
+import '../../routes/app_routes.dart';
 import 'app_shell.dart';
 import 'page_transitions.dart';
 
-/// The router releases its subscriptions when disposed; no permanent wrapper
-/// subscriptions are installed on the source notifiers.
 class _CompositeListenable extends ChangeNotifier {
   final List<Listenable> _listenables;
 
@@ -67,14 +65,13 @@ abstract final class AppRouter {
         if (isAuthRoute) {
           return setupDone ? AppRoutes.home : AppRoutes.profileSetup;
         }
-        // The account's setup flag can finish loading after auth redirects.
-        // A restored, completed account must not stay stranded in onboarding.
         if (setupDone && location == AppRoutes.profileSetup) {
           return AppRoutes.home;
         }
 
         if (!setupDone &&
             location != AppRoutes.profileSetup &&
+            location != AppRoutes.editProfile &&
             location != AppRoutes.avatarPicker) {
           return AppRoutes.profileSetup;
         }
@@ -141,22 +138,29 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.passwordReset,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
-            child: const PasswordResetPage(),
+            child: PasswordResetPage(
+              initialEmail: state.extra is String ? state.extra! as String : '',
+            ),
           ),
         ),
         GoRoute(
           path: AppRoutes.login,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
-            child: const LoginPage(),
+            child: LoginPage(
+              initialEmail: state.extra is String ? state.extra! as String : '',
+            ),
           ),
         ),
         GoRoute(
           path: AppRoutes.register,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: const RegisterPage(),
@@ -165,6 +169,7 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.profileSetup,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: const ProfileSetupPage(),
@@ -174,15 +179,16 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.profile,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromLeft(
+            context: context,
             key: state.pageKey,
             name: state.name,
-            reduced: MediaQuery.disableAnimationsOf(context),
             child: const ProfilePage(),
           ),
         ),
         GoRoute(
           path: AppRoutes.reviews,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: const ReviewsPage(),
@@ -191,6 +197,7 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.settings,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: const SettingsPage(),
@@ -199,6 +206,7 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.editProfile,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: const EditProfilePage(),
@@ -207,6 +215,7 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.avatarPicker,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: AvatarPickerPage(
@@ -220,6 +229,7 @@ abstract final class AppRouter {
           redirect: (context, state) =>
               state.extra is MeditationController ? null : AppRoutes.meditation,
           pageBuilder: (context, state) => ElyriiPageTransitions.slideFromRight(
+            context: context,
             key: state.pageKey,
             name: state.name,
             child: MeditationSessionPage(

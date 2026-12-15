@@ -1,5 +1,3 @@
-/// API endpoint configuration
-/// All requests go through the gateway service
 class ApiConfig {
   ApiConfig._();
 
@@ -8,7 +6,6 @@ class ApiConfig {
   static String _baseUrl = _defaultBaseUrl;
   static String get baseUrl => _baseUrl;
 
-  /// Override the gateway base URL (e.g. for staging/production)
   static void setBaseUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null ||
@@ -47,6 +44,8 @@ class ApiConfig {
   static String startChallengeUrl(String id) =>
       '$_baseUrl/challenge/available/$id/start';
   static String get activeChallengesUrl => '$_baseUrl/challenge/active';
+  static String completeChallengeUrl(String id) =>
+      '$_baseUrl/challenge/active/$id/complete';
   static String get completedChallengesUrl => '$_baseUrl/challenge/completed';
   static String get proposalsUrl => '$_baseUrl/challenge/proposals';
   static String get generateProposalUrl => '$proposalsUrl/generate';

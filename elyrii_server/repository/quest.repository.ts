@@ -4,7 +4,7 @@ import { eq, and, notInArray, sql, lt, or, desc } from "drizzle-orm";
 import {userTable} from "../config/db/user.table";
 import {pointsLedgerTable} from "../config/db/reward.table";
 import {notificationsTable} from "../config/db/notification.table";
-import {challengeWeekStart, generationJobSchema, generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
+import {challengeWeekStart, conditionsMet, conditionsSchema, generationJobSchema, generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
 import type {z} from "zod";
 import type {ChallengeProgress} from "../modules/quest/quest.types";
 
@@ -184,28 +184,62 @@ class QuestRepository {
         });
     }
 
-    /** Progress, terminal state, points and the completion notification commit together. */
-    async applyProgress(assignment: UserChallenge, challenge: Challenge, progress: ChallengeProgress, complete: boolean) {
+    /** Persists updated progress on an active challenge without transitioning its status. */
+    async saveProgress(assignment: UserChallenge, progress: ChallengeProgress): Promise<boolean> {
         return db.transaction(async tx => {
             const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, assignment.userId)).for("update");
             if (!owner) return false;
             const [current] = await tx.select().from(userChallengesTable).where(and(
                 eq(userChallengesTable.id, assignment.id), eq(userChallengesTable.userId, assignment.userId))).for("update");
             if (!current || current.status !== "ACTIVE" || JSON.stringify(current.progress ?? {}) !== JSON.stringify(assignment.progress ?? {})) return false;
-            const now = new Date();
-            await tx.update(userChallengesTable).set({progress, status: complete ? "COMPLETED" : "ACTIVE",
-                ...(complete ? {completedAt: now, rewardGrantedAt: now} : {})})
-                .where(eq(userChallengesTable.id, assignment.id));
-            if (!complete) return false;
-            const inserted = await tx.insert(pointsLedgerTable).values({userId: assignment.userId, userChallengeId: assignment.id,
-                points: challenge.rewardPoints, reason: "challenge_completion",
-                metadata: {challengeId: challenge.id, challengeTitle: challenge.title}})
-                .onConflictDoNothing().returning({id: pointsLedgerTable.id});
-            if (!inserted.length) return false;
-            await tx.insert(notificationsTable).values({userId: assignment.userId, type: "challenge_completed", title: "Défi complété",
-                body: `Bravo ! Tu as complété "${challenge.title}" et gagné ${challenge.rewardPoints} points.`,
-                metadata: JSON.stringify({challengeId: challenge.id, userChallengeId: assignment.id, rewardPoints: challenge.rewardPoints})});
+            await tx.update(userChallengesTable).set({progress}).where(eq(userChallengesTable.id, assignment.id));
             return true;
+        });
+    }
+
+    /** Terminal state, points and the completion notification commit together. */
+    async completeAssignment(
+        userId: string,
+        id: string,
+        progress: ChallengeProgress,
+    ): Promise<{ assignment: UserChallenge; challenge: Challenge; granted: boolean }> {
+        return db.transaction(async tx => {
+            const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            if (!owner) throw new QuestRequestError("Account not found", 404);
+            const [current] = await tx.select().from(userChallengesTable).where(and(
+                eq(userChallengesTable.id, id), eq(userChallengesTable.userId, userId))).for("update");
+            if (!current) throw new QuestRequestError("Challenge not found", 404);
+            const [challenge] = await tx.select().from(challengesTable).where(eq(challengesTable.id, current.challengeId));
+            if (!challenge) throw new QuestRequestError("Challenge not found", 404);
+            if (current.status === "COMPLETED") return {assignment: current, challenge, granted: false};
+            if (current.status !== "ACTIVE") throw new QuestRequestError("Challenge is not active", 409);
+            const parsed = conditionsSchema.safeParse(challenge.conditions);
+            if (!parsed.success) throw new QuestRequestError("Invalid challenge conditions", 422);
+            if (!conditionsMet(progress, parsed.data.length, challenge.aggregator)) {
+                throw new QuestRequestError("Challenge conditions are not met yet", 409);
+            }
+            const now = new Date();
+            const [updated] = await tx.update(userChallengesTable)
+                .set({progress, status: "COMPLETED", completedAt: now, rewardGrantedAt: now})
+                .where(eq(userChallengesTable.id, id))
+                .returning();
+            const inserted = await tx.insert(pointsLedgerTable).values({
+                userId,
+                userChallengeId: id,
+                points: challenge.rewardPoints,
+                reason: "challenge_completion",
+                metadata: {challengeId: challenge.id, challengeTitle: challenge.title},
+            }).onConflictDoNothing().returning({id: pointsLedgerTable.id});
+            if (inserted.length > 0) {
+                await tx.insert(notificationsTable).values({
+                    userId,
+                    type: "challenge_completed",
+                    title: "Défi complété",
+                    body: `Bravo ! Tu as complété "${challenge.title}" et gagné ${challenge.rewardPoints} points.`,
+                    metadata: JSON.stringify({challengeId: challenge.id, userChallengeId: id, rewardPoints: challenge.rewardPoints}),
+                });
+            }
+            return {assignment: updated!, challenge, granted: inserted.length > 0};
         });
     }
     

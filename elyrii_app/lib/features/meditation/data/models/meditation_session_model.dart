@@ -11,7 +11,6 @@ class MeditationSessionModel {
   final DateTime? startedAt;
   final DateTime? endedAt;
   final DateTime createdAt;
-
   const MeditationSessionModel({
     required this.id,
     required this.type,

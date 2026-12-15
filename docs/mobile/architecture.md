@@ -1,6 +1,6 @@
 # Elyrii client architecture
 
-Code snapshot: October 6, 2026. The Flutter client is organized by feature,
+The Flutter client is organized by feature,
 with Provider for state/injection, GoRouter for navigation, and a shared HTTP
 client connecting to the gateway.
 
@@ -10,7 +10,6 @@ client connecting to the gateway.
 elyrii_app/lib/
   app/
     app_dependencies.dart  # service composition and lifetime
-    launch/                # short introduction and startup
     router/                # GoRouter, guards, persistent shell, transitions
   core/
     config/                # URLs and mascot configuration
@@ -22,7 +21,8 @@ elyrii_app/lib/
     glass/ and widgets/    # shared components, surfaces, 3D rendering
   features/
     auth/ chatbot/ parcours/ dashboard/ gamification/
-    journal/ mascot/ meditation/ settings/ …
+    journal/ launch/ mascot/ meditation/ settings/ …
+  routes/                  # route names shared by pages and AppRouter
 ```
 
 Pages consume providers. Repositories handle REST exchanges and local storage;
@@ -31,7 +31,9 @@ authenticated WebSocket to the gateway.
 
 ## Startup and navigation
 
-1. `main.dart` installs error handlers and immediately displays the bootstrap UI.
+1. `main.dart` installs error handlers. The native launch image stays visible
+   until Flutter has decoded the matching [opening artwork](design.md#icons-and-launch).
+   A startup error releases the first frame so the retry screen can appear.
 2. Configuration, locales, and plugins initialize with recoverable errors,
    deadlines, and a retry button.
 3. `AppDependencies` owns services and providers. It first resumes incomplete
@@ -70,6 +72,12 @@ flutter run --dart-define=CHECK_BACKEND_HEALTH=true
 
 ## Data and persistence
 
+`ApiClient` shares concurrent GETs and checks the active session after reading
+credentials. Authentication failures can trigger one replay after a token refresh.
+A transport failure never automatically repeats a mutation. `ApiException` keeps
+the status, failure category and message. Diagnostics retain up to 100 local
+events for seven days, with an event name, category and timestamp only.
+
 - **Authentication**: tokens and account ID in `SecureStorageService`. Logout
   clears the local session even if the remote call fails.
 - **Chat**: `ChatHistoryService` uses SQLite with owner-indexed conversation and
@@ -78,6 +86,9 @@ flutter run --dart-define=CHECK_BACKEND_HEALTH=true
   rereading the entire history at every startup. Provider getters no longer
   allocate a complete copy on every access. Each reply stays attached to its
   original conversation, even when the user switches conversations.
+  `ConnectedChatHistory` refreshes conversations and messages from the gateway.
+  The provider separates connection management, message delivery and history
+  in `chat_transport_session.dart`, `chat_messages.dart` and `chat_history.dart`.
 - **Chat migration**: the legacy global JSON does not identify its owner. The
   user must explicitly confirm recovery of the old history. The JSON remains
   available if import fails and is deleted only after the transaction succeeds.
@@ -88,17 +99,20 @@ flutter run --dart-define=CHECK_BACKEND_HEALTH=true
   and clears memory state. Server pagination support remains a release dependency.
 - **Journal editor**: only one save is in flight; a revision entered during the
   request still needs saving. A failed request does not produce a saved status.
+  `JournalAutosave` schedules a draft after 200 ms, remote saving after two
+  seconds and follow-up writes after 500 ms. Closing pauses remote saves.
+- **Challenges** — Each challenge ID can have one command in flight per session.
+  Starting or accepting a challenge waits for an ongoing read before refreshing.
+  A change of account invalidates that refresh. Rejected proposals stay hidden
+  even if a pending read returns them again.
 - **Preferences**: theme and customization use SharedPreferences.
 - **Journeys**: the editorial catalog lives in
   `features/parcours/data/journey_catalog.dart`. `JourneyProvider` retains one
-  active, paused, or completed program. `JourneyRepository` stores a
-  SharedPreferences document encrypted by `ContentCipher`, with its owner,
-  version, and step snapshot. Progress is confirmed only after a successful
-  local write; an error preserves the last confirmed state and requests a reload.
-  Account changes invalidate late publications. Demo mode uses its own document.
-  Purging waits for writes, then removes the owner's document. No server endpoint
-  or schema is added. Progress is not synchronized across devices, and atomicity
-  across browser tabs is not guaranteed. Built-in content version 1 can receive
+  active, paused, or completed program. `ConnectedJourneyRepository` uses
+  the Coach API for connected accounts and keeps an encrypted local snapshot.
+  It can import earlier device progress when no server enrollment exists.
+  Demo mode uses its own document. Account changes invalidate late results.
+  Built-in content version 1 can receive
   version 2 editorial text only when path ID, topic, ordered step IDs, durations,
   and action types/meditation targets match. Enrollment identity, progress,
   revision, and timestamps remain unchanged; unknown structures keep their
@@ -108,21 +122,21 @@ Chat titles/messages and journal entries/drafts are encrypted with AES-GCM
 using an account key in secure storage, authenticated against the owner and
 resource. Plaintext caches are migrated. Account deletion attempts every purge
 and destroys its key; a marker retains failed steps for retry. Logout keeps
-protected local data for a later login. Cross-device synchronization of local
-chat history remains outside the contract.
+protected local data for a later login. The history API serves saved chat messages.
+Unsent drafts and local-only messages remain scoped to this device.
 
 ### Chat contract
 
 The native WebSocket uses the Bearer header and sends
-`{message, requestId, conversationId}`. Each send/retry attempt gets a new
+`{message, requestId, messageId, conversationId}`. Each send/retry attempt gets a new
 `requestId`, while the stored message ID stays stable. A response
 `{type, message, requestId, conversationId}` is accepted only when both IDs
 match a pending attempt. Duplicate and late responses are ignored; failures
 and timeouts allow explicit retry. Switching conversations preserves the draft
 and blocks sending while loading.
 
-The compatible backend must ship before the client: an uncorrelated response
-cannot identify its conversation. This dependency is tracked in
+Verify correlation against the deployed gateway, including retry after a
+disconnect. Track the result in
 [#265](https://github.com/elyrii-epitech/Elyrii/issues/265). In SQLite, metadata
 uses `INSERT OR IGNORE` followed by `UPDATE` within a transaction. Do not use
 `REPLACE`: deleting the parent conversation would cascade-delete its messages.
@@ -141,8 +155,8 @@ Scene rebuilding is described in the [accessories guide](mascot-accessories.md).
 
 ## Limits of the guarantees
 
-- No automatic refresh tokens; a 401 from the current session closes that
-  session locally, without affecting an account signed in afterward.
+- Concurrent requests share a token refresh. A refused refresh clears the
+  current session. A late response cannot sign out a subsequent account.
 - Widget tests and simulators do not measure physical-device FPS, power use,
   or GPU memory.
 - Local fixtures do not certify real AI chat, Android hardware, or remote services.

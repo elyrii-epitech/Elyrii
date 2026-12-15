@@ -1,8 +1,5 @@
-import '../../../../core/network/json_response.dart';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/json_response.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/storage/content_cipher.dart';
@@ -21,7 +18,6 @@ class JournalRepository {
   DateTime? _endDate;
   int _pageVersion = 0;
   bool newestFirst = true;
-  bool isPaginated = false;
   bool _offline = false;
   int? totalCount;
   bool get hasMore => _offline ? _offset < (totalCount ?? 0) : _cursor != null;
@@ -30,7 +26,6 @@ class JournalRepository {
     _cursor = null;
     _offset = 0;
     totalCount = null;
-    isPaginated = false;
     _offline = false;
   }
 
@@ -39,20 +34,15 @@ class JournalRepository {
     try {
       await write();
     } catch (error) {
-      // The server already committed. A failed local copy must never turn
-      // that acknowledgement into a retryable remote failure.
       storageWarning =
           'Enregistrée sur le serveur. La copie hors ligne est indisponible.';
       AppDiagnostics.record('journal_local_copy_failed', error);
     }
   }
 
-  JournalRepository({
-    required ApiClient client,
-    SharedPreferences? prefs,
-    JournalStore? store,
-  }) : _client = client,
-       store = store ?? JournalStore(cipher: ContentCipher(client.storage));
+  JournalRepository({required ApiClient client, JournalStore? store})
+    : _client = client,
+      store = store ?? JournalStore(cipher: ContentCipher(client.storage));
   Future<String?> get currentOwner => _client.currentUserId;
   Future<List<JournalEntryModel>> getCachedEntries({String? owner}) async {
     owner ??= await currentOwner;
@@ -60,7 +50,6 @@ class JournalRepository {
     return store.read(owner, limit: pageSize, newestFirst: newestFirst);
   }
 
-  Future<bool> hasSnapshot(String owner) => store.hasSnapshot(owner);
   Future<List<JournalEntryModel>> getEntries({
     DateTime? startDate,
     DateTime? endDate,
@@ -163,7 +152,6 @@ class JournalRepository {
           context == _client.sessionGeneration &&
           (owner == null || store.revision(owner) == revision)) {
         _offline = false;
-        isPaginated = paged;
         _cursor = metadata?.cursor;
         totalCount = metadata?.count ?? entries.length;
         _offset += entries.length;
@@ -197,7 +185,6 @@ class JournalRepository {
       );
       if (version == _pageVersion && store.revision(owner) == revision) {
         _offline = true;
-        isPaginated = true;
         totalCount = await store.count(
           owner,
           startDate: startDate,
@@ -209,10 +196,6 @@ class JournalRepository {
     }
   }
 
-  Future<JournalEntryModel> getEntryById(String id) async => decodeResponse(
-    await _client.get(ApiConfig.journalEntryUrl(id)),
-    JournalEntryModel.fromJson,
-  );
   Future<JournalEntryModel> createEntry({
     required String title,
     String? content,

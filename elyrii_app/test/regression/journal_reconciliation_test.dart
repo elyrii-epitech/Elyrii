@@ -15,49 +15,53 @@ JournalEntryModel note(String id, {String owner = 'owner'}) =>
 
 void main() {
   for (final newest in [true, false]) {
-    test('refresh reconciles only known page ranges (newestFirst=$newest)', () async {
-      final store = JournalStore(cipher: ContentCipher(SecureStorageService()));
-      addTearDown(store.close);
-      await store.replace(
-        'owner',
-        ['a', 'b', 'c', 'd', 'e'].map(note).toList(),
-        expectedRevision: 0,
-      );
-      await store.upsert('other', note('private', owner: 'other'));
-      final first = newest ? ['e', 'c'] : ['a', 'c'];
-      await store.mergePage(
-        'owner',
-        first.map(note).toList(),
-        expectedRevision: store.revision('owner'),
-        newestFirst: newest,
-        hasMore: true,
-      );
-      expect(
-        (await store.read('owner')).map((e) => e.id).toSet(),
-        newest ? {'a', 'b', 'c', 'e'} : {'a', 'c', 'd', 'e'},
-      );
-      // Last empty page proves all remaining stale rows were deleted remotely.
-      await store.mergePage(
-        'owner',
-        [],
-        expectedRevision: store.revision('owner'),
-        newestFirst: newest,
-        hasMore: false,
-        after: (createdAt: note('c').createdAt, id: 'c'),
-      );
-      expect(
-        (await store.read('owner')).map((e) => e.id).toSet(),
-        first.toSet(),
-      );
-      expect((await store.read('other')).single.id, 'private');
-      await store.mergePage(
-        'owner',
-        [],
-        expectedRevision: store.revision('owner'),
-        newestFirst: newest,
-        hasMore: false,
-      );
-      expect(await store.read('owner'), isEmpty);
-    });
+    test(
+      'refresh reconciles only known page ranges (newestFirst=$newest)',
+      () async {
+        final store = JournalStore(
+          cipher: ContentCipher(SecureStorageService()),
+        );
+        addTearDown(store.close);
+        await store.replace(
+          'owner',
+          ['a', 'b', 'c', 'd', 'e'].map(note).toList(),
+          expectedRevision: 0,
+        );
+        await store.upsert('other', note('private', owner: 'other'));
+        final first = newest ? ['e', 'c'] : ['a', 'c'];
+        await store.mergePage(
+          'owner',
+          first.map(note).toList(),
+          expectedRevision: store.revision('owner'),
+          newestFirst: newest,
+          hasMore: true,
+        );
+        expect(
+          (await store.read('owner')).map((e) => e.id).toSet(),
+          newest ? {'a', 'b', 'c', 'e'} : {'a', 'c', 'd', 'e'},
+        );
+        await store.mergePage(
+          'owner',
+          [],
+          expectedRevision: store.revision('owner'),
+          newestFirst: newest,
+          hasMore: false,
+          after: (createdAt: note('c').createdAt, id: 'c'),
+        );
+        expect(
+          (await store.read('owner')).map((e) => e.id).toSet(),
+          first.toSet(),
+        );
+        expect((await store.read('other')).single.id, 'private');
+        await store.mergePage(
+          'owner',
+          [],
+          expectedRevision: store.revision('owner'),
+          newestFirst: newest,
+          hasMore: false,
+        );
+        expect(await store.read('owner'), isEmpty);
+      },
+    );
   }
 }

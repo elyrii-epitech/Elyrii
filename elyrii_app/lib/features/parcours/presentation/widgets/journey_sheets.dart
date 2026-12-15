@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -15,10 +14,8 @@ import '../../../gamification/presentation/providers/gamification_provider.dart'
 import '../../../gamification/presentation/widgets/challenge_collection.dart';
 import '../../../journal/presentation/providers/journal_provider.dart';
 import '../../../journal/presentation/widgets/journal_sheets.dart';
-import '../../../meditation/data/repositories/meditation_repository.dart';
-import '../../../meditation/presentation/controllers/meditation_controller.dart';
+import '../../../meditation/presentation/launch_session.dart';
 import '../../../meditation/presentation/meditation_practices.dart';
-import '../../../meditation/presentation/widgets/meditation_practice_preview.dart';
 import '../../domain/journey.dart';
 import '../providers/journey_provider.dart';
 import 'journey_widgets.dart';
@@ -123,7 +120,9 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     if (!_samePosition || !widget.provider.canWrite) return;
     final result = await widget.provider.choose(widget.path);
     if (!mounted || result == JourneyCommandResult.failed) return;
-    if (result == JourneyCommandResult.changed) {
+    if (result == JourneyCommandResult.changed &&
+        (_originalEnrollmentId != null ||
+            linkedPractice(widget.path.steps.first) == null)) {
       _announceJourney(context, 'Programme choisi.');
     }
     Navigator.of(context).pop(true);
@@ -201,6 +200,8 @@ class _JourneyDetailState extends State<_JourneyDetail> {
             JourneyButton(
               label: alreadyChosen
                   ? 'Programme déjà choisi'
+                  : current == null && linkedPractice(path.steps.first) != null
+                  ? 'Choisir et commencer · ${path.steps.first.durationMinutes} min'
                   : 'Choisir ce programme',
               onPressed: !canChoose
                   ? null
@@ -241,6 +242,63 @@ Future<void> showJourneySteps(BuildContext context, JourneyProvider provider) {
         );
       },
     ),
+  );
+}
+
+MeditationPractice? linkedPractice(JourneyStep? step) {
+  final action = step?.action;
+  if (action is! JourneyMeditationAction) return null;
+  final practice = MeditationPractice.forId(action.programId);
+  return practice != null && practice.durations.contains(action.durationMinutes)
+      ? practice
+      : null;
+}
+
+Future<void> startJourneyPractice(
+  BuildContext context,
+  JourneyProvider provider,
+  JourneyEnrollment current,
+) async {
+  final step = current.currentStep;
+  final practice = linkedPractice(step);
+  if (step == null ||
+      practice == null ||
+      current.status != JourneyStatus.active ||
+      !provider.canWrite) {
+    return;
+  }
+  final action = step.action as JourneyMeditationAction;
+  await launchSession(
+    context,
+    (controller) => controller
+      ..setExercise(practice.exercise)
+      ..setDuration(action.durationMinutes),
+    onCompleted: () {
+      final latest = provider.current;
+      if (provider.canWrite &&
+          latest?.enrollmentId == current.enrollmentId &&
+          latest?.revision == current.revision &&
+          latest?.status == JourneyStatus.active &&
+          latest?.currentStep?.stepId == step.stepId) {
+        unawaited(provider.completeStep(step.stepId));
+      }
+    },
+  );
+}
+
+Future<void> openJourneyJournal(
+  BuildContext context,
+  JourneyEnrollment current,
+) {
+  final step = current.currentStep;
+  if (step == null || step.action is! JourneyJournalAction) {
+    return Future.value();
+  }
+  return showJournalEditor(
+    context,
+    provider: context.read<JournalProvider>(),
+    initialPrompt: (step.action as JourneyJournalAction).prompt,
+    draftKey: 'new:coach:${current.enrollmentId}:${step.stepId}',
   );
 }
 
@@ -303,39 +361,18 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
     setState(() => _launching = true);
     try {
       switch (action) {
-        case JourneyJournalAction(:final prompt):
-          await showJournalEditor(
-            context,
-            provider: context.read<JournalProvider>(),
-            initialPrompt: prompt,
-          );
-        case JourneyMeditationAction(:final programId, :final durationMinutes):
-          final practice = MeditationPractice.forId(programId);
-          if (practice == null ||
-              !practice.durations.contains(durationMinutes)) {
+        case JourneyJournalAction():
+          await openJourneyJournal(context, widget.provider.current!);
+        case JourneyMeditationAction():
+          if (linkedPractice(widget.step) == null) {
             await context.push(AppRoutes.meditation);
-            break;
-          }
-          final start = await Navigator.of(context, rootNavigator: true)
-              .push<bool>(
-                AppSheetRoute<bool>(
-                  reduced: MediaQuery.disableAnimationsOf(context),
-                  builder: (_) => MeditationPracticePreview(
-                    practice: practice,
-                    duration: durationMinutes,
-                  ),
-                ),
-              );
-          if (!mounted || start != true || !_sameStep) return;
-          final controller = MeditationController(
-            repository: MeditationRepository(client: context.read<ApiClient>()),
-          )..setExercise(practice.exercise);
-          controller.setDuration(durationMinutes);
-          try {
-            unawaited(controller.startSession());
-            await context.push(AppRoutes.meditationSession, extra: controller);
-          } finally {
-            controller.dispose();
+          } else {
+            await startJourneyPractice(
+              context,
+              widget.provider,
+              widget.provider.current!,
+            );
+            if (mounted && !_sameStep) Navigator.of(context).pop();
           }
         case JourneyNoAction():
           break;
@@ -365,11 +402,13 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
           .take(current.completedStepCount)
           .any((item) => item.stepId == step.stepId);
       final enabled = _sameStep && provider.canWrite && !_launching;
-      final canLaunch = _sameStep && !provider.isWriting && !_launching;
+      final canLaunch = enabled;
       final actionLabel = switch (step.action) {
         JourneyJournalAction() => 'Ouvrir mon Journal',
-        JourneyMeditationAction(:final programId) =>
-          'Ouvrir ${MeditationPractice.forId(programId)?.title ?? 'Méditer'}',
+        JourneyMeditationAction() =>
+          linkedPractice(step) == null
+              ? 'Ouvrir Méditer'
+              : 'Démarrer · ${step.durationMinutes} min',
         JourneyNoAction() => null,
       };
       return Column(
@@ -390,12 +429,15 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
           if (actionLabel != null) ...[
             JourneyButton(
               label: actionLabel,
-              primary: false,
+              primary: linkedPractice(step) != null,
               onPressed: canLaunch ? () => _launch(step.action) : null,
             ),
-            const JourneyNote(
-              'Après l’activité, reviens ici pour terminer l’étape.',
-            ),
+            if (linkedPractice(step) != null)
+              const JourneyNote('Étape validée en fin de séance')
+            else
+              const JourneyNote(
+                'Après l’activité, reviens ici pour terminer l’étape.',
+              ),
           ],
           JourneyFeedback(
             error: provider.error,
@@ -409,13 +451,13 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
             const JourneyNote(
               'Ton programme est en pause. Reprends-le depuis Coach avant de valider.',
             ),
-          if (!done)
+          if (!done && linkedPractice(step) == null)
             JourneyButton(
               label: 'Terminer l’étape',
               onPressed: enabled ? _complete : null,
             ),
           JourneyButton(
-            label: 'Fermer',
+            label: done ? 'Fermer' : 'Continuer plus tard',
             primary: false,
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -453,9 +495,7 @@ class _JourneyHelpState extends State<_JourneyHelp> {
   Future<void> _call(String number) async {
     try {
       if (await launchUrl(Uri(scheme: 'tel', path: number))) return;
-    } catch (_) {
-      // A desktop browser may not have a phone application.
-    }
+    } catch (_) {}
     if (mounted) {
       setState(() => _message = 'Compose le $number depuis un téléphone.');
     }

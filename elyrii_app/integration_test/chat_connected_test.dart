@@ -84,8 +84,6 @@ void main() {
       }
 
       Future<void> send(String text, AppDependencies services) async {
-        // Let the native keyboard attach after returning from an action sheet
-        // before injecting text into its editing connection.
         await tapVisible(tester, find.byType(TextField));
         await tester.pump(const Duration(milliseconds: 500));
         await tester.enterText(find.byType(TextField), text);
@@ -117,14 +115,13 @@ void main() {
       const second = 'Parlons de ma journée.';
       await send(first, services);
       final firstId = services.chat.activeSessionId!;
-      await tapVisible(tester, find.byTooltip('Actions de conversation'));
-      await tapVisible(tester, find.text('Nouvelle conversation'));
+      await tapVisible(tester, find.byTooltip('Nouvelle conversation'));
       await waitFor(
         tester,
         () =>
             services.chat.activeSessionId != firstId &&
-            find.text('Nouvelle conversation').evaluate().isEmpty,
-        description: 'new conversation and dismissed action sheet',
+            services.chat.messages.isEmpty,
+        description: 'new conversation',
       );
       await tester.pump(const Duration(milliseconds: 500));
       await send(second, services);
@@ -180,7 +177,6 @@ void main() {
       }
       await tapVisible(tester, find.byTooltip('Historique des conversations'));
       final delete = find.byTooltip('Supprimer la conversation');
-      // History is newest-first; the first conversation is the older second row.
       await tapVisible(tester, delete.last);
       await tapVisible(tester, find.text('Supprimer').last);
       await waitFor(

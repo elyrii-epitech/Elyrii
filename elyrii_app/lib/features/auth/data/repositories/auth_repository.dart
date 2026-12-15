@@ -6,15 +6,14 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../models/user_model.dart';
+import '../native_identity.dart';
 
-/// Result type for auth operations
 class AuthResult {
   final String token;
   final String? refreshToken;
   final UserModel? user;
   final String message;
   final bool verificationRequired;
-
   const AuthResult({
     required this.token,
     this.refreshToken,
@@ -24,7 +23,6 @@ class AuthResult {
   });
 }
 
-/// Repository handling authentication API calls
 class AuthRepository {
   final ApiClient _client;
 
@@ -32,18 +30,49 @@ class AuthRepository {
 
   ApiClient get client => _client;
 
-  /// Login with email and password
-  /// Returns JWT access token on success
   Future<AuthResult> login({
     required String email,
     required String password,
   }) async {
-    final response = await _client.post(
-      ApiConfig.loginUrl,
-      body: {'email': email, 'password': password},
+    try {
+      final response = await _client.post(
+        ApiConfig.loginUrl,
+        body: {'email': email, 'password': password},
+        auth: false,
+      );
+      return decodeResponse<AuthResult>(response, _loginResult);
+    } on ApiException catch (error) {
+      if (error.statusCode != 403) rethrow;
+      return const AuthResult(
+        token: '',
+        verificationRequired: true,
+        message: 'Confirme ton adresse email avant de te connecter.',
+      );
+    }
+  }
+
+  Future<void> resendVerification(String email) async {
+    await _client.post(
+      '${ApiConfig.baseUrl}/auth/resend-verification',
       auth: false,
+      body: {'email': email},
     );
-    return decodeResponse(response, _loginResult);
+  }
+
+  Future<AuthResult> signInWith(NativeIdentity identity) async {
+    if (identity.idToken.trim().isEmpty) {
+      throw const FormatException('Empty identity');
+    }
+    final response = await _client.post(
+      '${ApiConfig.baseUrl}/auth/oauth/${identity.provider.name}',
+      auth: false,
+      body: {
+        'idToken': identity.idToken,
+        'firstName': ?identity.firstName,
+        'lastName': ?identity.lastName,
+      },
+    );
+    return decodeResponse<AuthResult>(response, _loginResult);
   }
 
   AuthResult _loginResult(Map<String, dynamic> response) {
@@ -57,36 +86,44 @@ class AuthRepository {
     );
   }
 
-  /// Register a new user
   Future<AuthResult> register({
     required String email,
     required String password,
     required String firstName,
-    required String lastName,
+    String? lastName,
     int? age,
   }) async {
+    final trimmedLastName = lastName?.trim();
     final body = <String, dynamic>{
       'email': email,
       'password': password,
       'firstName': firstName,
-      'lastName': lastName,
     };
+    if (trimmedLastName != null && trimmedLastName.isNotEmpty) {
+      body['lastName'] = trimmedLastName;
+    }
     if (age != null) body['age'] = age;
     final response = await _client.post(
       ApiConfig.registerUrl,
       body: body,
       auth: false,
     );
-    return decodeResponse(response, _registrationResult);
+    return decodeResponse(
+      response,
+      (data) => _registrationResult(data, firstName, trimmedLastName),
+    );
   }
 
-  AuthResult _registrationResult(Map<String, dynamic> response) {
-    // Check if email verification is required and token is not returned
+  AuthResult _registrationResult(
+    Map<String, dynamic> response,
+    String firstName,
+    String? lastName,
+  ) {
     final bool emailVerificationRequired =
         response['emailVerificationRequired'] == true;
     final token = response['token'] as String?;
 
-    if (emailVerificationRequired && token == null) {
+    if (emailVerificationRequired) {
       return AuthResult(
         token: '',
         verificationRequired: true,
@@ -101,12 +138,18 @@ class AuthRepository {
     return AuthResult(
       token: resolvedToken,
       refreshToken: response['refreshToken'] as String?,
-      user: user,
+      user: user == null
+          ? null
+          : UserModel(
+              id: user.id,
+              email: user.email,
+              firstName: firstName,
+              lastName: lastName,
+            ),
       message: response['message'] as String? ?? 'Registration successful',
     );
   }
 
-  /// Logout the current user
   Future<void> logout({String? token, String? refreshToken}) async {
     try {
       if (token != null) {
@@ -118,8 +161,8 @@ class AuthRepository {
       } else {
         await _client.post(ApiConfig.logoutUrl);
       }
-    } on ApiException {
-      // Ignore errors on logout — token will be cleared locally
+    } on ApiException catch (error) {
+      AppDiagnostics.record('logout_request_failed', error);
     }
   }
 
@@ -132,13 +175,11 @@ class AuthRepository {
     _loginResult,
   );
 
-  /// Decode JWT payload to extract user info (userId, email)
   UserModel? _decodeTokenPayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
       var payload = parts[1];
-      // Pad base64 payload to multiple of 4 characters
       final padding = payload.length % 4;
       if (padding != 0) {
         payload += '=' * (4 - padding);

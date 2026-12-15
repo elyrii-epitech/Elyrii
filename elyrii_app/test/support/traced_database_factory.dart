@@ -1,6 +1,5 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Counts actual rows crossing the SQLite API on the measured production path.
 class TracedDatabaseFactory implements DatabaseFactory {
   int rows = 0;
   @override

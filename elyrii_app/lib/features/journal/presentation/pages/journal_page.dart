@@ -12,18 +12,18 @@ import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/domain/civil_day.dart';
 import '../../../dashboard/presentation/mood_presentation.dart';
 import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
-import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_editor_sheet.dart';
+import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_sheets.dart';
 import 'journal_entry_page.dart';
 import 'journal_search_page.dart';
 
-/// The Journal tab: a page to write on, then the thread of the days with entries.
 class JournalPage extends StatefulWidget {
   const JournalPage({super.key});
 
@@ -39,6 +39,7 @@ class _JournalPageState extends State<JournalPage> {
   bool _revealPending = false;
   String? _writingOwner;
   String? _prompt;
+  String? _draftKey;
   MoodType? _mood;
 
   @override
@@ -68,13 +69,14 @@ class _JournalPageState extends State<JournalPage> {
   JournalProvider get _provider => context.read<JournalProvider>();
   bool get _isWriting => _writing && _writingOwner == _provider.owner;
 
-  void _write({String? prompt, MoodType? mood}) {
+  void _write({String? prompt, MoodType? mood, String? draftKey}) {
     if (_writing && _writingOwner == _provider.owner) return;
     setState(() {
       _writing = true;
       _revealPending = true;
       _writingOwner = _provider.owner;
       _prompt = prompt;
+      _draftKey = draftKey;
       _mood = mood;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealComposer());
@@ -119,6 +121,13 @@ class _JournalPageState extends State<JournalPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final today = CivilDay.fromLocal(DateTime.now());
     final entries = provider.entries;
+    final memory = journalMemory(entries, today);
+    final showEmptyStatus =
+        entries.isEmpty &&
+        provider.latestDraft == null &&
+        !_isWriting &&
+        (provider.isLoading || provider.error != null);
+
     return Scaffold(
       backgroundColor: AppColors.sectionBody(dark),
       body: Center(
@@ -130,6 +139,8 @@ class _JournalPageState extends State<JournalPage> {
             children: [
               CustomScrollView(
                 controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 physics: const ClampingScrollPhysics(),
                 slivers: [
                   SliverToBoxAdapter(
@@ -137,28 +148,51 @@ class _JournalPageState extends State<JournalPage> {
                       children: [
                         const SectionSkyHeader(
                           title: 'Journal',
-                          scene: SectionSkyScene.window,
+                          scene: Landscape.window,
+                          height: AppDimensions.journalSkyHeight,
                         ),
                         Padding(
                           padding: const EdgeInsets.only(
                             top:
-                                AppDimensions.sectionSkyHeight -
+                                AppDimensions.journalSkyHeight -
                                 AppDimensions.sectionBodyOverlap,
                           ),
                           child: SectionSkyBody(
-                            bottomPadding:
-                                AppShell.bottomClearanceOf(context) +
-                                AppDimensions.spacing24,
-                            child:
-                                entries.isEmpty &&
-                                    !_isWriting &&
-                                    (provider.isLoading ||
-                                        provider.error != null)
-                                ? _withoutEntries(provider)
-                                : _feed(provider, activities, today, dark),
+                            bottomPadding: AppDimensions.accueilSectionGap,
+                            child: showEmptyStatus
+                                ? _status(provider)
+                                : _compose(provider, activities, today, dark),
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimensions.pageHorizontalPadding,
+                    ),
+                    sliver: SliverList.builder(
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) => _TimelineEntry(
+                        entries: entries,
+                        index: index,
+                        memory: memory,
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppDimensions.pageHorizontalPadding,
+                        AppDimensions.accueilSectionGap,
+                        AppDimensions.pageHorizontalPadding,
+                        AppShell.bottomClearanceOf(context),
+                      ),
+                      child:
+                          showEmptyStatus ||
+                              (!provider.loadingMore && provider.error == null)
+                          ? null
+                          : _status(provider),
                     ),
                   ),
                 ],
@@ -175,33 +209,17 @@ class _JournalPageState extends State<JournalPage> {
     );
   }
 
-  Widget _withoutEntries(JournalProvider provider) {
-    if (provider.isLoading) {
-      return const Padding(
-        padding: EdgeInsets.all(AppDimensions.spacing48),
-        child: Center(child: CircularProgressIndicator()),
-      );
+  Widget _status(JournalProvider provider) {
+    if (provider.loadingMore || provider.isLoading) {
+      return const SectionStatus.loading('Chargement des notes…');
     }
-    if (provider.error case final error?) {
-      return Column(
-        spacing: AppDimensions.spacing12,
-        children: [
-          Text(
-            error,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium(color: context.textSecondary),
-          ),
-          TextButton(
-            onPressed: provider.loadEntries,
-            child: const Text('Réessayer'),
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
+    return SectionStatus.retry(
+      provider.error!,
+      onRetry: provider.hasMore ? provider.loadMore : provider.loadEntries,
+    );
   }
 
-  Widget _feed(
+  Widget _compose(
     JournalProvider provider,
     AccueilActivities? activities,
     CivilDay today,
@@ -213,8 +231,6 @@ class _JournalPageState extends State<JournalPage> {
               journalQuestions.length,
             ) ??
             CivilDay(1970, 1, 1).daysUntil(today) % journalQuestions.length];
-    final memory = journalMemory(provider.entries, today);
-    final months = groupJournalMonths(provider.entries);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDimensions.accueilSectionGap,
@@ -229,59 +245,52 @@ class _JournalPageState extends State<JournalPage> {
                   key: _editor,
                   provider: provider,
                   initialPrompt: _prompt,
+                  draftKey: _draftKey,
                   initialMood: _mood,
                   onClose: _collapse,
                 )
               : null,
-          question: question,
-          onWrite: () => _write(prompt: question),
-          onNextQuestion: activities == null
-              ? null
-              : () => activities.nextJournalQuestion(
-                  day: today,
-                  count: journalQuestions.length,
-                ),
+          onWrite: () => _write(prompt: null),
           onMood: () async {
             final mood = await showJournalMoodPicker(context);
-            if (mood != null && mounted) _write(prompt: question, mood: mood);
+            if (mood != null && mounted) {
+              _write(prompt: null, mood: mood);
+            }
           },
         ),
+        if (!_isWriting && provider.latestDraft != null)
+          Material(
+            color: AppColors.primaryText(dark).withValues(alpha: .09),
+            borderRadius: BorderRadius.circular(AppDimensions.radius14),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              iconColor: AppColors.primaryText(dark),
+              leading: const Icon(Icons.edit_note_rounded),
+              title: Text(
+                'Reprendre mon brouillon',
+                style: AppTextStyles.titleSmall(
+                  color: AppColors.primaryText(dark),
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _write(draftKey: provider.latestDraft),
+            ),
+          ),
+        if (!_isWriting)
+          _OptionalInspiration(
+            question: question,
+            onUsePrompt: () => _write(prompt: question),
+            onNextQuestion: activities == null
+                ? null
+                : () => activities.nextJournalQuestion(
+                    day: today,
+                    count: journalQuestions.length,
+                  ),
+          ),
         if (provider.entries.isEmpty && !_isWriting)
-          _WritingIdeas(onWrite: (prompt) => _write(prompt: prompt)),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppDimensions.journalMonthGap,
-          children: [
-            for (final month in months)
-              _MonthSection(
-                month: month,
-                memory:
-                    memory != null &&
-                        CivilDay.fromLocal(memory.createdAt).civilMonth ==
-                            month.month
-                    ? memory
-                    : null,
-                onOpen: (entry) => openJournalEntry(context, entry),
-              ),
-          ],
-        ),
-        if (provider.loadingMore)
-          const Center(child: CircularProgressIndicator())
-        else if (provider.error case final error?)
-          Column(
-            children: [
-              Text(
-                error,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodySmall(color: context.textSecondary),
-              ),
-              TextButton(
-                onPressed: provider.hasMore
-                    ? provider.loadMore
-                    : provider.loadEntries,
-                child: const Text('Réessayer'),
-              ),
-            ],
+          _WritingIdeas(
+            question: question,
+            onWrite: (prompt) => _write(prompt: prompt),
           ),
       ],
     );
@@ -308,17 +317,13 @@ class _TopBar extends StatelessWidget {
 class _Composer extends StatelessWidget {
   final Widget? editor;
   final VoidCallback onExpanded;
-  final String question;
   final VoidCallback onWrite;
-  final VoidCallback? onNextQuestion;
   final VoidCallback onMood;
   const _Composer({
     super.key,
     this.editor,
     required this.onExpanded,
-    required this.question,
     required this.onWrite,
-    required this.onNextQuestion,
     required this.onMood,
   });
 
@@ -335,44 +340,26 @@ class _Composer extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppDimensions.spacing12,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppDimensions.spacing8,
+                Text(
+                  'Écrire librement',
+                  style: AppTextStyles.titleLarge(color: context.textPrimary),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        question,
-                        style: AppTextStyles.journalLine(
-                          color: AppColors.journalQuestionInk(dark),
-                        ),
+                    Text(
+                      'Écris ce qui te passe par la tête…',
+                      style: AppTextStyles.bodyLarge(
+                        color: context.textSecondary,
                       ),
                     ),
-                    if (onNextQuestion != null)
-                      IconButton(
-                        tooltip: 'Changer la question',
-                        onPressed: onNextQuestion,
-                        constraints: const BoxConstraints.tightFor(
-                          width: AppDimensions.controlSize,
-                          height: AppDimensions.controlSize,
-                        ),
-                        icon: Icon(
-                          Symbols.refresh_rounded,
-                          size: AppDimensions.iconSm,
-                          color: AppColors.journalQuestionInk(dark),
-                        ),
+                    for (var line = 0; line < 2; line++)
+                      Divider(
+                        height: AppDimensions.spacing24,
+                        color: AppColors.primaryText(dark)
+                            .withValues(alpha: .19),
                       ),
                   ],
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppDimensions.controlSize,
-                  ),
-                  child: Text(
-                    'Écris ici…',
-                    style: AppTextStyles.bodyLarge(
-                      color: AppColors.journalPlaceholder(dark),
-                    ),
-                  ),
                 ),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -388,12 +375,12 @@ class _Composer extends StatelessWidget {
                         height: AppDimensions.controlSize,
                       ),
                       style: IconButton.styleFrom(
-                        backgroundColor: AppColors.journalTool(dark),
+                        backgroundColor: AppColors.tintSoft(dark),
                       ),
                       icon: Icon(
                         Symbols.sentiment_calm_rounded,
                         size: AppDimensions.iconSm,
-                        color: AppColors.journalToolInk(dark),
+                        color: AppColors.primaryText(dark),
                       ),
                     ),
                     FilledButton.icon(
@@ -422,8 +409,13 @@ class _Composer extends StatelessWidget {
         );
     return Material(
       key: const Key('journal-composer-card'),
-      color: AppColors.journalPaper(dark),
-      borderRadius: BorderRadius.circular(AppDimensions.radius20),
+      color: dark ? AppColors.surfaceDark : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimensions.radius20),
+        side: BorderSide(
+          color: AppColors.primaryText(dark).withValues(alpha: .5),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: MediaQuery.disableAnimationsOf(context)
           ? content
@@ -438,91 +430,195 @@ class _Composer extends StatelessWidget {
   }
 }
 
-class _MonthSection extends StatelessWidget {
-  final JournalMonth month;
-  final JournalEntry? memory;
-  final ValueChanged<JournalEntry> onOpen;
-  const _MonthSection({
-    required this.month,
-    required this.memory,
-    required this.onOpen,
+class _OptionalInspiration extends StatelessWidget {
+  final String question;
+  final VoidCallback onUsePrompt;
+  final VoidCallback? onNextQuestion;
+  const _OptionalInspiration({
+    required this.question,
+    required this.onUsePrompt,
+    required this.onNextQuestion,
   });
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final name = AppDates.format(
-      DateTime(month.month.year, month.month.month),
-      'MMMM',
+    return Material(
+      color: AppColors.journalEntry(dark),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimensions.radius14),
+        side: BorderSide(color: AppColors.journalEntryBorder(dark), width: .5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onUsePrompt,
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimensions.spacing16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppDimensions.spacing12,
+                  children: [
+                    Icon(
+                      Symbols.lightbulb_rounded,
+                      size: AppDimensions.iconSm,
+                      color: AppColors.journalAccent(dark),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppDimensions.spacing4,
+                        children: [
+                          Text(
+                            'Idée pour t’inspirer (facultatif)',
+                            style: AppTextStyles.bodySmall(
+                              color: context.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            question,
+                            style: AppTextStyles.bodyMedium(
+                              color: context.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (onNextQuestion != null)
+            IconButton(
+              tooltip: 'Changer la question',
+              onPressed: onNextQuestion,
+              constraints: const BoxConstraints.tightFor(
+                width: AppDimensions.controlSize,
+                height: AppDimensions.controlSize,
+              ),
+              icon: Icon(
+                Symbols.refresh_rounded,
+                size: AppDimensions.iconSm,
+                color: AppColors.journalAccent(dark),
+              ),
+            ),
+        ],
+      ),
     );
-    final days = [
-      for (final entry in month.entries) CivilDay.fromLocal(entry.createdAt),
-    ];
+  }
+}
+
+class _TimelineEntry extends StatelessWidget {
+  final List<JournalEntry> entries;
+  final int index;
+  final JournalEntry? memory;
+  const _TimelineEntry({
+    required this.entries,
+    required this.index,
+    required this.memory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = entries[index];
+    final date = entry.createdAt.toLocal();
+    final day = CivilDay.fromLocal(date);
+    final previous = index == 0
+        ? null
+        : CivilDay.fromLocal(entries[index - 1].createdAt);
+    final first = previous?.civilMonth != day.civilMonth;
+    final last =
+        index + 1 == entries.length ||
+        CivilDay.fromLocal(entries[index + 1].createdAt).civilMonth !=
+            day.civilMonth;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppDimensions.spacing16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  '${name[0].toUpperCase()}${name.substring(1)}',
-                  style: AppTextStyles.titleMedium(color: context.textPrimary),
-                ),
-              ),
-              Text(
-                '${month.month.year}',
-                style: AppTextStyles.bodySmall(color: context.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        if (memory case final memory?) ...[
-          _Memory(entry: memory, onOpen: () => onOpen(memory)),
-          const SizedBox(height: AppDimensions.spacing20),
+        if (first) ...[
+          if (index > 0) const SizedBox(height: AppDimensions.journalMonthGap),
+          _MonthHeading(month: day.civilMonth),
+          if (memory case final note?
+              when CivilDay.fromLocal(note.createdAt).civilMonth ==
+                  day.civilMonth) ...[
+            _Memory(entry: note, onOpen: () => openJournalEntry(context, note)),
+            const SizedBox(height: AppDimensions.spacing20),
+          ],
         ],
         Stack(
           children: [
             Positioned(
               left: AppDimensions.journalThreadInset,
-              top: AppDimensions.journalThreadTop,
-              bottom: AppDimensions.journalThreadBottom,
+              top: first ? AppDimensions.journalThreadTop : 0,
+              bottom: last ? AppDimensions.journalThreadBottom : 0,
               child: SizedBox(
                 width: AppDimensions.dividerThickness,
                 child: ColoredBox(color: AppColors.journalThread(dark)),
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppDimensions.spacing20,
-              children: [
-                for (final (index, entry) in month.entries.indexed)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: AppDimensions.spacing12,
-                    children: [
-                      SizedBox(
-                        width: AppDimensions.journalDayColumn,
-                        child: index == 0 || days[index] != days[index - 1]
-                            ? _DayStamp(entry.createdAt.toLocal())
-                            : null,
-                      ),
-                      Expanded(
-                        child: JournalEntryCard(
-                          entry: entry,
-                          onTap: () => onOpen(entry),
-                        ),
-                      ),
-                    ],
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: last ? 0 : AppDimensions.spacing20,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppDimensions.spacing12,
+                children: [
+                  SizedBox(
+                    width: AppDimensions.journalDayColumn,
+                    child: day != previous ? _DayStamp(date) : null,
                   ),
-              ],
+                  Expanded(
+                    child: JournalEntryCard(
+                      entry: entry,
+                      onTap: () => openJournalEntry(context, entry),
+                      onMore: () => showJournalEntryActions(
+                        context,
+                        provider: context.read<JournalProvider>(),
+                        entry: entry,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _MonthHeading extends StatelessWidget {
+  final CivilMonth month;
+  const _MonthHeading({required this.month});
+  @override
+  Widget build(BuildContext context) {
+    final name = AppDates.format(DateTime(month.year, month.month), 'MMMM');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimensions.spacing16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                '${name[0].toUpperCase()}${name.substring(1)}',
+                style: AppTextStyles.titleMedium(color: context.textPrimary),
+              ),
+            ),
+          ),
+          Text(
+            '${month.year}',
+            style: AppTextStyles.bodySmall(color: context.textSecondary),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -630,10 +726,10 @@ class _Memory extends StatelessWidget {
   }
 }
 
-/// First use shares the same composer as a populated journal.
 class _WritingIdeas extends StatelessWidget {
-  final ValueChanged<String?> onWrite;
-  const _WritingIdeas({required this.onWrite});
+  final ValueChanged<String> onWrite;
+  final String question;
+  const _WritingIdeas({required this.onWrite, required this.question});
 
   @override
   Widget build(BuildContext context) {
@@ -647,18 +743,19 @@ class _WritingIdeas extends StatelessWidget {
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
         Text(
-          'Choisis une question ou écris librement.',
+          'Besoin d’un point de départ ? Ces idées sont facultatives.',
           style: AppTextStyles.bodyMedium(color: context.textSecondary),
         ),
-        for (final prompt in journalPrompts)
+        for (final prompt in journalPrompts.where((text) => text != question))
           Material(
-            color: AppColors.journalEntry(dark),
-            borderRadius: BorderRadius.circular(AppDimensions.radius14),
+            color: Colors.transparent,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => onWrite(prompt),
-              child: Padding(
-                padding: const EdgeInsets.all(AppDimensions.spacing16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppDimensions.controlSize,
+                ),
                 child: Row(
                   spacing: AppDimensions.spacing12,
                   children: [
@@ -685,13 +782,6 @@ class _WritingIdeas extends StatelessWidget {
               ),
             ),
           ),
-        TextButton(
-          onPressed: () => onWrite(null),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.journalAccent(dark),
-          ),
-          child: const Text('Écrire librement'),
-        ),
       ],
     );
   }

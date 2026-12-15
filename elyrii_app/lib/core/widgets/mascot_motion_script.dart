@@ -1,5 +1,3 @@
-/// Instance-local pose blending for flutter_3d_controller 2.3.0's bundled engine.
-/// Execute after model load with the model-viewer element in `m`.
 const String mascotMotionScript = r'''
 (function () {
   'use strict';
@@ -157,7 +155,7 @@ const String mascotMotionScript = r'''
   function start(command, duration) {
     requireContract(Number.isFinite(duration) && duration > 0,
       'animationCrossfadeDuration must be positive');
-    /* Capture the evaluated composite before stopAllAction restores bind values. */
+
     for (let i = 0; i < bindings.length; i++) {
       bindings[i].getValue(poseTracks[i].values, 0);
     }
@@ -180,7 +178,7 @@ const String mascotMotionScript = r'''
     target.crossFadeFrom(poseAction, duration, false);
     scene.currentAnimationAction = target;
     command.applied = true;
-    /* Reapply synchronously. The next renderer frame must never see bind pose. */
+
     scene.updateAnimation(0);
     scene.queueRender();
   }
@@ -193,10 +191,10 @@ const String mascotMotionScript = r'''
     if (command && command.name === selectedName) {
       if (!isCurrent(command)) return;
       if (!command.applied) start(command, duration);
-      /* updated() supplies default Infinity after play(). Keep this command's mode. */
+
       return;
     }
-    /* Public paused selections and intentional seeks remain owned by the caller. */
+
     state.command = null;
     return originalPlay.call(scene, name, duration, loop, repetitions);
   };
@@ -221,7 +219,7 @@ const String mascotMotionScript = r'''
     };
     state.command = command;
     m.animationName = name;
-    /* play() is also required for same-name replays, which never reach updated(). */
+
     m.play({repetitions: repetitions});
     requireContract(command.applied, 'public play did not select the requested action');
     return command.id;

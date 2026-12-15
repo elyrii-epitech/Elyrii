@@ -36,7 +36,7 @@ void main() {
         storage: storage,
         client: MockClient((request) async {
           if (request.url.path == '/meditation/sessions/start') {
-            requested.complete();
+            if (!requested.isCompleted) requested.complete();
             return response.future;
           }
           return http.Response('{"message":"Service indisponible"}', 503);
@@ -97,11 +97,9 @@ void main() {
       await tester.tap(find.text('Lire l’étape'));
       await tester.pumpAndSettle();
       await Scrollable.ensureVisible(
-        tester.element(find.text('Ouvrir Souffle conscient')),
+        tester.element(find.text('Démarrer · 3 min')),
       );
-      await tester.tap(find.text('Ouvrir Souffle conscient'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Commencer · 3 min'));
+      await tester.tap(find.text('Démarrer · 3 min'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.runAsync(
@@ -115,14 +113,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       try {
         expect(journey.current!.completedStepCount, 0);
-        final complete = find.widgetWithText(FilledButton, 'Terminer l’étape');
-        expect(tester.widget<FilledButton>(complete).onPressed, isNotNull);
-        await Scrollable.ensureVisible(tester.element(complete));
+        expect(find.text('Terminer l’étape'), findsNothing);
+        await tester.tap(find.text('Démarrer · 3 min'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final controller = tester
+            .widget<MeditationSessionPage>(find.byType(MeditationSessionPage))
+            .controller;
         await tester.runAsync(() async {
-          await tester.tap(complete);
+          for (var i = 0; i < 180; i++) {
+            controller.tick();
+          }
           await journey.flushed;
         });
-        await tester.pumpAndSettle();
+        await tester.pump();
         expect(journey.current!.completedStepCount, 1);
         expect(response.isCompleted, isFalse);
       } finally {

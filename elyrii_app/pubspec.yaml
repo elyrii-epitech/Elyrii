@@ -1,7 +1,7 @@
 name: elyrii_app
 description: "Elyrii wellness companion."
 publish_to: 'none'
-version: 1.0.0+1
+version: 3.0.0+1
 
 environment:
   sdk: ">=3.13.3 <4.0.0"
@@ -15,38 +15,38 @@ dependencies:
   cupertino_icons: ^1.0.8
   material_symbols_icons: ^4.2960.0
 
-  # Network and content encryption
   http: ^1.6.0
   cross_file: ^0.3.5+2
   cryptography: ^2.9.0
   http_parser: ^4.1.2
 
-  # State and navigation
   provider: ^6.1.5+1
   go_router: ^18.0.1
 
-  # Account storage
   shared_preferences: ^2.5.5
   path: ^1.9.1
   sqflite: ^2.4.4
   sqflite_common: ^2.5.13
   flutter_secure_storage: ^10.3.1
 
-  # Dates, animations and mascot rendering
   intl: ^0.20.2
-  flutter_animate: ^4.5.2
-  flutter_3d_controller: 2.3.0 # MascotModelSurface uses this renderer.
+  flutter_3d_controller: 2.3.0
   visibility_detector: ^0.4.0+2
   liquid_glass_widgets: ^1.4.3
   uuid: ^4.5.3
 
-  # Native media, sharing and app information
   image_picker: ^1.1.2
   image_cropper: ^9.1.0
   url_launcher: ^6.3.1
   package_info_plus: ^10.2.2
   share_plus: ^13.3.1
   path_provider: ^2.1.6
+  audioplayers: ^6.8.1
+  flutter_local_notifications: ^21.0.0
+  flutter_timezone: ^5.1.1
+  timezone: ^0.11.2
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^7.0.1
 
 dev_dependencies:
   sqflite_common_ffi: ^2.3.6
@@ -61,14 +61,16 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/splash_icon.png
+    - assets/brand/launcher_bear.png
     - assets/optimized/mascot.glb
     - assets/optimized/mascot_wardrobe.glb
     - assets/optimized/mascot_poster.png
+    - assets/optimized/chat_horizon.webp
+    - assets/scenes/
+    - assets/avatars/
     - assets/accessory_portraits/
-    - assets/brand/logo_monochrome.png
-    - assets/brand/navbar_app_icon.png
     - assets/brand/mascot_nav.png
+    - assets/sounds/
   fonts:
     - family: Poppins
       fonts:
@@ -84,8 +86,8 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/icon_black_bg.png"
+  image_path: "assets/brand/launcher.png"
   remove_alpha_ios: true
-  adaptive_icon_background: "#141314"
-  adaptive_icon_foreground: "assets/splash_icon.png"
-  adaptive_icon_foreground_inset: 0
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/brand/launcher_bear.png"
+  adaptive_icon_foreground_inset: 20

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/pushed_page.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../dashboard/data/models/dashboard_models.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
@@ -86,6 +86,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
         AccueilActivitySnapshot();
     return PushedPage(
       title: 'Mon bilan',
+      scene: Landscape.dawn,
       children: [
         ProfileSegments<ReviewPeriod>(
           options: const {
@@ -113,24 +114,12 @@ class _ReviewsPageState extends State<ReviewsPage> {
           future: _future,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CupertinoActivityIndicator());
+              return const SectionStatus.loading('Chargement du bilan…');
             }
             if (snapshot.hasError) {
-              return ProfileCard(
-                child: Column(
-                  children: [
-                    Text(
-                      'Impossible de charger le bilan pour le moment.',
-                      style: AppTextStyles.bodyMedium(
-                        color: context.textPrimary,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(_load),
-                      child: const Text('Réessayer'),
-                    ),
-                  ],
-                ),
+              return SectionStatus.retry(
+                'Impossible de charger le bilan pour le moment.',
+                onRetry: () => setState(_load),
               );
             }
             final data = snapshot.requireData;
@@ -140,6 +129,16 @@ class _ReviewsPageState extends State<ReviewsPage> {
               timeline: data.stats.activityTimeline,
               sessions: data.sessions,
             );
+            if (!projection.partialCalm &&
+                projection.calmTotal == 0 &&
+                projection.journalTotal == 0 &&
+                projection.columns.every((column) => column.mood == null)) {
+              return const SectionStatus.empty(
+                'Rien de noté sur cette période',
+                icon: Icons.insights_rounded,
+                detail: 'Tes humeurs, tes séances de méditation et tes notes apparaîtront ici.',
+              );
+            }
             final history = {
               for (final point in data.stats.activityTimeline) point.day: point,
             };

@@ -5,24 +5,27 @@ import 'package:provider/provider.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../routes/app_routes.dart';
 import '../widgets/arrival_widgets.dart';
+import '../widgets/new_password_fields.dart';
 
 enum _ResetStep { request, confirm, done }
 
 class PasswordResetPage extends StatefulWidget {
-  const PasswordResetPage({super.key});
+  final String initialEmail;
+  const PasswordResetPage({super.key, this.initialEmail = ''});
   @override
   State<PasswordResetPage> createState() => _PasswordResetPageState();
 }
 
 class _PasswordResetPageState extends State<PasswordResetPage> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail);
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
@@ -38,8 +41,17 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
     super.dispose();
   }
 
+  void _backToLogin() {
+    if (context.canPop()) {
+      context.pop(_step == _ResetStep.done ? _email.text.trim() : null);
+    } else {
+      context.go(AppRoutes.login);
+    }
+  }
+
   Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || !validateArrivalForm(_form.currentState!)) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
@@ -56,12 +68,10 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
         _password.clear();
         _confirmation.clear();
         _code.clear();
-        if (mounted) {
-          setState(() {
-            _step = _ResetStep.done;
-            _status = 'Mot de passe modifié. Tu peux te reconnecter.';
-          });
-        }
+        setState(() {
+          _step = _ResetStep.done;
+          _status = null;
+        });
       } else {
         await api.post(
           '${ApiConfig.baseUrl}/auth/password-reset/request',
@@ -92,7 +102,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   Widget build(BuildContext context) => ArrivalFrame(
     title: 'Réinitialiser le mot de passe',
     scene: false,
-    onBack: () => context.go(AppRoutes.login),
+    onBack: _backToLogin,
     onInfo: () => showArrivalInfo(
       context,
       'Réinitialiser le mot de passe',
@@ -102,18 +112,17 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       child: Form(
         key: _form,
         child: Column(
+          key: ValueKey(_step),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Image.asset(
-                'assets/splash_icon.png',
-                width: AppDimensions.profileEditAvatar,
-                height: AppDimensions.profileEditAvatar,
-              ),
+            const Center(
+              child: ElyriiMark(size: AppDimensions.profileEditAvatar),
             ),
             const SizedBox(height: AppDimensions.spacing24),
             Text(
-              _step == _ResetStep.confirm
+              _step == _ResetStep.done
+                  ? 'Mot de passe modifié'
+                  : _step == _ResetStep.confirm
                   ? 'Nouveau mot de passe'
                   : 'Mot de passe oublié ?',
               textAlign: TextAlign.center,
@@ -121,7 +130,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             ),
             const SizedBox(height: AppDimensions.spacing12),
             Text(
-              _step == _ResetStep.confirm
+              _step == _ResetStep.done
+                  ? 'Tu peux te reconnecter avec ton nouveau mot de passe.'
+                  : _step == _ResetStep.confirm
                   ? 'Colle le code reçu par email, puis choisis ton nouveau mot de passe.'
                   : 'Entre ton email pour recevoir un code de réinitialisation.',
               textAlign: TextAlign.center,
@@ -149,6 +160,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               ArrivalField(
                 controller: _code,
                 label: 'Code reçu par email',
+                autofillHints: const [AutofillHints.oneTimeCode],
                 icon: Icons.key_rounded,
                 enabled: !_busy,
                 validator: (value) =>
@@ -157,32 +169,12 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                     : 'Colle le code complet reçu par email.',
               ),
               const SizedBox(height: AppDimensions.spacing12),
-              ArrivalField(
-                controller: _password,
+              NewPasswordFields(
+                password: _password,
+                confirmation: _confirmation,
                 label: 'Nouveau mot de passe',
-                icon: Icons.lock_outline_rounded,
-                helperText: 'Entre 12 et 128 caractères. Une phrase longue est bienvenue.',
-                password: true,
                 enabled: !_busy,
-                autofillHints: const [AutofillHints.newPassword],
-                validator: (value) =>
-                    (value?.length ?? 0) >= 12 && (value?.length ?? 0) <= 128
-                    ? null
-                    : 'Le mot de passe doit contenir entre 12 et 128 caractères.',
-              ),
-              const SizedBox(height: AppDimensions.spacing12),
-              ArrivalField(
-                controller: _confirmation,
-                label: 'Confirmer le nouveau mot de passe',
-                icon: Icons.lock_outline_rounded,
-                password: true,
-                enabled: !_busy,
-                autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                validator: (value) => value == _password.text
-                    ? null
-                    : 'Les mots de passe doivent être identiques.',
+                onSubmit: _submit,
               ),
             ],
             const SizedBox(height: AppDimensions.spacing12),
@@ -201,7 +193,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                         _step = _step == _ResetStep.confirm
                             ? _ResetStep.request
                             : _ResetStep.confirm;
-                        _form.currentState?.reset();
+                        _code.clear();
+                        _password.clear();
+                        _confirmation.clear();
                         _error = null;
                         _status = null;
                       }),
@@ -214,7 +208,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             ] else
               ArrivalButton(
                 label: 'Retour à la connexion',
-                onPressed: () => context.go(AppRoutes.login),
+                onPressed: _backToLogin,
               ),
           ],
         ),

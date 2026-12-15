@@ -13,8 +13,6 @@ import '../data/settings_repository.dart';
 import '../models/app_settings.dart';
 import '../models/user_profile.dart';
 
-/// Account-owned profile and settings. Commands are serialized; optimistic
-/// patches remain visible until their own response, never an older response.
 class UserProvider extends ChangeNotifier {
   final UserRepository _repository;
   UserProfile? _profile;
@@ -147,8 +145,6 @@ class UserProvider extends ChangeNotifier {
     late final Future<void> request;
     request =
         _load(() async {
-          // Read after already queued mutations commit. Capturing only the
-          // patch counter cannot fence an older GET behind a completed PUT.
           await _writes;
           if (!_current(session) || version != _nextPatch) return;
           if (owner != null) {

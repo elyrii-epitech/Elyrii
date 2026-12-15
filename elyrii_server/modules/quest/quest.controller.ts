@@ -134,5 +134,12 @@ class QuestController {
         this.document("Create Challenge Proposal", "Create a validated proposal and pending assignment for the authenticated user.", true),
         ctx => this.safely(ctx, async () =>
         ctx.json(await this.repository.createProposal(ctx.get("user").userId, proposalSchema.parse(await ctx.req.json())), 201)));
+    readonly completeChallenge = this.factory.createHandlers(
+        this.document("Complete Challenge", "Complete an active challenge once its conditions are met; retries are idempotent."),
+        ctx => this.safely(ctx, async () => {
+        const id = z.uuid().parse(ctx.req.param("userChallengeId"));
+        const result = await this.logic.completeChallenge(ctx.get("user").userId, id);
+        return ctx.json(result);
+    }));
 }
 export default QuestController;
