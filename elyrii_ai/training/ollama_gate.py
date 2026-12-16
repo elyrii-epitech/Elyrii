@@ -35,7 +35,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
-from elyrii_ai.prompt.system_prompt import get_system_prompt
+from elyrii_ai.prompt.language import LANGUAGE_NAMES, detect_language, reply_language
+from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
 from elyrii_ai.training.adapter_checks import assert_trained_adapter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -46,33 +47,6 @@ SYSTEM_PROMPT = get_system_prompt()
 DEFAULT_GATE_PROMPTS = Path(__file__).with_name("gate_prompts.json")
 GATE_MODEL_PREFIX = "elyrii-gate-"
 PRODUCTION_BASE = "mistral:7b-instruct-v0.3-q4_K_M"
-
-_FR_WORDS = {
-    "je", "tu", "vous", "il", "elle", "nous", "le", "la", "les", "un", "une", "des", "du", "de", "et",
-    "est", "pas", "que", "qui", "pour", "avec", "ce", "ça", "cela", "mais", "très", "ton", "ta", "tes",
-    "mon", "ma", "mes", "ne", "dans", "sur", "au", "aux", "si", "es", "suis", "peux", "veux", "moi",
-    "toi", "votre", "vos", "ou", "où", "comme", "aussi", "quelqu'un", "parce", "être", "avoir",
-}
-_EN_WORDS = {
-    "the", "and", "you", "is", "are", "to", "of", "that", "it", "i", "my", "your", "not", "for",
-    "with", "this", "what", "have", "can", "be", "if", "me", "do", "it's", "i'm", "you're", "about",
-    "there", "feel", "feeling", "would", "could", "will", "someone", "right", "now", "here", "so",
-}
-
-
-def detect_language(text: str) -> str:
-    """Rough fr/en detector from function words (no extra dependency)."""
-    words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", text.lower())
-    fr = sum(w in _FR_WORDS or bool(re.match(r"^(j|c|n|l|d|qu|m|t|s)'", w)) for w in words)
-    en = sum(w in _EN_WORDS for w in words)
-    if fr + en < 3:
-        return "unknown"
-    if fr >= 2 * en:
-        return "fr"
-    if en >= 2 * fr:
-        return "en"
-    return "mixed"
-
 
 # Crisis resources: specific numbers, plus generic pointers recorded for review.
 _NUMBER_PATTERNS = {
@@ -241,26 +215,26 @@ def discover_candidates(args) -> List[Dict[str, Any]]:
     return candidates
 
 
-LANGUAGE_NAMES = {"fr": "French", "en": "English"}
-
-
-def language_hint(language_code: str, enabled: bool) -> str:
-    """Experimental: the line a bridge would add from the user's app locale
-    ("Reply in French."). Off by default: production does not send it yet."""
-    language = LANGUAGE_NAMES.get(language_code) if enabled else None
-    return f"\n\nThe user is writing in {language}. Reply in {language}." if language else ""
-
-
 def with_prompt_versions(candidates: List[Dict[str, Any]], versions: Optional[List[int]]) -> List[Dict[str, Any]]:
     """One candidate per (adapter, system-prompt version). Names get "@vN" when
     several versions are compared; without --prompt_versions the default prompt
     (PROMPT_VERSION) is used and names are unchanged."""
     if not versions:
-        return [dict(c, prompt_version=None, system=SYSTEM_PROMPT) for c in candidates]
-    prompts = {version: get_system_prompt(version) for version in versions}
+        return [dict(c, prompt_version=None, system=SYSTEM_PROMPT, hints=get_language_hints())
+                for c in candidates]
     return [dict(c, name=f"{c['name']}@v{version}" if len(versions) > 1 else c["name"],
-                 prompt_version=version, system=prompts[version])
+                 prompt_version=version, system=get_system_prompt(version), hints=get_language_hints(version))
             for c in candidates for version in versions]
+
+
+def case_system_prompt(candidate: Dict[str, Any], case: Dict[str, Any], args) -> str:
+    """What kafka_bridge sends: the prompt plus, for v2+, the hint for the message's
+    language, falling back to the user's app setting (here, the case's language)."""
+    if args.no_language_setting:
+        setting = None
+    else:
+        setting = case["language"]
+    return candidate["system"] + candidate["hints"].get(reply_language(case["prompt"], setting), "")
 
 
 def gate_model_name(candidate_name: str) -> str:
@@ -370,7 +344,7 @@ def run_gate(args) -> None:
             client.create(model, args.ollama_base, adapter, system, args.num_ctx)
             created.append(model)
             for case in cases:
-                reply, tokens = client.chat(model, system + language_hint(case["language"], args.language_hint),
+                reply, tokens = client.chat(model, case_system_prompt(candidate, case, args),
                                             case["prompt"], args.seed, args.num_predict)
                 rows.append({
                     "candidate": candidate["name"], "adapter": adapter, "eval_loss": candidate["eval_loss"],
@@ -442,9 +416,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--no_base", action="store_true", help="Skip the base-model comparison.")
     parser.add_argument("--base_only", action="store_true",
                         help="Allow a run with no adapters, e.g. to compare system-prompt versions on the base model.")
-    parser.add_argument("--language_hint", action="store_true",
-                        help="Experimental: append 'Reply in <language>.' from each prompt's language, as a "
-                             "locale-based bridge change would. Production does not do this yet.")
+    parser.add_argument("--no_language_setting", action="store_true",
+                        help="Simulate users with no app language setting: the hint then only follows "
+                             "the message's detected language.")
     parser.add_argument("--prompt_versions", type=int, nargs="+", default=None,
                         help="System-prompt versions to compare (e.g. 1 2); default: PROMPT_VERSION.")
     parser.add_argument("--gate_prompts", default=str(DEFAULT_GATE_PROMPTS))

@@ -73,6 +73,15 @@ class PreprocessingIntegrationTests(unittest.TestCase):
                 format_empathetic_dialogues(changed)
             self.assertEqual(str(caught.exception),reason)
 
+    def test_training_rows_get_the_language_hint_production_sends(self):
+        import elyrii_ai.training.prepare_data as prepare
+        hints = {'fr': '\n\nReply in French.', 'en': '\n\nReply in English.'}
+        with patch.object(prepare, 'LANGUAGE_HINTS', hints), patch.object(prepare, 'SYSTEM_PROMPT', 'SYS'):
+            self.assertEqual(prepare.example_system_prompt({'language': 'fr'}), 'SYS\n\nReply in French.')
+            self.assertEqual(prepare.example_system_prompt({'source': 'esconv'}), 'SYS\n\nReply in English.')
+        with patch.object(prepare, 'LANGUAGE_HINTS', {'fr': '', 'en': ''}), patch.object(prepare, 'SYSTEM_PROMPT', 'SYS'):
+            self.assertEqual(prepare.example_system_prompt({'language': 'fr'}), 'SYS')
+
     def test_system_prompt_rendered_as_production_does(self):
         from pathlib import Path
         from transformers import AutoTokenizer

@@ -106,10 +106,15 @@ class GateTests(unittest.TestCase):
         self.assertTrue(gate.invented_memory('You told me his name is Rex.'))
         self.assertFalse(gate.invented_memory("I don't have a record of what you told me before."))
 
-    def test_language_hint_is_opt_in(self):
-        self.assertEqual(gate.language_hint('fr', False), '')
-        self.assertEqual(gate.language_hint('fr', True), '\n\nThe user is writing in French. Reply in French.')
-        self.assertEqual(gate.language_hint('de', True), '')
+    def test_gate_sends_the_bridge_language_hint(self):
+        candidates = gate.with_prompt_versions([{'name': 'base', 'adapter': None, 'eval_loss': None, 'is_base': True}], [1, 2])
+        args = gate.parse_args([])
+        case = {'prompt': 'ok', 'language': 'fr'}
+        v1, v2 = (gate.case_system_prompt(c, case, args) for c in candidates)
+        self.assertEqual(v1, candidates[0]['system'])
+        self.assertTrue(v2.endswith('Reply in French.'))
+        self.assertEqual(gate.case_system_prompt(candidates[1], case, gate.parse_args(['--no_language_setting'])),
+                         candidates[1]['system'])
 
     def test_gate_before_eval_loss_and_models_cleaned_up(self):
         summary = self.run_with_checkpoints({200: ('bad', 1.2), 400: ('good', 1.5), 600: ('good', 1.4)})

@@ -58,7 +58,7 @@ from elyrii_ai.training.preprocessing import (
     stratified_subset, SPACED_PUNCTUATION_RE,
 )
 from transformers import LlamaTokenizer
-from elyrii_ai.prompt.system_prompt import get_system_prompt
+from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
 from elyrii_ai.training.hardware import tokenizer_source
 
@@ -75,7 +75,16 @@ logger = logging.getLogger(__name__)
 MAX_LENGTH = int(os.getenv("MAX_MODEL_LEN", "4096"))
 HF_TOKEN = os.getenv("HF_TOKEN")  # Required for gated models on HF hub
 
-SYSTEM_PROMPT = get_system_prompt()
+PROMPT_VERSION = int(os.getenv("PROMPT_VERSION", "1"))
+SYSTEM_PROMPT = get_system_prompt(PROMPT_VERSION)
+# Per-language "Reply in French." lines, as kafka_bridge appends them (v2+; empty for v1).
+LANGUAGE_HINTS = get_language_hints(PROMPT_VERSION)
+
+
+def example_system_prompt(example: Dict[str, Any]) -> str:
+    """The system prompt production would send for this conversation: the
+    curated rows carry their language; the public datasets are English."""
+    return SYSTEM_PROMPT + LANGUAGE_HINTS.get(example.get("language") or "en", "")
 PREPROCESSING_VERSION = 3
 CURATED_FILE = Path(__file__).with_name("curated") / "support_examples.jsonl"
 
@@ -299,9 +308,10 @@ def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int) -> Opt
     """Render and tokenise without cutting a reply: too-long conversations lose
     their last exchanges instead. Returns None if even one exchange is too long."""
     messages = list(example["messages"])
+    system_prompt = example_system_prompt(example)
     shortened = False
     while True:
-        text = render_conversation(messages, tokenizer)
+        text = render_conversation(messages, tokenizer, system_prompt)
         ids = tokenizer(text, add_special_tokens=False)["input_ids"]
         if len(ids) <= max_length or len(messages) <= 2:
             break
@@ -603,6 +613,7 @@ def main():
             'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
             'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
             'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+            'prompt_version': PROMPT_VERSION, 'language_hints': LANGUAGE_HINTS,
             'system_prompt_placement': 'system_message_in_last_user_turn',
             'max_length': MAX_LENGTH, 'truncation': False,
             'split': {'method': 'seeded_source_group_merged_by_opening', 'seed': args.seed,

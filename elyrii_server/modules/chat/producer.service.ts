@@ -22,6 +22,9 @@ export async function sendMessageToTopic(
     requestId?: string;
     sourceMessageId?: string;
     history?: Array<{ role: string; message: string }>;
+    // The user's app language ("fr" | "en"); the AI bridge falls back to it
+    // when the message's own language is unclear.
+    language?: "fr" | "en" | null;
   }
 ): Promise<string> {
   const requestId = options?.requestId ?? randomUUIDv7();
@@ -38,6 +41,7 @@ export async function sendMessageToTopic(
         message,
         conversationId: options?.conversationId ?? "default",
         history: options?.history ?? [],
+        language: options?.language ?? undefined,
       }),
       timestamp: Date.now().toString()
     }],

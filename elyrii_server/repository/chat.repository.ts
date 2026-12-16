@@ -2,6 +2,7 @@ import { and, desc, eq, ne, lt, or, sql, getTableColumns } from "drizzle-orm";
 import { db } from "../config/db.config";
 import { chatMessagesTable, deletedChatConversations, type ChatMessageRow, type NewChatMessageRow } from "../config/db/chat.table";
 import { userTable } from "../config/db/user.table";
+import { userSettingsTable } from "../config/db/settings.table";
 import { extractionJobs } from "../config/db/extraction.table";
 import { extractionMessageSchema } from "../modules/context/extraction.contracts";
 import { createHash, randomUUID } from "node:crypto";
@@ -123,6 +124,14 @@ class ChatRepository {
             .limit(limit);
 
         return rows.reverse();
+    }
+
+    /** The user's app language as "fr" | "en", or null when unset or another value. */
+    async getUserLanguage(userId: string): Promise<"fr" | "en" | null> {
+        const [row] = await this.database.select({ language: userSettingsTable.language })
+            .from(userSettingsTable).where(eq(userSettingsTable.userId, userId)).limit(1);
+        const value = row?.language.trim().toLowerCase() ?? "";
+        return (["fr", "en"] as const).find(code => value === code || value.startsWith(`${code}-`) || value.startsWith(`${code}_`)) ?? null;
     }
 
     async getRecentMessagesForContext(userId: string, conversationId: string, limit = 12, currentMessageId?: string): Promise<Array<{ role: string; message: string }>> {

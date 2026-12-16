@@ -8,7 +8,10 @@
 #   C: alpha 16, lr 2e-5, attention-only (ablation)
 # LoRA alpha and learning rate both scale the update: pick by behaviour.
 #
-# Each run needs a GPU for hours. Run from the repo root:
+# Each run needs a GPU for hours. Prepare the data with the same prompt
+# version (v2 by default, with its per-message language hint), then run from
+# the repo root:
+#   PROMPT_VERSION=2 python elyrii_ai/training/prepare_data.py --output_dir ./data/v3 ...
 #   PROCESSED_DATA_DIR=./data/v3 MODEL_PATH=... EVAL_MODEL_REVISION=... \
 #     bash elyrii_ai/training/run_sweep.sh [A B C]
 # The gate needs a separate Ollama (see elyrii_ai/training/ollama_gate.py);
@@ -24,9 +27,17 @@ SWEEP_DIR="${SWEEP_DIR:-./output/sweep}"
 COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
 export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1024}"
 GATE_OLLAMA_URL="${GATE_OLLAMA_URL:-http://127.0.0.1:11435}"
+# The prompt the adapters are trained and gated with; production must switch
+# PROMPT_VERSION together with the adapter.
+export PROMPT_VERSION="${PROMPT_VERSION:-2}"
 
 if [ ! -d "$PROCESSED_DATA_DIR/val_eval" ]; then
     echo "❌ $PROCESSED_DATA_DIR has no val_eval split; run the new prepare_data.py first."
+    exit 1
+fi
+prepared_version="$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("prompt_version", 1))' "$PROCESSED_DATA_DIR/preprocessing_manifest.json")"
+if [ "$prepared_version" != "$PROMPT_VERSION" ]; then
+    echo "❌ $PROCESSED_DATA_DIR was prepared with prompt v$prepared_version, not v$PROMPT_VERSION."
     exit 1
 fi
 

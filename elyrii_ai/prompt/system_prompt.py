@@ -9,6 +9,11 @@ import logging
 import json
 import os
 
+try:
+    from .language import LANGUAGE_NAMES
+except ImportError:  # kafka_bridge runs with elyrii_ai/ as the working directory.
+    from prompt.language import LANGUAGE_NAMES
+
 __LATEST = int(os.getenv("PROMPT_VERSION", "1"))
 
 logging.basicConfig(
@@ -46,12 +51,15 @@ def get_file_from_version(
     return file
 
 
-def get_system_prompt(version: int = __LATEST) -> str:
+def get_system_prompt(version: int = __LATEST, language: str = None) -> str:
     """
     Loads and combines the persona and policy configuration files into a single system prompt.
 
     Args:
         version (int, optional): The version of the configuration files to load. Defaults to __LATEST.
+        language (str, optional): "fr" or "en", the language to reply in. Versions whose policy
+            defines a "language_hint" append it ("Reply in French."); others ignore it, so v1
+            output never changes.
 
     Returns:
         str: The combined system prompt string consisting of the first element of the persona and policy.
@@ -72,7 +80,25 @@ def get_system_prompt(version: int = __LATEST) -> str:
         logger.error(f"Error loading policy: {e}")
         raise RuntimeError
 
-    return compose_prompt(persona.get("persona", ""), policy.get("policy", ""))
+    prompt = compose_prompt(persona.get("persona", ""), policy.get("policy", ""))
+    return prompt + language_hint_line(policy, language)
+
+
+def language_hint_line(policy: dict, language: str = None) -> str:
+    """"\n\nThe user is writing in French. Reply in French." when the policy defines a
+    language_hint and the language is known; "" otherwise."""
+    hint = policy.get("language_hint")
+    name = LANGUAGE_NAMES.get(language) if language else None
+    return f"\n\n{hint.format(language=name)}" if hint and name else ""
+
+
+def get_language_hints(version: int = __LATEST) -> dict:
+    """Per-language hint lines for a prompt version, e.g. {"fr": "...", "en": "..."};
+    empty strings for versions without a language_hint (v1)."""
+    path = os.path.join(BASE_DIR, "policy", get_file_from_version("json", version))
+    with open(path) as stream:
+        policy = json.load(stream)
+    return {code: language_hint_line(policy, code) for code in LANGUAGE_NAMES}
 
 
 def compose_prompt(persona, policy) -> str:

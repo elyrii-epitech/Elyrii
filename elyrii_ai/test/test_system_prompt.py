@@ -79,6 +79,22 @@ class TestSystemPrompt(unittest.TestCase):
         self.assertEqual(system_prompt.compose_prompt("Persona.", ["Rule one.", " ", "Rule two. "]),
                          "Persona.\n\n- Rule one.\n- Rule two.")
 
+    def test_language_hint_only_where_the_version_defines_it(self):
+        self.assertEqual(system_prompt.get_system_prompt(1, "fr"), system_prompt.get_system_prompt(1))
+        self.assertEqual(system_prompt.get_language_hints(1), {"fr": "", "en": ""})
+        v2 = system_prompt.get_system_prompt(2)
+        self.assertEqual(system_prompt.get_system_prompt(2, "fr"), v2 + "\n\nThe user is writing in French. Reply in French.")
+        self.assertEqual(system_prompt.get_system_prompt(2, "de"), v2)
+        self.assertEqual(system_prompt.get_language_hints(2)["en"], "\n\nThe user is writing in English. Reply in English.")
+
+    def test_reply_language_prefers_clear_message_language(self):
+        from elyrii_ai.prompt.language import reply_language, normalize_language
+        self.assertEqual(reply_language("I feel really bad about my exam today", "fr"), "en")
+        self.assertEqual(reply_language("Je me sens seul ce soir et je ne sais pas quoi faire", "en"), "fr")
+        self.assertEqual(reply_language("merci", "fr-FR"), "fr")
+        self.assertIsNone(reply_language("ok", None))
+        self.assertEqual([normalize_language(v) for v in ("EN_us", "fr", "french", "de", None)], ["en", "fr", None, None, None])
+
     def test_v2_covers_safety_language_and_memory(self):
         prompt = system_prompt.get_system_prompt(2)
         for required in ("3114", "112", "988", "same language as the user's latest message", "no record of",
