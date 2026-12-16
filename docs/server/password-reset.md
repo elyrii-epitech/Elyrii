@@ -50,7 +50,7 @@ No new migration is needed: apply the existing `0006_native_auth_recovery.sql`.
 Only SHA-256 code hashes reach PostgreSQL. Issuance has an atomic one-minute
 per-account cooldown, and a new code replaces the old one. Confirmation consumes
 the hash, updates the Argon2id password and deletes all refresh sessions in one
-transaction. Existing access tokens retain their configured short lifetime.
+transaction. The existing `0013_password_changed_at.sql` migration also retires access tokens issued before the reset.
 Delivery failure deletes only its own hash, preserving a newer concurrent reset.
 Existing request body limits and per-process IP quotas still apply; replicas need
 shared gateway/provider quotas. `PASSWORD_RESET_TRUSTED_PROXY_IPS` must contain
@@ -69,3 +69,12 @@ override `pg_config --bindir`). It creates and stops its own disposable loopback
 cluster, and does not load a `.env` file. Tests use captured email delivery and
 mock SMTP/webhook boundaries. Real inbox delivery still requires provider
 configuration and a staging check; these tests do not send real messages.
+
+## Docker/VPS settings
+
+Both `docker-compose-vm.yml` and `elyrii_server/docker-compose.yml` forward the
+mail variables above to the backend without embedding a provider or credentials.
+Use a protected, untracked env file with `docker compose --env-file <auth.env>`;
+keep the existing deployment env file too when it supplies database/JWT settings.
+The sender and SMTP credentials can be changed independently of the app build.
+For an existing SMTP account, map its authorized sender address to `SMTP_FROM`.
