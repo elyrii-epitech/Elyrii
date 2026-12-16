@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:elyrii_app/core/config/api_config.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/network/api_exception.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
@@ -136,5 +137,127 @@ void main() {
     expect(challenge('ANY').progressFraction, .5);
     expect(challenge('ALL').progressFraction, closeTo(.3, .0001));
     expect(challenge('ANY', status: 'COMPLETED').progressFraction, 1);
+  });
+
+  test('isReadyToComplete handles ALL, ANY, incomplete, status, empty progress, and threshold without completed flag', () {
+    final now = DateTime.utc(2026);
+    ChallengeTemplate template(String aggregator) => ChallengeTemplate(
+      id: 'template',
+      title: 'Test',
+      source: 'SYSTEM',
+      rewardPoints: 25,
+      aggregator: aggregator,
+      createdAt: now,
+      updatedAt: now,
+    );
+    UserChallenge build({
+      String aggregator = 'ALL',
+      String status = 'ACTIVE',
+      Object? progress,
+    }) => UserChallenge(
+      id: 'one',
+      userId: 'owner',
+      challengeId: 'template',
+      status: status,
+      createdAt: now,
+      updatedAt: now,
+      template: template(aggregator),
+      progress: progress,
+    );
+
+    expect(
+      build(
+        aggregator: 'ALL',
+        progress: {
+          'c0': {'current': 2, 'target': 2, 'completed': true},
+          'c1': {'current': 1, 'target': 1, 'completed': true},
+        },
+      ).isReadyToComplete,
+      isTrue,
+    );
+    expect(
+      build(
+        aggregator: 'ALL',
+        progress: {
+          'c0': {'current': 2, 'target': 2, 'completed': true},
+          'c1': {'current': 0, 'target': 1, 'completed': false},
+        },
+      ).isReadyToComplete,
+      isFalse,
+    );
+    expect(
+      build(
+        aggregator: 'ANY',
+        progress: {
+          'c0': {'current': 2, 'target': 2, 'completed': true},
+          'c1': {'current': 0, 'target': 5, 'completed': false},
+        },
+      ).isReadyToComplete,
+      isTrue,
+    );
+    expect(
+      build(
+        aggregator: 'ANY',
+        progress: {
+          'c0': {'current': 1, 'target': 2, 'completed': false},
+          'c1': {'current': 0, 'target': 5, 'completed': false},
+        },
+      ).isReadyToComplete,
+      isFalse,
+    );
+    expect(
+      build(
+        status: 'COMPLETED',
+        progress: {
+          'c0': {'current': 1, 'target': 1, 'completed': true},
+        },
+      ).isReadyToComplete,
+      isFalse,
+    );
+    expect(build(progress: null).isReadyToComplete, isFalse);
+    expect(
+      build(progress: const <String, dynamic>{}).isReadyToComplete,
+      isFalse,
+    );
+    expect(
+      build(
+        aggregator: 'ALL',
+        progress: {
+          'c0': {'current': 3, 'target': 3},
+        },
+      ).isReadyToComplete,
+      isTrue,
+    );
+    expect(
+      build(
+        aggregator: 'ALL',
+        progress: {
+          'c0': {'current': 0, 'target': 0},
+        },
+      ).isReadyToComplete,
+      isFalse,
+    );
+  });
+
+  test('completeChallenge posts to the active complete URL and decodes the completed challenge', () async {
+    http.Request? captured;
+    final api = ApiClient(
+      storage: _Storage(),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode(row('uc-42')), 200);
+      }),
+    );
+    addTearDown(api.dispose);
+
+    final result = await GamificationRepository(client: api)
+        .completeChallenge('uc-42');
+
+    expect(captured?.method, 'POST');
+    expect(captured?.url.toString(), ApiConfig.completeChallengeUrl('uc-42'));
+    expect(result.id, 'uc-42');
+    expect(result.isCompleted, isTrue);
+    expect(result.completedAt, isNotNull);
+    expect(result.displayTitle, 'Une fleur');
   });
 }

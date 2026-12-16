@@ -1,8 +1,5 @@
 import '../../../../core/data/json_contract.dart';
 
-import 'package:flutter/material.dart';
-
-/// Challenge template from the backend (source: SYSTEM or AI)
 class ChallengeTemplate {
   final String id;
   final String title;
@@ -50,24 +47,6 @@ class ChallengeTemplate {
     );
   }
 
-  /// Icon derived from the first condition type.
-  IconData get icon {
-    final firstType = switch (conditions) {
-      [{'type': final String type}, ...] => type,
-      _ => '',
-    };
-    if (firstType.startsWith('mood_streak') ||
-        firstType.startsWith('journal_streak')) {
-      return Icons.local_fire_department_rounded;
-    }
-    if (firstType.startsWith('mood')) return Icons.mood_rounded;
-    if (firstType.startsWith('journal')) return Icons.menu_book_rounded;
-    if (firstType == 'mood_and_journal_same_day') {
-      return Icons.self_improvement_rounded;
-    }
-    return Icons.star_rounded;
-  }
-
   static int _parseInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -75,9 +54,6 @@ class ChallengeTemplate {
     return 50;
   }
 }
-
-/// User-assigned challenge with status and progress
-enum ChallengeStatus { pending, active, completed, rejected, unknown }
 
 class UserChallenge {
   final String id;
@@ -88,8 +64,6 @@ class UserChallenge {
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
-
-  // Joined template data (when returned by backend)
   final ChallengeTemplate? template;
 
   UserChallenge({
@@ -141,62 +115,63 @@ class UserChallenge {
   String get displayTitle => template?.title ?? 'Défi';
   String get displayDescription => template?.description ?? '';
 
-  ChallengeStatus get state => ChallengeStatus.values.firstWhere(
-    (value) => value.name.toUpperCase() == status,
-    orElse: () => ChallengeStatus.unknown,
-  );
-
   bool get isActive => status == 'ACTIVE';
   bool get isCompleted => status == 'COMPLETED';
+  late final _conditions = _readProgress(progress);
 
-  /// Overall progress fraction between 0.0 and 1.0.
+  static List<_ConditionProgress> _readProgress(Object? raw) {
+    if (raw is! Map) return const [];
+    return [
+      for (final value in raw.values)
+        if (value is Map) _ConditionProgress(value),
+    ];
+  }
+
+  bool get isReadyToComplete {
+    if (!isActive || _conditions.isEmpty) return false;
+    if (template?.aggregator == 'ANY') {
+      return _conditions.any((item) => item.done);
+    }
+    final expected = template?.conditions;
+    if (expected is List && expected.length > _conditions.length) return false;
+    return _conditions.every((item) => item.done);
+  }
+
   double get progressFraction {
-    if (isCompleted) return 1.0;
-    final p = progress;
-    if (p == null || p is! Map) return 0.0;
-    final map = p as Map<String, dynamic>;
-    if (map.isEmpty) return 0.0;
-
-    double sum = 0;
-    double best = 0;
-    int count = 0;
-    for (final val in map.values) {
-      if (val is Map) {
-        final current = (val['current'] is num ? val['current'] as num : 0)
-            .toDouble();
-        final target = (val['target'] is num ? val['target'] as num : 1)
-            .toDouble();
-        final fraction = target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0;
-        sum += fraction;
-        if (fraction > best) best = fraction;
-        count++;
-      }
+    if (isCompleted) return 1;
+    if (_conditions.isEmpty) return 0;
+    final fractions = _conditions.map((item) => item.fraction);
+    if (template?.aggregator == 'ANY') {
+      return fractions.reduce((a, b) => a > b ? a : b);
     }
-    return template?.aggregator == 'ANY'
-        ? best
-        : count > 0
-        ? (sum / count).clamp(0.0, 1.0)
-        : 0.0;
+    return fractions.reduce((a, b) => a + b) / _conditions.length;
   }
 
-  /// Readable progress text, such as "3 / 7" for one condition.
   String get progressText {
-    final p = progress;
-    if (p == null || p is! Map) return '';
-    final map = p as Map<String, dynamic>;
-    if (map.length == 1) {
-      final val = map.values.first;
-      if (val is Map) {
-        final current = val['current'] is num ? val['current'] as num : 0;
-        final target = val['target'] is num ? val['target'] as num : 1;
-        return '$current / $target';
-      }
+    if (_conditions.isEmpty) return '';
+    if (_conditions.length == 1) {
+      final item = _conditions.single;
+      return '${item.current} / ${item.target}';
     }
-    // Plusieurs conditions : compter combien sont complètes
-    final completed = map.values
-        .whereType<Map>()
-        .where((v) => v['completed'] == true)
-        .length;
-    return '$completed / ${map.length}';
+    final completed = _conditions.where((item) => item.done).length;
+    return '$completed / ${_conditions.length}';
   }
+}
+
+class _ConditionProgress {
+  final num current;
+  final num target;
+  final bool? _confirmed;
+
+  _ConditionProgress(Map value)
+    : current = value['current'] is num ? value['current'] : 0,
+      target = value['target'] is num ? value['target'] : 0,
+      _confirmed = value['completed'] is bool ? value['completed'] : null;
+
+  bool get done => _confirmed ?? (target > 0 && current >= target);
+  double get fraction => done
+      ? 1
+      : target > 0
+      ? (current / target).clamp(0.0, 1.0)
+      : 0;
 }

@@ -10,7 +10,7 @@ import CoachRoutes from "./modules/coach/coach.routes";
 import MeditationRoutes from "./modules/meditation/meditation.routes";
 import NotificationRoutes from "./modules/notification/notification.routes";
 import chatRouter from "./modules/chat/chat.controller";
-import { initKafka } from "./config/kafka.config";
+import { initKafka, shouldEnableKafkaConsumers } from "./config/kafka.config";
 import { handleAiResponse } from "./modules/chat/consumer.service";
 import { initQuestConsumers } from "./modules/quest/consumer.service";
 import { openAPIRouteHandler } from "hono-openapi";
@@ -98,11 +98,6 @@ app.get("/openapi.json", openAPIRouteHandler(app, {
 app.get("/swagger", swaggerUI({
     url: "/openapi.json"
 }));
-
-const shouldEnableKafkaConsumers =
-    Bun.env.ENABLE_KAFKA_CONSUMERS === "true" ||
-    Bun.env.NODE_ENV === "production" ||
-    Bun.env.NODE_ENV === "development"; // Enable by default in dev
 
 console.log(`[Main] Kafka consumers enabled: ${shouldEnableKafkaConsumers}`);
 

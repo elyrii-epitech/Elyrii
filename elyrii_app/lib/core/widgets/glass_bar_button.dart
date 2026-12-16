@@ -22,12 +22,10 @@ class GlassBarButton extends StatelessWidget {
       onPressed: onPressed,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(AppDimensions.controlSize),
-        backgroundColor: dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
+        backgroundColor: AppColors.glassSurface(context),
         side: BorderSide(
           color: dark ? AppColors.glassBorderDark : AppColors.glassBorderLight,
-          width: .5,
+          width: AppDimensions.glassStroke,
         ),
       ),
       icon: Icon(icon, color: context.textPrimary),

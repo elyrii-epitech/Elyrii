@@ -11,19 +11,16 @@ import '../../../core/constants/avatar_options.dart';
 import '../models/app_settings.dart';
 import '../models/user_profile.dart';
 
-/// Repository handling user profile API calls
 class UserRepository {
   final ApiClient _client;
 
   UserRepository({required this._client});
 
-  /// Fetch the authenticated user's profile
   Future<UserProfile> getMe() async {
     final response = await _client.get(ApiConfig.userMeUrl);
     return decodeResponse(response, UserProfile.fromJson);
   }
 
-  /// Update the authenticated user's profile.
   Future<UserProfile> updateMe({
     String? firstName,
     String? lastName,

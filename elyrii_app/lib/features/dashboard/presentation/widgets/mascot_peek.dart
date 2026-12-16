@@ -17,7 +17,6 @@ class MascotPeek extends StatefulWidget {
   final MoodType? selectedMood;
   final MascotModel? mascot;
   final int previewPop;
-
   const MascotPeek({
     super.key,
     this.selectedMood,
@@ -132,8 +131,6 @@ class _MascotPeekState extends State<MascotPeek> with TickerProviderStateMixin {
     final trigger = globalReactionPending ? provider.reactionTrigger : _trigger;
 
     if (globalReactionPending) {
-      // Consommer après le build permet de répondre aux événements reçus
-      // pendant qu'un autre onglet était affiché, sans setState dans build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && provider.reactionTrigger > _lastGlobalTrigger) {
           setState(() {

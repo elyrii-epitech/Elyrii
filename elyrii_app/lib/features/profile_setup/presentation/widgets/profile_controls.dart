@@ -159,6 +159,23 @@ class ProfileRow extends StatelessWidget {
         ),
       ),
     );
+    if (trailing case final ProfileToggle toggle) {
+      final change = toggle.onChanged;
+      void flip() => change?.call(!toggle.value);
+      return Semantics(
+        container: true,
+        excludeSemantics: true,
+        label: title,
+        toggled: toggle.value,
+        enabled: change != null,
+        onTap: change == null ? null : flip,
+        child: AccessibleAction(
+          label: title,
+          onPressed: change == null ? null : flip,
+          child: row,
+        ),
+      );
+    }
     return onTap == null
         ? row
         : AccessibleAction(label: title, onPressed: onTap!, child: row);
@@ -227,65 +244,73 @@ class ProfileSegments<T> extends StatelessWidget {
         color: AppColors.track(dark),
         borderRadius: BorderRadius.circular(AppDimensions.radius12),
       ),
-      child: Row(
-        children: [
-          for (final entry in options.entries)
-            Expanded(
-              child: AccessibleAction(
-                label: entry.value,
-                selected: selected == entry.key,
-                excludeChildSemantics: true,
-                onPressed: onChanged == null
-                    ? null
-                    : () => onChanged!(entry.key),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppDimensions.controlSize,
-                  ),
-                  child: Center(
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : AppMotion.profileSegment,
-                      curve: AppMotion.accueilEase,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth / options.length <
+              MediaQuery.textScalerOf(context).scale(13) * 6;
+          return Wrap(
+            children: [
+              for (final entry in options.entries)
+                SizedBox(
+                  width: stacked
+                      ? constraints.maxWidth
+                      : constraints.maxWidth / options.length,
+                  child: AccessibleAction(
+                    label: entry.value,
+                    selected: selected == entry.key,
+                    excludeChildSemantics: true,
+                    onPressed: onChanged == null
+                        ? null
+                        : () => onChanged!(entry.key),
+                    child: ConstrainedBox(
                       constraints: const BoxConstraints(
-                        minHeight: AppDimensions.profileSegment,
+                        minHeight: AppDimensions.controlSize,
                       ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected == entry.key
-                            ? AppColors.primaryText(dark)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radius8,
-                        ),
-                      ),
-                      child: Text(
-                        entry.value,
-                        style: AppTextStyles.labelMedium(
-                          color: selected == entry.key
-                              ? AppColors.onTint(dark)
-                              : context.textPrimary,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : AppMotion.profileSegment,
+                          curve: AppMotion.accueilEase,
+                          constraints: const BoxConstraints(
+                            minHeight: AppDimensions.profileSegment,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected == entry.key
+                                ? AppColors.primaryText(dark)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              AppDimensions.radius8,
+                            ),
+                          ),
+                          child: Text(
+                            entry.value,
+                            style: AppTextStyles.labelMedium(
+                              color: selected == entry.key
+                                  ? AppColors.onTint(dark)
+                                  : context.textPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 class ProfileToggle extends StatelessWidget {
-  final String label;
   final bool value;
   final ValueChanged<bool>? onChanged;
   const ProfileToggle({
     super.key,
-    required this.label,
     required this.value,
     required this.onChanged,
   });
@@ -294,54 +319,42 @@ class ProfileToggle extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : AppMotion.profileToggle;
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: label,
-      toggled: value,
-      enabled: onChanged != null,
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: AccessibleAction(
-        label: label,
-        onPressed: onChanged == null ? null : () => onChanged!(!value),
-        child: SizedBox(
+    return SizedBox(
+      width: AppDimensions.profileToggleWidth,
+      height: AppDimensions.controlSize,
+      child: Center(
+        child: AnimatedContainer(
+          duration: duration,
+          curve: AppMotion.accueilEase,
           width: AppDimensions.profileToggleWidth,
-          height: AppDimensions.controlSize,
-          child: Center(
-            child: AnimatedContainer(
-              duration: duration,
-              curve: AppMotion.accueilEase,
-              width: AppDimensions.profileToggleWidth,
-              height: AppDimensions.profileToggleHeight,
-              decoration: BoxDecoration(
-                color: value
-                    ? AppColors.profileToggle
-                    : AppColors.track(
-                        Theme.of(context).brightness == Brightness.dark,
-                      ),
-                borderRadius: BorderRadius.circular(AppDimensions.radius16),
-              ),
-              child: Stack(
-                children: [
-                  AnimatedPositioned(
-                    duration: duration,
-                    curve: AppMotion.accueilEase,
-                    left:
-                        AppDimensions.spacing2 +
-                        (value ? AppDimensions.profileToggleTravel : 0),
-                    top: AppDimensions.spacing2,
-                    child: Container(
-                      width: AppDimensions.profileToggleThumb,
-                      height: AppDimensions.profileToggleThumb,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+          height: AppDimensions.profileToggleHeight,
+          decoration: BoxDecoration(
+            color: value
+                ? AppColors.profileToggle
+                : AppColors.track(
+                    Theme.of(context).brightness == Brightness.dark,
                   ),
-                ],
+            borderRadius: BorderRadius.circular(AppDimensions.radius16),
+          ),
+          child: Stack(
+            children: [
+              AnimatedPositioned(
+                duration: duration,
+                curve: AppMotion.accueilEase,
+                left:
+                    AppDimensions.spacing2 +
+                    (value ? AppDimensions.profileToggleTravel : 0),
+                top: AppDimensions.spacing2,
+                child: Container(
+                  width: AppDimensions.profileToggleThumb,
+                  height: AppDimensions.profileToggleThumb,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

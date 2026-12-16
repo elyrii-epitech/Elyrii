@@ -3,7 +3,6 @@ import 'package:path/path.dart' as paths;
 import 'package:sqflite_common/sqlite_api.dart';
 import 'package:sqflite/sqflite.dart' as mobile;
 
-/// Native iOS/Android storage. Tests inject SQLite FFI through the same API.
 abstract final class LocalDatabase {
   @visibleForTesting
   static DatabaseFactory? factoryOverride;

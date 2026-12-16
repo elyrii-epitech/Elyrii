@@ -56,7 +56,7 @@ class JournalRepository {
             const cursorDate = sql`${cursor.createdAt.toISOString()}::timestamp`;
             conditions.push(or(compare(createdMilliseconds, cursorDate), and(eq(createdMilliseconds, cursorDate), compare(journalEntriesTable.id, cursor.id)))!);
         }
-        return db.transaction(async tx => {
+        return this.database.transaction(async tx => {
             const rows = await tx.select().from(journalEntriesTable).where(and(...conditions)).orderBy(sort(createdMilliseconds), sort(journalEntriesTable.id)).limit(limit + 1);
             const [{count} = {count: 0}] = await tx.select({count: sql<number>`count(*)::int`}).from(journalEntriesTable).where(and(...base));
             const entries = rows.slice(0, limit);

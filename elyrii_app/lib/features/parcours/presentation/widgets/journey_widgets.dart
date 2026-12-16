@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../domain/journey.dart';
 
 String journeyTopicLabel(JourneyTopic topic) => switch (topic) {
@@ -22,11 +23,13 @@ class JourneyButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+  final IconData? icon;
   const JourneyButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.primary = true,
+    this.icon,
   });
 
   @override
@@ -68,7 +71,14 @@ class JourneyButton extends StatelessWidget {
               : Colors.white,
         ),
       ),
-      child: Text(label, textAlign: TextAlign.center),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppDimensions.spacing4,
+        children: [
+          if (icon != null) Icon(icon),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
     );
   }
 }
@@ -133,35 +143,15 @@ class JourneyFeedback extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppDimensions.spacing8,
-    children: [
-      if (loading || writing)
-        JourneyNote(
-          writing ? 'Enregistrement en cours…' : 'Actualisation en cours…',
-          live: true,
-        ),
-      if (error != null)
-        JourneyCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppDimensions.spacing8,
-            children: [
-              JourneyNote(error!, live: true),
-              const JourneyNote(
-                'Aucune nouvelle action n’est confirmée. Actualise avant de réessayer.',
-              ),
-              JourneyButton(
-                label: 'Réessayer',
-                primary: false,
-                onPressed: loading || writing ? null : onRetry,
-              ),
-            ],
-          ),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    if (loading || writing) {
+      return SectionStatus.loading(
+        writing ? 'Enregistrement en cours…' : 'Actualisation en cours…',
+      );
+    }
+    if (error != null) return SectionStatus.retry(error!, onRetry: onRetry);
+    return const SizedBox.shrink();
+  }
 }
 
 class JourneyPathTile extends StatelessWidget {

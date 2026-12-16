@@ -55,12 +55,27 @@ class _ReplayRepository extends _Repository {
   }) async => _entry.copyWith(title: title, content: content, mood: 'sad');
 }
 
+class _DraftProvider extends JournalProvider {
+  _DraftProvider(_Repository repo) : super(repository: repo);
+  bool failDraft = false;
+  Map<String, dynamic>? draft;
+  @override
+  String get owner => 'account-a';
+  @override
+  Future<void> saveDraft(String key, Map<String, dynamic> value) async {
+    if (failDraft) throw const FileSystemException('Storage unavailable');
+    draft = value;
+  }
+}
+
 Future<void> _mount(
   WidgetTester tester,
   _Repository repository, {
   bool creating = false,
+  JournalProvider? editorProvider,
+  VoidCallback? close,
 }) async {
-  final provider = JournalProvider(repository: repository);
+  final provider = editorProvider ?? JournalProvider(repository: repository);
   final dashboard = DashboardProvider(
     apiClient: ApiClient(storage: SecureStorageService()),
   );
@@ -81,6 +96,7 @@ Future<void> _mount(
         home: Scaffold(
           body: JournalEditorSheet(
             provider: provider,
+            onClose: close,
             entry: creating ? null : _entry,
             initialMood: MoodType.neutral,
           ),
@@ -92,6 +108,52 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('an incomplete draft must be stored before the editor closes', (
+    tester,
+  ) async {
+    final repo = _Repository();
+    final provider = _DraftProvider(repo)..failDraft = true;
+    var closed = false;
+    await _mount(
+      tester,
+      repo,
+      creating: true,
+      editorProvider: provider,
+      close: () => closed = true,
+    );
+    await tester.enterText(find.byType(TextField).first, 'À reprendre');
+    Future<void> keep() async {
+      await tester.tap(find.byTooltip('Réduire la note'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Garder le brouillon'));
+      await tester.pumpAndSettle();
+    }
+
+    await keep();
+    expect(closed, isFalse);
+    expect(find.text('Brouillon non sauvegardé. Réessaie.'), findsOneWidget);
+    provider.failDraft = false;
+    await keep();
+    expect(closed, isTrue);
+    expect(provider.draft?['title'], 'À reprendre');
+    expect(repo.saved, isEmpty);
+  });
+
+  testWidgets('a late save can finish after the editor has been removed', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final repository = _Repository()..gate = gate;
+    await _mount(tester, repository);
+    await tester.enterText(find.byType(TextField).last, 'En attente');
+    await tester.pump(const Duration(seconds: 2));
+    expect(repository.saved, ['En attente']);
+    await tester.pumpWidget(const SizedBox());
+    gate.complete();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a retried create patches the latest mood before claiming a save',
     (tester) async {

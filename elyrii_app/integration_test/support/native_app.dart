@@ -1,11 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:elyrii_app/features/auth/presentation/pages/login_page.dart';
-import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_setup_page.dart';
 import 'package:elyrii_app/features/dashboard/presentation/pages/dashboard_page.dart';
+import 'package:elyrii_app/features/profile_setup/presentation/pages/profile_setup_page.dart';
 import 'package:elyrii_app/main.dart' as app;
 
-/// Waits for a specific state without settling the app's repeating animations.
 Future<void> waitFor(
   WidgetTester tester,
   bool Function() condition, {
@@ -39,28 +38,41 @@ Future<void> tapVisible(WidgetTester tester, Finder target) async {
   await tester.pump();
 }
 
-/// Uses the real bootstrap and guest onboarding on native screens.
 Future<void> startDemoApp(WidgetTester tester) async {
   app.main();
   await waitFor(
     tester,
     () =>
         find.byType(LoginPage).evaluate().isNotEmpty ||
+        find.byType(ProfileSetupPage).evaluate().isNotEmpty ||
         find.byType(DashboardPage).evaluate().isNotEmpty,
     description: 'native bootstrap',
   );
-  if (find.byType(DashboardPage).evaluate().isEmpty) {
-    await tapVisible(tester, find.bySemanticsLabel('Commencer'));
-    await tapVisible(tester, find.text('Essayer la démo'));
+  if (find.byType(LoginPage).evaluate().isNotEmpty) {
+    await tapVisible(tester, find.text('Explorer sans compte'));
     await waitFor(
       tester,
-      () => find.byType(ProfileSetupPage).evaluate().isNotEmpty,
-      description: 'guest onboarding',
+      () =>
+          find.byType(ProfileSetupPage).evaluate().isNotEmpty ||
+          find.byType(DashboardPage).evaluate().isNotEmpty,
+      description: 'demo onboarding or dashboard',
     );
-    for (var step = 0; step < 3; step++) {
-      await tapVisible(tester, find.text('Passer'));
+  }
+  if (find.byType(ProfileSetupPage).evaluate().isNotEmpty) {
+    if (find.text('Tout passer').evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tout passer'));
+    } else {
+      for (var step = 0; step < 3; step++) {
+        if (find.byType(DashboardPage).evaluate().isNotEmpty) break;
+        if (find.text('Passer').evaluate().isNotEmpty) {
+          await tapVisible(tester, find.text('Passer'));
+        }
+      }
+      if (find.byType(DashboardPage).evaluate().isEmpty &&
+          find.text('Commencer').evaluate().isNotEmpty) {
+        await tapVisible(tester, find.text('Commencer'));
+      }
     }
-    await tapVisible(tester, find.text('Commencer'));
   }
   await waitFor(
     tester,

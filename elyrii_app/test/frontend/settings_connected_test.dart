@@ -13,7 +13,6 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-/// Interrupt real HTTP at response boundaries; successful writes still commit.
 class SettingsTransport extends http.BaseClient {
   final _http = http.Client();
   bool offline = false, loseSave = false;
@@ -150,7 +149,6 @@ void main() {
     expect(user.settings!.themeMode, 'LIGHT');
     expect(user.error, isNull);
 
-    // A genuine older server snapshot cannot overwrite a newer edit.
     transport.hold('GET');
     final reading = user.loadSettings();
     await transport.committed!.future;
@@ -172,7 +170,6 @@ void main() {
     expect(exported['settings']['themeMode'], 'DARK');
     expect(exported['profile'].containsKey('password'), isFalse);
 
-    // Hold an already committed response across a real authentication change.
     transport.hold('PUT');
     final late = user.updateSettings(themeMode: 'LIGHT');
     await transport.committed!.future;

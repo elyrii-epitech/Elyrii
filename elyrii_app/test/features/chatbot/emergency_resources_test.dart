@@ -50,7 +50,6 @@ void main() {
           tester.widget<Text>(find.text('Besoin d’aide ?')).style?.fontFamily,
           'Poppins',
         );
-        // A system appearance change must update the open route's surface too.
         tester.binding.platformDispatcher.platformBrightnessTestValue = dark
             ? Brightness.light
             : Brightness.dark;

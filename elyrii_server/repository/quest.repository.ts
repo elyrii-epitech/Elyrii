@@ -1,12 +1,21 @@
 import { db } from "../config/db.config";
-import { challengesTable, userChallengesTable, type Challenge, type NewChallenge, type UserChallenge, type NewUserChallenge } from "../config/db/quest.table";
+import { challengesTable, generationRequestsTable, userChallengesTable, type Challenge, type NewChallenge, type UserChallenge, type NewUserChallenge } from "../config/db/quest.table";
 import { eq, and, notInArray, sql, lt, or, desc } from "drizzle-orm";
 import {userTable} from "../config/db/user.table";
 import {pointsLedgerTable} from "../config/db/reward.table";
 import {notificationsTable} from "../config/db/notification.table";
-import {initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
+import {challengeWeekStart, conditionsMet, conditionsSchema, generationJobSchema, generationRequestSchema, initialProgress, QuestRequestError, type proposalSchema} from "../modules/quest/quest.contracts";
 import type {z} from "zod";
 import type {ChallengeProgress} from "../modules/quest/quest.types";
+
+type Proposal = z.infer<typeof proposalSchema>;
+type CreatedProposal = {template: Challenge; userChallenge: UserChallenge};
+
+function blockingProposals(userId: string) {
+    return sql`SELECT 1 FROM user_challenges
+        WHERE user_id = ${userId} AND (status = 'PENDING'
+            OR (status = 'REJECTED' AND updated_at > (now() AT TIME ZONE 'UTC') - interval '24 hours'))`;
+}
 
 class QuestRepository {
     async getUserChallengePage(userId: string, status: string | undefined, limit: number, cursor?: {date: Date; id: string}) {
@@ -62,7 +71,8 @@ class QuestRepository {
             if (row.assignment.status === status || (status === "ACTIVE" && row.assignment.status === "COMPLETED")) return row.assignment;
             if (row.assignment.status !== "PENDING") throw new QuestRequestError("Challenge is no longer pending", 409);
             return (await tx.update(userChallengesTable).set({status,
-                ...(status === "ACTIVE" ? {progress: initialProgress(row.challenge.conditions), completedAt: null} : {})})
+                // Proposals target rolling-window totals, so earlier activity in the window counts.
+                ...(status === "ACTIVE" ? {progress: initialProgress(row.challenge.conditions, true), completedAt: null} : {})})
                 .where(eq(userChallengesTable.id, id)).returning())[0]!;
         });
     }
@@ -75,38 +85,162 @@ class QuestRepository {
         return {...row.assignment, challenge: row.challenge};
     }
 
-    async createProposal(userId: string, input: z.infer<typeof proposalSchema>) {
+    async registerGenerationRequest(userId: string, requestId: string = crypto.randomUUID()) {
+        const request = generationRequestSchema.parse({version: 1, requestId, userId});
+        const inserted = await db.insert(generationRequestsTable).values({requestId, userId})
+            .onConflictDoNothing().returning({id: generationRequestsTable.requestId});
+        if (!inserted.length) {
+            const [existing] = await db.select({id: generationRequestsTable.requestId}).from(generationRequestsTable)
+                .where(and(eq(generationRequestsTable.requestId, requestId), eq(generationRequestsTable.userId, userId)));
+            if (!existing) throw new QuestRequestError("Generation request belongs to another account", 409);
+        }
+        return request;
+    }
+
+    async reserveGenerationJob(userId: string) {
+        return db.transaction(async tx => {
+            // Use the same account lock as proposal creation and transitions.
+            const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            if (!owner) throw new QuestRequestError("Account not found", 404);
+            const blocked = await tx.execute(sql`
+                ${blockingProposals(userId)}
+                UNION ALL
+                SELECT 1 FROM quest_generation_requests
+                WHERE user_id = ${userId} AND requested_at > now() -
+                    CASE WHEN fulfilled THEN interval '24 hours' ELSE interval '15 minutes' END
+                LIMIT 1`);
+            if (blocked.rows.length) return null;
+
+            const requestId = crypto.randomUUID();
+            await tx.insert(generationRequestsTable).values({requestId, userId, requestedAt: sql`now()`});
+            const job = await this.getGenerationJob(userId, requestId, tx);
+            if (!job) {
+                await tx.delete(generationRequestsTable).where(eq(generationRequestsTable.requestId, requestId));
+            }
+            return job;
+        });
+    }
+
+    async getGenerationJob(userId: string, requestId: string, database: Pick<typeof db, "execute"> = db) {
+        // Progress includes suppressed activity. Withhold that entire count so a
+        // partial total cannot produce an already-completed challenge.
+        const start = challengeWeekStart().toISOString();
+        const result = await database.execute(sql`
+            SELECT u.wellness_goal AS "wellnessGoal",
+                CASE WHEN lower(s.language) LIKE 'en%' THEN 'en' ELSE 'fr' END AS language,
+                (SELECT CASE WHEN NOT coalesce(bool_or(context_suppressed), false) THEN count(*)::int END
+                 FROM journal_entries WHERE user_id = u.id AND deleted_at IS NULL
+                    AND created_at >= ${start}::timestamp) AS journal_count,
+                (SELECT CASE WHEN NOT coalesce(bool_or(context_suppressed), false) THEN count(*)::int END
+                 FROM mood_logs WHERE user_id = u.id AND created_at >= ${start}::timestamp) AS mood_count
+            FROM quest_generation_requests r
+            JOIN users u ON u.id = r.user_id
+            LEFT JOIN user_settings s ON s.user_id = u.id
+            WHERE r.request_id = ${requestId} AND r.user_id = ${userId} AND NOT r.fulfilled
+                AND (r.requested_at IS NULL OR (r.requested_at > now() - interval '15 minutes'
+                    AND NOT EXISTS (${blockingProposals(userId)})))
+                AND coalesce(s.privacy_mode, 'STANDARD') = 'STANDARD'`);
+        const row = result.rows[0];
+        if (!row) return null;
+        const job = generationJobSchema.safeParse({
+            version: 1, userId, requestId,
+            context: {
+                wellnessGoal: row.wellnessGoal, language: row.language,
+                week: {journal_count: row.journal_count, mood_count: row.mood_count},
+            },
+        });
+        return job.success ? job.data : null;
+    }
+
+    async createProposal(userId: string, input: Proposal): Promise<CreatedProposal>;
+    async createProposal(userId: string, input: Proposal, requestId: string): Promise<CreatedProposal | null>;
+    async createProposal(userId: string, input: Proposal, requestId?: string) {
         return db.transaction(async tx => {
             const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
             if (!owner) throw new QuestRequestError("Account not found", 404);
+            if (requestId !== undefined) {
+                const binding = and(eq(generationRequestsTable.requestId, requestId), eq(generationRequestsTable.userId, userId));
+                const [request] = await tx.select().from(generationRequestsTable).where(binding);
+                if (!request) throw new QuestRequestError("Unknown generation request for account", 404);
+                if (request.fulfilled) return null;
+                if (request.requestedAt) {
+                    const job = await this.getGenerationJob(userId, requestId, tx);
+                    // The owner may have changed privacy settings or logged the
+                    // remaining activity while inference was running.
+                    const [condition] = input.conditions;
+                    if (!job || !condition || input.conditions.length !== 1 || condition.period !== "week"
+                        || (condition.type !== "mood_count" && condition.type !== "journal_count")) {
+                        throw new QuestRequestError("Generation request is no longer eligible", 409);
+                    }
+                    const count = job.context.week[condition.type];
+                    if (count === null || condition.target !== count + 1) {
+                        throw new QuestRequestError("Generation progress has changed", 409);
+                    }
+                }
+                await tx.update(generationRequestsTable).set({fulfilled: true}).where(binding);
+            }
             const [template] = await tx.insert(challengesTable).values({...input, source: "AI", constraints: input.constraints ?? null}).returning();
             const [assignment] = await tx.insert(userChallengesTable).values({userId, challengeId: template!.id, status: "PENDING", progress: {}}).returning();
             return {template: template!, userChallenge: assignment!};
         });
     }
 
-    /** Progress, terminal state, points and the completion notification commit together. */
-    async applyProgress(assignment: UserChallenge, challenge: Challenge, progress: ChallengeProgress, complete: boolean) {
+    /** Persists updated progress on an active challenge without transitioning its status. */
+    async saveProgress(assignment: UserChallenge, progress: ChallengeProgress): Promise<boolean> {
         return db.transaction(async tx => {
             const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, assignment.userId)).for("update");
             if (!owner) return false;
             const [current] = await tx.select().from(userChallengesTable).where(and(
                 eq(userChallengesTable.id, assignment.id), eq(userChallengesTable.userId, assignment.userId))).for("update");
             if (!current || current.status !== "ACTIVE" || JSON.stringify(current.progress ?? {}) !== JSON.stringify(assignment.progress ?? {})) return false;
-            const now = new Date();
-            await tx.update(userChallengesTable).set({progress, status: complete ? "COMPLETED" : "ACTIVE",
-                ...(complete ? {completedAt: now, rewardGrantedAt: now} : {})})
-                .where(eq(userChallengesTable.id, assignment.id));
-            if (!complete) return false;
-            const inserted = await tx.insert(pointsLedgerTable).values({userId: assignment.userId, userChallengeId: assignment.id,
-                points: challenge.rewardPoints, reason: "challenge_completion",
-                metadata: {challengeId: challenge.id, challengeTitle: challenge.title}})
-                .onConflictDoNothing().returning({id: pointsLedgerTable.id});
-            if (!inserted.length) return false;
-            await tx.insert(notificationsTable).values({userId: assignment.userId, type: "challenge_completed", title: "Défi complété",
-                body: `Bravo ! Tu as complété "${challenge.title}" et gagné ${challenge.rewardPoints} points.`,
-                metadata: JSON.stringify({challengeId: challenge.id, userChallengeId: assignment.id, rewardPoints: challenge.rewardPoints})});
+            await tx.update(userChallengesTable).set({progress}).where(eq(userChallengesTable.id, assignment.id));
             return true;
+        });
+    }
+
+    /** Terminal state, points and the completion notification commit together. */
+    async completeAssignment(
+        userId: string,
+        id: string,
+        progress: ChallengeProgress,
+    ): Promise<{ assignment: UserChallenge; challenge: Challenge; granted: boolean }> {
+        return db.transaction(async tx => {
+            const [owner] = await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            if (!owner) throw new QuestRequestError("Account not found", 404);
+            const [current] = await tx.select().from(userChallengesTable).where(and(
+                eq(userChallengesTable.id, id), eq(userChallengesTable.userId, userId))).for("update");
+            if (!current) throw new QuestRequestError("Challenge not found", 404);
+            const [challenge] = await tx.select().from(challengesTable).where(eq(challengesTable.id, current.challengeId));
+            if (!challenge) throw new QuestRequestError("Challenge not found", 404);
+            if (current.status === "COMPLETED") return {assignment: current, challenge, granted: false};
+            if (current.status !== "ACTIVE") throw new QuestRequestError("Challenge is not active", 409);
+            const parsed = conditionsSchema.safeParse(challenge.conditions);
+            if (!parsed.success) throw new QuestRequestError("Invalid challenge conditions", 422);
+            if (!conditionsMet(progress, parsed.data.length, challenge.aggregator)) {
+                throw new QuestRequestError("Challenge conditions are not met yet", 409);
+            }
+            const now = new Date();
+            const [updated] = await tx.update(userChallengesTable)
+                .set({progress, status: "COMPLETED", completedAt: now, rewardGrantedAt: now})
+                .where(eq(userChallengesTable.id, id))
+                .returning();
+            const inserted = await tx.insert(pointsLedgerTable).values({
+                userId,
+                userChallengeId: id,
+                points: challenge.rewardPoints,
+                reason: "challenge_completion",
+                metadata: {challengeId: challenge.id, challengeTitle: challenge.title},
+            }).onConflictDoNothing().returning({id: pointsLedgerTable.id});
+            if (inserted.length > 0) {
+                await tx.insert(notificationsTable).values({
+                    userId,
+                    type: "challenge_completed",
+                    title: "Défi complété",
+                    body: `Bravo ! Tu as complété "${challenge.title}" et gagné ${challenge.rewardPoints} points.`,
+                    metadata: JSON.stringify({challengeId: challenge.id, userChallengeId: id, rewardPoints: challenge.rewardPoints}),
+                });
+            }
+            return {assignment: updated!, challenge, granted: inserted.length > 0};
         });
     }
     

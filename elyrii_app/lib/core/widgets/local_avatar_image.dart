@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 
-/// Decodes a native photo at its displayed size, with asynchronous error UI.
 class LocalAvatarImage extends StatefulWidget {
   const LocalAvatarImage({
     super.key,

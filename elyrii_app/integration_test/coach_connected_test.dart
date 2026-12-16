@@ -102,16 +102,13 @@ void main() {
       expect(services.parcours.error, isNull);
       expect(services.parcours.current, isNull);
       await tap(find.text('Faire une pause'));
-      await tap(find.text('Choisir ce programme'));
+      await tap(find.text('Choisir et commencer · 3 min'));
       await waitFor(
         tester,
         () => services.parcours.current != null && !services.parcours.isWriting,
         description: 'confirmed program choice',
       );
       final enrollmentId = services.parcours.current!.enrollmentId;
-      await tap(find.text('Continuer'));
-      await tap(find.text('Ouvrir Souffle conscient'));
-      await tap(find.text('Commencer · 3 min'));
       await waitFor(
         tester,
         () => find.byType(MeditationSessionPage).evaluate().isNotEmpty,
@@ -125,7 +122,9 @@ void main() {
         () => meditation.backendSessionId != null,
         description: 'registered linked meditation',
       );
-      await tap(find.text('Terminer la séance'));
+      for (var i = 0; i < 180; i++) {
+        meditation.tick();
+      }
       await waitFor(
         tester,
         () => find.byType(MeditationSummarySheet).evaluate().isNotEmpty,
@@ -138,19 +137,11 @@ void main() {
       await waitFor(
         tester,
         () =>
-            find.text('Terminer l’étape').evaluate().isNotEmpty &&
-            find.byType(MeditationSessionPage).evaluate().isEmpty,
-        description: 'return to the same Coach step',
-      );
-      expect(services.parcours.current!.completedStepCount, 0);
-      await tap(find.text('Terminer l’étape'));
-      await waitFor(
-        tester,
-        () =>
             services.parcours.current!.completedStepCount == 1 &&
             !services.parcours.isWriting,
         description: 'confirmed first step',
       );
+      await tap(find.byTooltip('Options du programme'));
       await tap(find.text('Mettre en pause'));
       await waitFor(
         tester,
@@ -169,7 +160,6 @@ void main() {
             !services.parcours.isWriting,
         description: 'resumed at same step',
       );
-      await tap(find.text('Continuer'));
       await tap(find.text('Ouvrir mon Journal'));
       await waitFor(
         tester,
@@ -216,6 +206,7 @@ void main() {
       if (const bool.fromEnvironment('HOLD_COACH_QA_FRAME')) {
         await Future<void>.delayed(const Duration(seconds: 25));
       }
+      await tap(find.byTooltip('Options du programme'));
       await tap(find.text('Changer de programme'));
       await tap(find.text('Garder le contact'));
       await tap(find.text('Choisir ce programme'));
@@ -240,8 +231,6 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      // Prove restoration from the backend after removing only this fixture's
-      // cached journey, rather than reading the same preferences again.
       await (await SharedPreferences.getInstance()).remove(
         'journey_progress_${Uri.encodeComponent(owner)}',
       );

@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// The app's only type scale. Each role fixes size, weight, and spacing;
-/// screens choose a role without tuning styles. Sizes, weights, line heights,
-/// and spacing follow Home's v2 typography table. Roles with normal line height
-/// impose no Flutter factor; Poppins uses its natural metrics.
 class AppTextStyles {
   AppTextStyles._();
 
@@ -23,152 +19,104 @@ class AppTextStyles {
     letterSpacing: letterSpacing,
   );
 
-  /// The "elyrii" logotype on the launch screen: light and widely spaced.
   static TextStyle wordmark({Color? color}) =>
       _role(28, FontWeight.w500, 1.2, 3, color);
 
-  /// Root page title, rendered by `ElyriiPageFrame` only.
   static TextStyle pageTitle({Color? color}) =>
       _role(28, FontWeight.w700, 1.1, -0.6, color);
 
-  /// Auth and onboarding headings (t-headline).
   static TextStyle headlineMedium({Color? color}) =>
       _role(28, FontWeight.w700, 1.25, -0.5, color);
 
-  /// Streak sheet headline, tighter than t-headline, with 1.1 line height.
   static TextStyle streakHeadline({Color? color}) =>
       _role(28, FontWeight.w700, 1.1, -0.5, color);
 
-  /// Stat numbers, hero values and large emoji (t-num).
   static TextStyle headlineSmall({Color? color}) =>
       _role(24, FontWeight.w700, 1.2, -0.3, color);
 
-  /// Sheet and dialog titles (t-title-l).
   static TextStyle titleLarge({Color? color}) =>
       _role(20, FontWeight.w600, 1.3, -0.2, color);
 
-  /// Section titles and card hero titles (t-title).
   static TextStyle titleMedium({Color? color}) =>
       _role(17, FontWeight.w700, 1.35, -0.2, color);
 
-  /// Centered navigation titles, rendered by the page headers only.
   static TextStyle navTitle({Color? color}) =>
       _role(17, FontWeight.w600, 1.35, -0.1, color);
 
-  /// Bottom sheet title.
   static TextStyle sheetTitle({Color? color}) =>
       _role(17, FontWeight.w600, null, 0, color);
 
-  /// Card and row titles (t-title-s).
   static TextStyle titleSmall({Color? color}) =>
       _role(15, FontWeight.w600, 1.4, 0, color);
 
-  static TextStyle meditationTileTitle({Color? color}) =>
-      _role(15, FontWeight.w600, 1.3, 0, color);
-
-  /// Reading text, inputs and chat messages (t-body-l).
   static TextStyle bodyLarge({Color? color}) =>
       _role(16, FontWeight.w400, 1.5, 0, color);
 
-  /// Card bodies and quotes (t-body).
   static TextStyle bodyMedium({Color? color}) =>
       _role(14, FontWeight.w400, 1.45, 0, color);
 
-  /// Secondary and meta text. Medium weight: 12 pt Regular strokes are too
-  /// thin to keep secondary greys readable on glass (t-body-s).
   static TextStyle bodySmall({Color? color}) =>
       _role(12, FontWeight.w500, 1.35, 0, color);
   static TextStyle profileFootnote({Color? color}) =>
       _role(12, FontWeight.w400, 1.45, 0, color);
 
-  /// The composer question, entry excerpts and search notes (14/1.5).
   static TextStyle journalLine({Color? color}) =>
       _role(14, FontWeight.w400, 1.5, 0, color);
 
-  /// A Journal entry read in full (16/1.7).
   static TextStyle readingBody({Color? color}) =>
       _role(16, FontWeight.w400, 1.7, 0, color);
 
-  /// The body being written in the editor (16/1.75).
   static TextStyle writingBody({Color? color}) =>
       _role(16, FontWeight.w400, 1.75, 0, color);
 
-  /// The date at the top of the editor (14/600).
   static TextStyle editorDate({Color? color}) =>
       _role(14, FontWeight.w600, null, 0, color);
 
-  /// Small pills: privacy badge, month filter, and reading mood (12/600).
   static TextStyle pillLabel({Color? color}) =>
       _role(12, FontWeight.w600, null, 0, color);
 
-  /// Editor's writing prompt chip (12/500, line height 1.5).
   static TextStyle promptChip({Color? color}) =>
       _role(12, FontWeight.w500, 1.5, 0, color);
 
-  /// Button labels and the default dialog action.
   static TextStyle labelLarge({Color? color}) =>
       _role(15, FontWeight.w600, null, 0.2, color);
 
-  /// Small buttons in the response card and sheets.
   static TextStyle buttonSmall({Color? color}) =>
       _role(13, FontWeight.w600, null, 0.2, color);
 
-  /// The other actions of a dialog, lighter than the default one.
   static TextStyle dialogAction({Color? color}) =>
       _role(15, FontWeight.w400, null, 0.2, color);
 
-  /// Chips, short labels and small values (t-label-m, chip).
   static TextStyle labelMedium({Color? color}) =>
       _role(13, FontWeight.w600, null, 0, color);
 
-  /// Section labels above a group, and the home date.
   static TextStyle overline({Color? color}) =>
       _role(13, FontWeight.w700, 1.2, 0.6, color);
 
-  /// Top-bar date button.
   static TextStyle navDate({Color? color}) =>
       _role(15, FontWeight.w600, null, 0, color);
 
-  /// Counts in the streak/flowers/outfit capsule.
   static TextStyle capsuleValue({Color? color}) =>
       _role(14, FontWeight.w600, null, 0, color);
 
-  /// Words following each capsule count, such as days and flowers.
   static TextStyle capsuleSuffix({Color? color}) =>
       _role(14, FontWeight.w500, null, 0, color);
 
-  /// Small mood labels need semibold strokes to stay readable on the scene.
   static TextStyle moodLabel({Color? color}) =>
       _role(11, FontWeight.w600, null, 0, color);
 
-  /// The selected mood face label, one weight up.
   static TextStyle moodLabelSelected({Color? color}) =>
       _role(11, FontWeight.w700, null, 0, color);
 
-  /// Ritual tile title.
-  static TextStyle ritualTitle({Color? color}) =>
-      _role(13, FontWeight.w600, 1.25, 0, color);
-
-  /// Ritual tile detail line.
   static TextStyle ritualDetail({Color? color}) =>
       _role(11, FontWeight.w500, null, 0, color);
 
-  /// Captions and dock labels. 11 pt is the smallest text the app renders
-  /// (t-caption).
   static TextStyle labelSmall({Color? color}) =>
       _role(11, FontWeight.w500, null, 0.4, color);
 
   static TextStyle dockLabel({Color? color}) =>
       _role(11, FontWeight.w500, null, 0, color);
 
-  static TextStyle gardenCaption({Color? color}) =>
-      _role(12, FontWeight.w600, 1.35, 0, color);
-
-  /// Tags and badges.
-  static TextStyle badge({Color? color}) =>
-      _role(11, FontWeight.w700, 1.3, 0.4, color);
-
-  /// Monospace debug output.
   static TextStyle code({Color? color}) => TextStyle(
     fontFamily: 'monospace',
     fontSize: 12,
@@ -176,8 +124,6 @@ class AppTextStyles {
     color: color,
   );
 
-  /// Material's text roles, so widgets that read `Theme.textTheme` follow
-  /// the same scale.
   static TextTheme textTheme(Color primary, Color secondary) => TextTheme(
     headlineMedium: headlineMedium(color: primary),
     headlineSmall: headlineSmall(color: primary),

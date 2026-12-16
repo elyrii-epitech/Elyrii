@@ -7,10 +7,8 @@ import '../../../../core/network/api_exception.dart';
 import '../../data/models/journal_entry_model.dart';
 import '../../data/repositories/journal_repository.dart';
 
-/// Kept for backward compatibility — re-exports the model under old name
 typedef JournalEntry = JournalEntryModel;
 
-/// Provider managing journal state.
 class JournalProvider extends ChangeNotifier {
   final JournalRepository _repository;
   final VoidCallback? onEntrySaved;
@@ -36,10 +34,11 @@ class JournalProvider extends ChangeNotifier {
        _repository = repository ?? JournalRepository(client: client!),
        _ownsRepository = repository == null;
 
-  /// Load entries from the backend
   final Map<(DateTime?, DateTime?), Future<void>> _loads = {};
   int _loadVersion = 0;
   int _mutationVersion = 0;
+  int _createdCount = 0;
+  int get createdCount => _createdCount;
   bool _loadingMore = false;
   bool get loadingMore => _loadingMore;
   bool get hasMore => _repository.hasMore;
@@ -59,6 +58,26 @@ class JournalProvider extends ChangeNotifier {
     resetSession();
   }
 
+  String? _latestDraft;
+  String? get latestDraft => _latestDraft;
+  int _draftVersion = 0;
+
+  Future<void> _refreshDraft() async {
+    final session = _sessionVersion;
+    final version = ++_draftVersion;
+    try {
+      final owner = _owner ?? await _repository.currentOwner;
+      if (owner == null || session != _sessionVersion) return;
+      final key = await _repository.store.latestNewDraft(owner);
+      if (session == _sessionVersion &&
+          version == _draftVersion &&
+          _latestDraft != key) {
+        _latestDraft = key;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>?> readDraft(String key) async {
     final owner = _owner ?? await _repository.currentOwner;
     return owner == null ? null : _repository.store.readDraft(owner, key);
@@ -69,11 +88,25 @@ class JournalProvider extends ChangeNotifier {
     final owner = _owner ?? await _repository.currentOwner;
     if (owner == null || _disposed || revision != _sessionVersion) return;
     await _repository.store.saveDraft(owner, key, value);
+    if (revision == _sessionVersion &&
+        (key == 'new' || key.startsWith('new:'))) {
+      _draftVersion++;
+      if (_latestDraft != key) {
+        _latestDraft = key;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> deleteDraft(String key) async {
+    final session = _sessionVersion;
     final owner = _owner ?? await _repository.currentOwner;
-    if (owner != null) await _repository.store.deleteDraft(owner, key);
+    if (owner == null || session != _sessionVersion || _disposed) return;
+    await _repository.store.deleteDraft(owner, key);
+    if (session == _sessionVersion &&
+        (key == 'new' || key.startsWith('new:'))) {
+      await _refreshDraft();
+    }
   }
 
   Future<List<Map<String, dynamic>>> exportDrafts() async {
@@ -93,10 +126,11 @@ class JournalProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Logout also invalidates requests still using the previous credentials.
   void resetSession() {
     _sessionVersion++;
     _loadVersion++;
+    _latestDraft = null;
+    _createdCount = 0;
     _loads.clear();
     _entries = [];
     _sortedEntries = const [];
@@ -112,6 +146,7 @@ class JournalProvider extends ChangeNotifier {
     final key = (startDate, endDate);
     final existing = _loads[key];
     if (existing != null) return existing;
+    unawaited(_refreshDraft());
     late final Future<void> request;
     request = _loadEntries(startDate: startDate, endDate: endDate).whenComplete(
       () {
@@ -137,7 +172,7 @@ class JournalProvider extends ChangeNotifier {
         return;
       }
       final known = _entries.map((entry) => entry.id).toSet();
-      _entries.addAll(page.where((entry) => !known.contains(entry.id)));
+      _entries.addAll(page.where((entry) => known.add(entry.id)));
       _updateSortedEntries();
     } catch (e) {
       if (session == _sessionVersion) {
@@ -179,12 +214,8 @@ class JournalProvider extends ChangeNotifier {
       notifyListeners();
       final entries = await pending;
       if (version != _loadVersion || mutation != _mutationVersion) return;
-      // Decoded pages are unmodifiable; creation, edits and deletion patch
-      // this list in place.
       _entries = List.of(entries);
       _updateSortedEntries();
-      _isLoading = false;
-      notifyListeners();
     } catch (e) {
       if (version != _loadVersion || mutation != _mutationVersion) return;
       _error = e is ApiException
@@ -199,9 +230,8 @@ class JournalProvider extends ChangeNotifier {
   }
 
   void _updateSortedEntries() {
-    final sorted = List<JournalEntryModel>.from(_entries);
-    sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    _sortedEntries = List.unmodifiable(sorted);
+    _entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _sortedEntries = List.unmodifiable(_entries);
   }
 
   Future<JournalEntryModel?> createEntry({
@@ -221,6 +251,7 @@ class JournalProvider extends ChangeNotifier {
       );
       if (session != _sessionVersion) return null;
       _mutationVersion++;
+      if (!_entries.any((existing) => existing.id == entry.id)) _createdCount++;
       _entries.removeWhere((existing) => existing.id == entry.id);
       _entries.add(entry);
       _error = null;

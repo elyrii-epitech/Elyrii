@@ -12,7 +12,6 @@ import '../models/mascot_model.dart';
 import '../models/mascot_appearance.dart';
 import '../models/mascot_accessory.dart';
 
-/// Account-scoped local schema/migration and remote DTO boundary for the studio.
 class MascotRepository {
   MascotRepository({this._client});
   final ApiClient? _client;
@@ -32,8 +31,6 @@ class MascotRepository {
     final theme = prefs.getString(_themeBase);
     final appearance = prefs.getString(_appearanceBase);
     if (cosmetics == null && theme == null && appearance == null) return;
-    // Claim legacy preferences even when this account already has a scoped
-    // cache, so another account cannot inherit them on a later launch.
     await prefs.setString('elyrii_mascot_legacy_owner', scope);
     if (prefs.containsKey(_key(_storageBase, scope)) ||
         prefs.containsKey(_key(_themeBase, scope)) ||
@@ -78,8 +75,6 @@ class MascotRepository {
         scope == 'guest' &&
         prefs.getString('elyrii_mascot_legacy_owner') == null;
 
-    // Unscoped preferences are read only by the guest preview. A restored
-    // authenticated account may explicitly claim its legacy cache once.
     final savedTheme =
         prefs.getString(_key(_themeBase, scope)) ??
         (legacyGuest ? prefs.getString(_themeBase) : null);
@@ -110,8 +105,6 @@ class MascotRepository {
       }
     }
 
-    // Lucas's original studio saved only locally. Upload that cache once
-    // before accepting a default server look during the first upgrade.
     if (!isCurrent()) return (model: null, pending: false);
     if (needsUpgrade) {
       if (needsSync) {

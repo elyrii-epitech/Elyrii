@@ -3,8 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../../features/mascot/data/models/mascot_appearance.dart';
 import '../config/mascot_3d_config.dart';
 
-/// Everything the mascot canvas shows at rest: material look, fitted
-/// accessory and camera framing. Equal looks render the same pixels.
 @immutable
 final class MascotLook {
   const MascotLook({
@@ -29,15 +27,9 @@ final class MascotLook {
 
   final MascotAppearance appearance;
   final String? accessoryVariant;
-
-  /// model-viewer `camera-orbit`; null keeps its automatic framing.
   final String? cameraOrbit;
-
-  /// model-viewer `camera-target`; null keeps its automatic framing.
   final String? cameraTarget;
 
-  /// Canonical form: colors in [MascotColorPart] order, so equal looks
-  /// always serialize to the same text.
   Map<String, Object?> toJson() => {
     'colors': {
       for (final part in MascotColorPart.values)

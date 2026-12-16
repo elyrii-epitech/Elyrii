@@ -10,6 +10,9 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../dashboard/data/accueil_activities.dart';
+import '../../../dashboard/domain/accueil_content.dart'
+    show breathingRitualDuration;
 import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../controllers/meditation_controller.dart';
 import '../widgets/meditation_session_view.dart';
@@ -27,12 +30,18 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
     with WidgetsBindingObserver {
   bool _summaryOpen = false;
   bool _exitOpen = false;
+  Future<bool> Function()? _completeBreathing;
   bool _finishedObserved = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.controller.selectedBreathingType != null) {
+      _completeBreathing = context.read<AccueilActivities?>()?.completionFor(
+        AccueilRitual.breathe,
+      );
+    }
     widget.controller.addListener(_onChanged);
     if (widget.controller.isFinished) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
@@ -54,6 +63,12 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
     }
     if (widget.controller.isFinished && !_finishedObserved) {
       _finishedObserved = true;
+      final elapsed =
+          widget.controller.selectedDuration.inSeconds -
+          widget.controller.remainingSeconds;
+      if (elapsed >= breathingRitualDuration.inSeconds) {
+        unawaited(_completeBreathing?.call());
+      }
       context.read<MascotProvider>().react(MascotAnimations.settle);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _showSummary();
@@ -158,7 +173,7 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: SectionSkyBackdrop(scene: SectionSkyScene.water),
+            child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
           ),
           if (!widget.controller.isSetup)
             Positioned.fill(

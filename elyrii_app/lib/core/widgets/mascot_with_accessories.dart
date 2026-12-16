@@ -16,8 +16,6 @@ import '../../features/mascot/data/models/mascot_accessory.dart';
 import '../../features/mascot/data/models/mascot_model.dart';
 import '../../features/mascot/data/models/mascot_appearance.dart';
 
-/// One rigged scene for the bear and its wardrobe. Material variants switch
-/// accessories while the same head/chest controls continue to animate.
 class MascotWithAccessories extends StatelessWidget {
   final Mascot3DConfig config;
   final double width;
@@ -27,11 +25,7 @@ class MascotWithAccessories extends StatelessWidget {
   final int animationTrigger;
   final ValueListenable<double>? breathProgress;
   final MascotModel? mascot;
-
-  /// When false, renders the cached static poster for the current look instead
-  /// of mounting the native 3D WebView surface (e.g. during opacity fades).
   final bool live;
-
   const MascotWithAccessories({
     super.key,
     required this.config,

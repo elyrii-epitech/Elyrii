@@ -1,6 +1,3 @@
-// flutter_3d_controller 2.3.0's public widget hides the model-viewer seek API.
-// Keep the dependency on its implementation in this single adapter. This is
-// the same platform renderer/asset loader, with cancellable play and pose seek.
 // ignore_for_file: implementation_imports
 
 import 'dart:async';
@@ -137,8 +134,6 @@ class MascotModelController extends Flutter3DController {
     );
   }
 
-  /// Keep the editor sharp when the renderer adapts to a slower device.
-  /// Restore its previous global floor when the studio leaves the screen.
   void setStudioRenderQuality(bool enabled) => _sceneCommand(
     enabled
         ? 'if(m.elyriiPreviousRenderScale===undefined){'

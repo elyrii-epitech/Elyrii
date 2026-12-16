@@ -115,7 +115,7 @@ class PromptTests(unittest.TestCase):
             with open(output, "w") as file: json.dump({"kind": "pinned-tokenizer prompt evaluation" if os.getenv("CHAT_EVAL_TOKENIZER_DIR") else "mock-tokenizer regression, not live-model evaluation", "measurements": measurements}, file, indent=2)
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):
-    async def exercise(self, enabled, refresh_status=200, fresh=None, window=4096, message="CURRENT_UNIQUE", envelope=True, queued_sections=None):
+    async def exercise(self, enabled, refresh_status=200, fresh=None, window=4096, message="CURRENT_UNIQUE", envelope=True, queued_sections=None, chat_status=200):
         bridge = object.__new__(AiBridge)
         bridge.context_enabled = enabled; bridge.budget = budget(window); bridge.system_prompt = "Trusted instructions"
         bridge.producer = AsyncMock(); calls = []
@@ -123,7 +123,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             calls.append((request.url.path, json.loads(request.content) if request.content else None))
             if request.url.path == "/api/tags": return httpx.Response(200, json={"models": [{"name": "test-model", "digest": "a" * 64}]})
             if request.url.path == "/api/generate": return httpx.Response(200, json={"done": True, "response": "Budgeted reply", "eval_count": 2})
-            return httpx.Response(200, json={"message": {"content": "Ordinary reply"}})
+            return httpx.Response(chat_status, json={"message": {"content": "Ordinary reply"}})
         async with httpx.AsyncClient(base_url="http://ollama.test", transport=httpx.MockTransport(handler)) as client, httpx.AsyncClient(base_url="http://server.test",
                 transport=httpx.MockTransport(lambda _: httpx.Response(refresh_status, json=fresh or {}))) as context_client:
             bridge.client = client; bridge.context_client = context_client
@@ -131,16 +131,23 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                     "history": [{"role": "user", "message": "STALE_HISTORY"}]}
             if envelope: data["context"] = {"version": 1, "ticket": "ticket", "sections": queued_sections if queued_sections is not None else {"secret": "STALE_CONTEXT"}}
             await bridge.process_message(data, "request")
-        return calls, bridge.producer.send_and_wait.call_args.args[1]["response"]
+        self.published = bridge.producer.send_and_wait.call_args.args[1]
+        return calls, self.published["response"]
 
     async def test_disabled_flag_restores_chat_and_ignores_context_envelope(self):
         calls, reply = await self.exercise(False)
         self.assertEqual(calls[0][0], "/api/chat"); self.assertEqual(reply, "Ordinary reply")
+        self.assertEqual(self.published["outcome"], "reply")
+
+    async def test_inference_failure_is_an_error_outcome_not_a_reply(self):
+        _, reply = await self.exercise(False, chat_status=500)
+        self.assertIn("erreur temporaire", reply); self.assertEqual(self.published["outcome"], "error")
 
     async def test_refresh_failure_or_deleted_source_never_uses_queued_context(self):
         for status in [410, 503, 401]:
             calls, reply = await self.exercise(True, status)
             self.assertEqual(calls, []); self.assertIn("nouveau message", reply)
+            self.assertEqual(self.published["outcome"], "error")
 
     async def test_retrieval_failure_preserves_budgeted_current_input_chat(self):
         fresh = {"version": 1, "userId": "owner", "conversationId": "a", "sourceMessageId": "current", "query": "CURRENT_UNIQUE", "sections": None}
@@ -152,3 +159,5 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_oversized_current_input_returns_explicit_response_without_inference(self):
         calls, reply = await self.exercise(True, message="word " * 2000, envelope=False, window=512)
         self.assertEqual(calls, []); self.assertIn("trop long", reply)
+        # A final answer: retrying the same text cannot succeed, so it is saved as the reply.
+        self.assertEqual(self.published["outcome"], "reply")

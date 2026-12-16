@@ -1,13 +1,12 @@
 flutter_native_splash:
-  color: "#141314"
+  color: "#FFFFFF"
   image: assets/splash_icon.png
-  color_dark: "#141314"
-  image_dark: assets/splash_icon.png
+  color_dark: "#FFFFFF"
   android_gravity: center
+  android_screen_orientation: portrait
   ios_content_mode: center
   android_12:
-    color: "#141314"
+    color: "#FFFFFF"
     image: assets/splash_icon.png
-    color_dark: "#141314"
-    image_dark: assets/splash_icon.png
+    color_dark: "#FFFFFF"
   web: false

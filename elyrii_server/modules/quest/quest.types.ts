@@ -23,6 +23,7 @@ export interface ConditionProgress {
     target: number;
     completed: boolean;
     updatedAt: string;
+    startedAt?: string;
 }
 
 /** Map de la progression par index de condition : "condition_0", "condition_1", etc. */

@@ -6,42 +6,51 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/accessible_action.dart';
+import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/atmosphere.dart';
+import '../../../../core/widgets/document_link.dart';
+import '../../../../core/widgets/glass_bar_button.dart';
+import '../../../../core/widgets/mascot_contact_shadow.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/night_painter.dart';
 import '../../../dashboard/data/accueil_activities.dart';
 import '../../../mascot/data/models/mascot_model.dart';
 
-Future<void> showArrivalInfo(BuildContext context, String title, String copy) =>
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppSheetRoute<void>(
-        reduced: MediaQuery.disableAnimationsOf(context),
-        builder: (sheetContext) => AppSheetPanel(
-          title: title,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                copy,
-                style: AppTextStyles.bodyMedium(color: context.textSecondary),
-              ),
-              const SizedBox(height: AppDimensions.spacing24),
-              ArrivalButton(
-                label: 'Compris',
-                onPressed: () => Navigator.pop(sheetContext),
-              ),
-            ],
+Future<void> showArrivalInfo(
+  BuildContext context,
+  String title,
+  String copy, {
+  Uri? document,
+}) => Navigator.of(context, rootNavigator: true).push<void>(
+  AppSheetRoute<void>(
+    reduced: MediaQuery.disableAnimationsOf(context),
+    builder: (sheetContext) => AppSheetPanel(
+      title: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            copy,
+            style: AppTextStyles.bodyMedium(color: context.textSecondary),
           ),
-        ),
+          if (document != null) DocumentLink(document),
+          const SizedBox(height: AppDimensions.spacing24),
+          ArrivalButton(
+            label: 'Compris',
+            onPressed: () => Navigator.pop(sheetContext),
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+);
 
 void showArrivalSteps(BuildContext context) => showArrivalInfo(
   context,
   'Configurer Elyrii',
-  'Choisis ton prénom, ton objectif, ton humeur et l’apparence d’Elyrii. Les questions sont facultatives.',
+  'Complète ton profil, choisis ton objectif, ton humeur et l’apparence d’Elyrii. Toutes les questions sont facultatives.',
 );
 
 class ArrivalScene extends StatelessWidget {
@@ -61,53 +70,144 @@ class ArrivalScene extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final compact =
+        MediaQuery.textScalerOf(context).scale(17) > 20 ||
+        MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth;
+    if (launch) {
+      return LayoutBuilder(
+        builder: (context, box) {
+          final height = box.maxHeight.clamp(0.0, box.maxWidth * 1.36);
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          final sky = AppColors.sectionSky(dark);
+          final ground = AppColors.sectionBody(dark);
+          final size = (height * .7).clamp(
+            0.0,
+            AppDimensions.arrivalLaunchHero,
+          );
+          final feet = height * (1 - _meadowLine);
+          final head = feet + size * .7;
+          return ColoredBox(
+            color: sky,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: height,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const Atmosphere(
+                        Landscape.meadow,
+                        alignment: _meadowAlignment,
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, .19, .86, 1],
+                            colors: [
+                              sky,
+                              sky.withValues(alpha: 0),
+                              ground.withValues(alpha: 0),
+                              ground,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (size > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: feet - size * _footInset,
+                    child: Center(child: _character(context, size)),
+                  ),
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top,
+                  left: AppDimensions.spacing24,
+                  right: AppDimensions.spacing24,
+                  bottom: head + AppDimensions.spacing12,
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'elyrii',
+                        style: AppTextStyles.wordmark(
+                          color: context.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    final size =
+        AppDimensions.arrivalHeroSize - (compact ? AppDimensions.spacing48 : 0);
+    final meadow = decor == MascotDecor.arches;
     return Stack(
       fit: StackFit.expand,
       children: [
-        RepaintBoundary(
-          child: CustomPaint(
-            painter: AccueilScenePainter(decor: decor, dark: dark),
-          ),
-        ),
+        if (meadow)
+          const Atmosphere(Landscape.meadow, alignment: _meadowAlignment)
+        else
+          AccueilScene(decor: decor),
         Positioned(
-          top: launch
-              ? AppDimensions.arrivalLaunchTop
-              : AppDimensions.arrivalHeroTop,
+          top: meadow
+              ? AppDimensions.arrivalSceneHeight * _meadowLine -
+                    size * (1 - _footInset)
+              : AppDimensions.arrivalSheetTop - size,
           left: 0,
           right: 0,
-          child: Center(
-            child: Transform.translate(
-              offset: Offset(0, hop),
-              child: MascotWithAccessories(
-                config: const Mascot3DConfig(),
-                width: launch
-                    ? AppDimensions.arrivalLaunchHero
-                    : AppDimensions.arrivalHeroSize,
-                height: launch
-                    ? AppDimensions.arrivalLaunchHero
-                    : AppDimensions.arrivalHeroSize,
-                mascot: mascot ?? _defaultMascot,
-                animation: reaction == 0
-                    ? MascotAnimations.idle
-                    : MascotAnimations.greet,
-                animationTrigger: reaction,
-              ),
-            ),
-          ),
+          child: Center(child: _character(context, size)),
         ),
-        if (launch)
+      ],
+    );
+  }
+
+  static const _meadowLine = .83;
+  static const _meadowAlignment = Alignment(0, 2 * _meadowLine - 1);
+  static const _footInset = .115;
+
+  Widget _character(BuildContext context, double size) {
+    final shadowWidth = size * .48;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
           Positioned(
-            top: AppDimensions.arrivalWordTop,
-            left: 0,
-            right: 0,
-            child: Text(
-              'elyrii',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.wordmark(color: context.textPrimary),
+            bottom: size * _footInset - shadowWidth * .09,
+            child: MascotContactShadow(
+              width: shadowWidth,
+              elevation: -hop / AppDimensions.accueilHopDistance,
+              isDark: Theme.of(context).brightness == Brightness.dark,
             ),
           ),
-      ],
+          Transform.translate(
+            offset: Offset(0, hop),
+            child: MascotWithAccessories(
+              config: const Mascot3DConfig(),
+              width: size,
+              height: size,
+              mascot: mascot ?? _defaultMascot,
+              animation: reaction == 0
+                  ? MascotAnimations.idle
+                  : MascotAnimations.greet,
+              animationTrigger: reaction,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -165,7 +265,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
-      backgroundColor: dark ? AppColors.scaffoldDark : AppColors.scaffoldLight,
+      backgroundColor: AppColors.sectionBody(dark),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -179,6 +279,13 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                     child: CustomPaint(painter: NightPainter(dark)),
                   ),
                 ),
+                if (!widget.scene)
+                  const SizedBox(
+                    height:
+                        AppDimensions.arrivalResetTop +
+                        AppDimensions.sectionBodyOverlap,
+                    child: Atmosphere(Landscape.stones),
+                  ),
                 if (widget.scene)
                   AnimatedBuilder(
                     animation: _sceneMotion,
@@ -192,7 +299,11 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                               (1 - offset / AppDimensions.arrivalHeroFadeRange)
                                   .clamp(0, 1),
                           child: SizedBox(
-                            height: AppDimensions.arrivalSceneHeight,
+                            height:
+                                AppDimensions.arrivalSceneHeight +
+                                (widget.bubble == null
+                                    ? 0
+                                    : AppDimensions.spacing48),
                             child: ArrivalScene(
                               decor: widget.decor,
                               mascot: widget.mascot,
@@ -209,9 +320,8 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                   ),
                 SingleChildScrollView(
                   controller: _scroll,
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -239,7 +349,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                             ),
                             decoration: BoxDecoration(
                               color: dark
-                                  ? AppColors.cardDark
+                                  ? AppColors.sheetDark
                                   : AppColors.cardLight,
                               borderRadius: BorderRadius.circular(
                                 AppDimensions.radius18,
@@ -264,9 +374,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                           AppDimensions.spacing48,
                         ),
                         decoration: BoxDecoration(
-                          color: widget.scene
-                              ? AppColors.sectionBody(dark)
-                              : Colors.transparent,
+                          color: AppColors.sectionBody(dark),
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(AppDimensions.radius30),
                           ),
@@ -282,9 +390,11 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                     animation: _scroll,
                     builder: (context, _) {
                       final band =
-                          !widget.scene ||
-                          (_scroll.hasClients &&
-                              _scroll.offset > widget.scrollThreshold);
+                          _scroll.hasClients &&
+                          _scroll.offset >
+                              (widget.scene
+                                  ? widget.scrollThreshold
+                                  : AppDimensions.spacing24);
                       return AnimatedContainer(
                         duration: reduced ? Duration.zero : AppMotion.bandFade,
                         curve: AppMotion.accueilEase,
@@ -299,28 +409,39 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                         ),
                         child: Row(
                           children: [
-                            IconButton(
+                            GlassBarButton(
                               tooltip: 'Retour',
                               onPressed: widget.onBack,
-                              icon: const Icon(Icons.arrow_back_rounded),
+                              icon: Icons.chevron_left_rounded,
                             ),
                             Expanded(
-                              child: TextButton(
-                                onPressed: widget.onInfo,
-                                child: Text(
-                                  widget.title,
-                                  style: AppTextStyles.navTitle(
-                                    color: context.textPrimary,
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.4,
+                                child: TextButton(
+                                  style: widget.scene
+                                      ? null
+                                      : TextButton.styleFrom(
+                                          backgroundColor:
+                                              AppColors.sectionBody(dark)
+                                                  .withValues(alpha: .85),
+                                        ),
+                                  onPressed: widget.onInfo,
+                                  child: Text(
+                                    widget.title,
+                                    style: AppTextStyles.navTitle(
+                                      color: context.textPrimary,
+                                    ),
+                                    textAlign: TextAlign.center,
                                   ),
-                                  textAlign: TextAlign.center,
                                 ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'À propos de cette étape',
-                              onPressed: widget.onInfo,
-                              icon: const Icon(Icons.info_outline_rounded),
-                            ),
+                            if (widget.onInfo != null)
+                              GlassBarButton(
+                                tooltip: 'À propos de cette étape',
+                                onPressed: widget.onInfo!,
+                                icon: Icons.info_outline_rounded,
+                              ),
                           ],
                         ),
                       );
@@ -334,6 +455,20 @@ class _ArrivalFrameState extends State<ArrivalFrame>
       ),
     );
   }
+}
+
+bool validateArrivalForm(FormState form) {
+  final invalid = form.validateGranularly();
+  if (invalid.isEmpty) return true;
+  final first = invalid.first;
+  first.context
+      .findAncestorStateOfType<_ArrivalFieldState>()
+      ?._focus
+      .requestFocus();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (first.mounted) Scrollable.ensureVisible(first.context, alignment: .25);
+  });
+  return false;
 }
 
 class ArrivalField extends StatefulWidget {
@@ -370,6 +505,14 @@ class ArrivalField extends StatefulWidget {
 
 class _ArrivalFieldState extends State<ArrivalField> {
   bool _visible = false;
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -378,6 +521,7 @@ class _ArrivalFieldState extends State<ArrivalField> {
       borderSide: BorderSide.none,
     );
     return TextFormField(
+      focusNode: _focus,
       controller: widget.controller,
       enabled: widget.enabled,
       obscureText: widget.password && !_visible,

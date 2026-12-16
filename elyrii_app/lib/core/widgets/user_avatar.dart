@@ -1,21 +1,21 @@
-import 'local_avatar_image.dart';
-
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
 import '../constants/avatar_options.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
+import '../theme/app_text_styles.dart';
+import 'elyrii_mark.dart';
+import 'local_avatar_image.dart';
 
-/// Reusable user avatar widget. Displays the Elyrii mascot when [pfp] is null,
-/// empty, or the mascot marker; otherwise displays a network or local image.
 class UserAvatar extends StatelessWidget {
   final String? pfp;
+  final String? name;
   final double size;
   final bool showBorder;
-
   const UserAvatar({
     super.key,
     this.pfp,
+    this.name,
     this.size = 48,
     this.showBorder = true,
   });
@@ -23,10 +23,6 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final useMascot = isMascotAvatar(pfp);
-    final isLocalFile = pfp != null && isLocalAvatarPath(pfp!);
-    final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
-
     return Container(
       width: size,
       height: size,
@@ -50,49 +46,66 @@ class UserAvatar extends StatelessWidget {
             shape: BoxShape.circle,
             color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
           ),
-          child: ClipOval(
-            child: useMascot
-                ? Image.asset(
-                    'assets/splash_icon.png',
-                    fit: BoxFit.cover,
-                    cacheWidth: decodeSize,
-                    cacheHeight: decodeSize,
-                  )
-                : isLocalFile
-                ? LocalAvatarImage(
-                    path: localAvatarFilePath(pfp!),
-                    decodeSize: decodeSize,
-                  )
-                : Image.network(
-                    pfp!,
-                    cacheWidth: decodeSize,
-                    cacheHeight: decodeSize,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-                      return Center(
-                        child: SizedBox(
-                          width: size * 0.3,
-                          height: size * 0.3,
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(
-                              AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      return Image.asset(
-                        'assets/splash_icon.png',
-                        fit: BoxFit.cover,
-                      );
-                    },
-                  ),
-          ),
+          child: ClipOval(child: _portrait(context)),
         ),
       ),
+    );
+  }
+
+  Widget _portrait(BuildContext context) {
+    final path = pfp;
+    if (name != null && (path == null || path.isEmpty)) {
+      final words = name
+          ?.trim()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .toList();
+      final initials = words == null || words.isEmpty
+          ? ''
+          : [
+              words.first,
+              if (words.last != words.first) words.last,
+            ].map((w) => w.characters.first).join().toUpperCase();
+
+      return Center(
+        child: initials.isEmpty
+            ? const Icon(Icons.person_outline_rounded)
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  initials,
+                  style: size > AppDimensions.spacing48
+                      ? AppTextStyles.titleLarge(color: context.textPrimary)
+                      : AppTextStyles.titleSmall(color: context.textPrimary),
+                ),
+              ),
+      );
+    }
+    if (path == null || isMascotAvatar(path)) return ElyriiMark(size: size);
+    final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+    if (isLocalAvatarPath(path)) {
+      return LocalAvatarImage(
+        path: localAvatarFilePath(path),
+        decodeSize: decodeSize,
+      );
+    }
+    final asset = avatarOptionFromPfp(path)?.asset;
+    if (asset != null) {
+      return Image.asset(
+        asset,
+        cacheWidth: decodeSize,
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+      );
+    }
+    return Image.network(
+      path,
+      cacheWidth: decodeSize,
+      cacheHeight: decodeSize,
+      fit: BoxFit.cover,
+      frameBuilder: (context, child, frame, sync) =>
+          frame == null ? ElyriiMark(size: size) : child,
+      errorBuilder: (_, _, _) => ElyriiMark(size: size),
     );
   }
 }

@@ -9,13 +9,9 @@ import '../theme/app_dimensions.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_text_styles.dart';
 
-/// The app's single modal route: sheets slide up over a veil, the Accueil
-/// calendar drops from the bar, and reduced motion only fades.
 class AppSheetRoute<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
   final bool reduced;
-
-  /// Previews such as the dressing keep the page visible behind the sheet.
   final bool transparentVeil;
   final bool calendar;
   final bool dragDismissible;
@@ -159,7 +155,6 @@ class _SheetDragDismiss extends StatefulWidget {
   final Widget child;
   final bool reduced;
   final bool Function()? canDismiss;
-
   const _SheetDragDismiss({
     required this.child,
     required this.reduced,
@@ -241,7 +236,6 @@ class _SheetDragDismissState extends State<_SheetDragDismiss>
 
   bool _scroll(ScrollNotification notification) {
     if (_pointer != null && notification is ScrollStartNotification) {
-      // A scroll that starts below the top must never dismiss its sheet.
       _blocked =
           notification.metrics.axis != Axis.vertical ||
           notification.metrics.extentBefore > 0;
@@ -290,12 +284,9 @@ class AppSheetDragHandle extends StatelessWidget {
   );
 }
 
-/// The standard opaque sheet with safe content above the home indicator.
 class AppSheetPanel extends StatelessWidget {
   final String title;
   final Widget child;
-
-  /// Non-scrollable children own their bottom safe-area inset.
   final bool scrollable;
   const AppSheetPanel({
     super.key,

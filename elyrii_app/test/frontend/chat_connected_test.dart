@@ -109,7 +109,6 @@ void main() {
     final conversation = chat.activeSessionId!;
     final firstReplyId = chat.messages.last.id;
 
-    // HTTP preflight shares the real native refresh implementation.
     await chat.disconnect();
     final oldRefresh = await storage.getRefreshToken();
     final token = (await storage.getAccessToken())!;
@@ -127,7 +126,6 @@ void main() {
     expect(chat.messages.length, 4);
     await chat.flushed;
 
-    // A brand-new SQLite store proves retrieval from the backend, not a cache.
     chat.dispose();
     await chat.flushed;
     await history.close();
