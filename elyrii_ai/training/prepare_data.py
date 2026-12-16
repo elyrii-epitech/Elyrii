@@ -474,7 +474,7 @@ def main():
     parser.add_argument("--curated_file", default=str(CURATED_FILE), help="Curated FR/EN examples (JSONL)")
     parser.add_argument("--allow_unreviewed_curated", action="store_true",
                         help="Include curated rows not marked reviewed=true. Dry runs only.")
-    parser.add_argument("--curated_repeat", type=int, default=6, help="Times each curated example appears in train.")
+    parser.add_argument("--curated_repeat", type=int, default=12, help="Times each curated example appears in train.")
     parser.add_argument("--ed_max_conversations", type=int, default=2500,
                         help="Cap on EmpatheticDialogues conversations (-1 for no cap).")
     parser.add_argument("--ed_min_reply_words", type=int, default=6)
