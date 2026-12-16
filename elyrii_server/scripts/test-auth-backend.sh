@@ -23,7 +23,7 @@ fi
 "$postgres_bin/initdb" -D "$runtime/data" --username="$DB_USER" --auth=trust --encoding=UTF8 --locale=C >/dev/null
 "$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT -c timezone=UTC" -w start >/dev/null
 "$postgres_bin/createdb" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$DB_NAME"
-for migration in migrations/0000_existing_schema.sql migrations/0006_native_auth_recovery.sql; do
+for migration in migrations/0000_existing_schema.sql migrations/0006_native_auth_recovery.sql migrations/0013_password_changed_at.sql; do
     "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$migration"
 done
 "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -c 'ALTER TABLE users ADD COLUMN context_generation integer DEFAULT 0 NOT NULL'

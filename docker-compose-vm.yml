@@ -18,6 +18,8 @@ services:
       - SECRET_KEY=${SECRET_KEY:-super-secret-key}
       - REFRESH_SECRET_KEY=${REFRESH_SECRET_KEY:-super-refresh-secret-key}
       - NODE_ENV=development
+      - GOOGLE_CLIENT_ID
+      - GOOGLE_CLIENT_IDS
       - ENABLE_SUMMARIES=${ENABLE_SUMMARIES:-false}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
