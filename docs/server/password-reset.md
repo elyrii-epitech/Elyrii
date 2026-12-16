@@ -78,3 +78,20 @@ Use a protected, untracked env file with `docker compose --env-file <auth.env>`;
 keep the existing deployment env file too when it supplies database/JWT settings.
 The sender and SMTP credentials can be changed independently of the app build.
 For an existing SMTP account, map its authorized sender address to `SMTP_FROM`.
+
+## HTTPS for a VPS IP or domain
+
+On the VPS run `sudo bash scripts/configure-auth-https.sh <public-IP-or-domain>`.
+It provisions an nginx proxy and a trusted Let's Encrypt certificate, preserving
+WebSocket upgrades and large uploads. IP certificates use the short-lived
+profile; `elyrii-https-renew.timer` checks renewal twice daily and reloads nginx.
+State and private keys live under `/var/lib/elyrii-https`, outside the checkout.
+The host is a command argument, so a DNS name can replace the beta IP later.
+The existing HTTP beta port is preserved for previously distributed builds;
+new app builds should use the HTTPS API URL.
+
+The current beta reuses the authorized Match SMTP account via
+`/home/debian/.config/elyrii/auth.env`; no Match account values are committed.
+Change `SMTP_HOST`, port, credentials and `SMTP_FROM` in that protected file and
+recreate the backend container to switch providers. Preserve the existing
+runtime env file because it contains the database and JWT settings.
