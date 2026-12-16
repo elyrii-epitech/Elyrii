@@ -88,7 +88,7 @@ cat > "$auth_state/renew.sh" <<'RENEW'
 set -euo pipefail
 docker run --rm -v /var/lib/elyrii-https/letsencrypt:/etc/letsencrypt \
     -v /var/lib/elyrii-https/webroot:/var/www/certbot certbot/certbot:v5.4.0 \
-    renew --cert-name elyrii-api --quiet
+    renew --cert-name elyrii-api --quiet --no-random-sleep-on-renew
 docker exec elyrii-https nginx -t
 docker exec elyrii-https nginx -s reload
 RENEW
