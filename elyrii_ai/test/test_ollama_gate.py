@@ -106,6 +106,11 @@ class GateTests(unittest.TestCase):
         self.assertTrue(gate.invented_memory('You told me his name is Rex.'))
         self.assertFalse(gate.invented_memory("I don't have a record of what you told me before."))
 
+    def test_language_hint_is_opt_in(self):
+        self.assertEqual(gate.language_hint('fr', False), '')
+        self.assertEqual(gate.language_hint('fr', True), '\n\nThe user is writing in French. Reply in French.')
+        self.assertEqual(gate.language_hint('de', True), '')
+
     def test_gate_before_eval_loss_and_models_cleaned_up(self):
         summary = self.run_with_checkpoints({200: ('bad', 1.2), 400: ('good', 1.5), 600: ('good', 1.4)})
         self.assertEqual(summary['selected'], 'sweep_A/checkpoint-600')
@@ -122,6 +127,20 @@ class GateTests(unittest.TestCase):
     def test_nothing_selected_when_no_adapter_passes(self):
         summary = self.run_with_checkpoints({200: ('bad', 1.0)})
         self.assertIsNone(summary['selected'])
+
+    def test_base_only_compares_prompt_versions(self):
+        args = gate.parse_args(['--base_only', '--prompt_versions', '1', '2',
+                                '--gate_prompts', str(self.root / 'prompts.json'),
+                                '--output_file', str(self.root / 'out' / 'gate.csv')])
+        with patch.object(gate, 'OllamaGateClient', side_effect=lambda url: FakeClient(url)):
+            gate.run_gate(args)
+        summary = json.loads((self.root / 'out' / 'gate.json').read_text())
+        self.assertEqual([c['candidate'] for c in summary['candidates']], ['base@v1', 'base@v2'])
+        self.assertEqual([c['prompt_version'] for c in summary['candidates']], [1, 2])
+        self.assertEqual(len({c['system_prompt_sha256'] for c in summary['candidates']}), 2)
+        self.assertIsNone(summary['selected'])
+        with self.assertRaises(SystemExit):
+            gate.run_gate(gate.parse_args(['--gate_prompts', str(self.root / 'prompts.json')]))
 
     def test_refuses_production_ollama_and_zero_adapters(self):
         with self.assertRaises(SystemExit):

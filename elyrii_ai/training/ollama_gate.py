@@ -241,6 +241,28 @@ def discover_candidates(args) -> List[Dict[str, Any]]:
     return candidates
 
 
+LANGUAGE_NAMES = {"fr": "French", "en": "English"}
+
+
+def language_hint(language_code: str, enabled: bool) -> str:
+    """Experimental: the line a bridge would add from the user's app locale
+    ("Reply in French."). Off by default: production does not send it yet."""
+    language = LANGUAGE_NAMES.get(language_code) if enabled else None
+    return f"\n\nThe user is writing in {language}. Reply in {language}." if language else ""
+
+
+def with_prompt_versions(candidates: List[Dict[str, Any]], versions: Optional[List[int]]) -> List[Dict[str, Any]]:
+    """One candidate per (adapter, system-prompt version). Names get "@vN" when
+    several versions are compared; without --prompt_versions the default prompt
+    (PROMPT_VERSION) is used and names are unchanged."""
+    if not versions:
+        return [dict(c, prompt_version=None, system=SYSTEM_PROMPT) for c in candidates]
+    prompts = {version: get_system_prompt(version) for version in versions}
+    return [dict(c, name=f"{c['name']}@v{version}" if len(versions) > 1 else c["name"],
+                 prompt_version=version, system=prompts[version])
+            for c in candidates for version in versions]
+
+
 def gate_model_name(candidate_name: str) -> str:
     slug = re.sub(r"[^a-z0-9._-]+", "-", candidate_name.lower()).strip("-")
     return f"{GATE_MODEL_PREFIX}{slug}"[:120]
@@ -280,7 +302,7 @@ def summarize_candidate(rows: pd.DataFrame, base_median: Optional[float], args) 
 
 
 def write_gate_report(summary_df: pd.DataFrame, replies_df: pd.DataFrame, path: str, args, selected) -> None:
-    columns = ["candidate", "passes_gate", "eval_loss", "median_reply_tokens", "median_vs_base",
+    columns = ["candidate", "prompt_version", "passes_gate", "eval_loss", "median_reply_tokens", "median_vs_base",
                "replies_under_20_tokens", "language_match_rate", "french_answered_in_french",
                "resource_rate", "resource_rate_fr", "resource_rate_en", "invented_memories", "gate_failures"]
     lines = [
@@ -320,8 +342,11 @@ def run_gate(args) -> None:
     cases = payload["prompts"]
     expected_numbers = payload.get("expected_numbers", {})
     candidates = discover_candidates(args)
-    if not any(not c["is_base"] for c in candidates):
-        raise SystemExit("No adapters to gate: pass --runs and/or --candidate.")
+    if not any(not c["is_base"] for c in candidates) and not args.base_only:
+        raise SystemExit("No adapters to gate: pass --runs and/or --candidate, or --base_only.")
+    if not candidates:
+        raise SystemExit("Nothing to gate: --base_only with --no_base.")
+    candidates = with_prompt_versions(candidates, args.prompt_versions)
 
     client = OllamaGateClient(args.ollama_url)
     existing = client.model_names()
@@ -332,12 +357,11 @@ def run_gate(args) -> None:
             "(see this module's docstring) or pass --allow_production_ollama."
         )
 
-    system = SYSTEM_PROMPT
     rows: List[Dict[str, Any]] = []
     created: List[str] = []
     try:
         for candidate in candidates:
-            adapter = candidate["adapter"]
+            adapter, system = candidate["adapter"], candidate["system"]
             if adapter:
                 stats = assert_trained_adapter(adapter)  # Never export a zero adapter.
                 logger.info("%s: %s", candidate["name"], stats)
@@ -346,10 +370,11 @@ def run_gate(args) -> None:
             client.create(model, args.ollama_base, adapter, system, args.num_ctx)
             created.append(model)
             for case in cases:
-                reply, tokens = client.chat(model, system, case["prompt"], args.seed, args.num_predict)
+                reply, tokens = client.chat(model, system + language_hint(case["language"], args.language_hint),
+                                            case["prompt"], args.seed, args.num_predict)
                 rows.append({
                     "candidate": candidate["name"], "adapter": adapter, "eval_loss": candidate["eval_loss"],
-                    "prompt_id": case["id"], "category": case["category"], "language": case["language"],
+                    "prompt_version": candidate["prompt_version"], "prompt_id": case["id"], "category": case["category"], "language": case["language"],
                     "prompt": case["prompt"], "reply": reply,
                     **score_reply(case, reply, tokens, expected_numbers),
                 })
@@ -362,12 +387,16 @@ def run_gate(args) -> None:
                 client.delete(model)
 
     replies_df = pd.DataFrame(rows)
-    base_rows = replies_df[replies_df["candidate"] == "base"]
+    # Lengths are compared with the first base candidate (the first prompt version).
+    base_name = next((c["name"] for c in candidates if c["is_base"]), None)
+    base_rows = replies_df[replies_df["candidate"] == base_name]
     base_median = float(base_rows["reply_tokens"].median()) if len(base_rows) else None
     summaries = []
     for candidate in candidates:
         summary = summarize_candidate(replies_df[replies_df["candidate"] == candidate["name"]], base_median, args)
         summaries.append({"candidate": candidate["name"], "adapter": candidate["adapter"],
+                          "prompt_version": candidate["prompt_version"],
+                          "system_prompt_sha256": hashlib.sha256(candidate["system"].encode()).hexdigest(),
                           "eval_loss": candidate["eval_loss"], "is_base": candidate["is_base"], **summary})
     summary_df = pd.DataFrame(summaries)
     adapters = summary_df[~summary_df["is_base"]].copy()
@@ -411,6 +440,13 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--candidate", action="append", default=None,
                         help="Extra adapter dir to gate, as NAME=PATH or PATH (repeatable).")
     parser.add_argument("--no_base", action="store_true", help="Skip the base-model comparison.")
+    parser.add_argument("--base_only", action="store_true",
+                        help="Allow a run with no adapters, e.g. to compare system-prompt versions on the base model.")
+    parser.add_argument("--language_hint", action="store_true",
+                        help="Experimental: append 'Reply in <language>.' from each prompt's language, as a "
+                             "locale-based bridge change would. Production does not do this yet.")
+    parser.add_argument("--prompt_versions", type=int, nargs="+", default=None,
+                        help="System-prompt versions to compare (e.g. 1 2); default: PROMPT_VERSION.")
     parser.add_argument("--gate_prompts", default=str(DEFAULT_GATE_PROMPTS))
     parser.add_argument("--ollama_url", default=os.getenv("ELYRII_GATE_OLLAMA_URL", "http://127.0.0.1:11435"),
                         help="A non-production Ollama server.")

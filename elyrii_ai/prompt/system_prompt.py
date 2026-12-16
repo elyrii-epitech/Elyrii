@@ -72,5 +72,17 @@ def get_system_prompt(version: int = __LATEST) -> str:
         logger.error(f"Error loading policy: {e}")
         raise RuntimeError
 
-    prompt = f"{persona.get('persona', '')} {policy.get('policy', '')}"
-    return prompt.strip()
+    return compose_prompt(persona.get("persona", ""), policy.get("policy", ""))
+
+
+def compose_prompt(persona, policy) -> str:
+    """Join persona and policy.
+
+    A string policy (v1) is joined with a space, as it always was. A list policy
+    (v2+) is rendered as a bulleted block after a blank line, which a 7B model
+    follows more reliably than one run-on paragraph.
+    """
+    if isinstance(policy, list):
+        rules = "\n".join(f"- {rule.strip()}" for rule in policy if str(rule).strip())
+        return f"{persona.strip()}\n\n{rules}".strip()
+    return f"{persona} {policy}".strip()

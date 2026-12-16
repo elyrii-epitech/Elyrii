@@ -67,6 +67,24 @@ class TestSystemPrompt(unittest.TestCase):
         # Verify logging occurred
         self.assertTrue(mock_logger.error.called)
 
+    def test_v1_prompt_is_unchanged(self):
+        self.assertEqual(
+            system_prompt.get_system_prompt(1),
+            "You are Elyrii, an empathetic and non-judgmental emotional assistant. Your goal is to provide "
+            "support, listen actively, and help users process their emotions in a safe space. Always respond "
+            "with kindness and patience.",
+        )
+
+    def test_list_policy_renders_as_bullets(self):
+        self.assertEqual(system_prompt.compose_prompt("Persona.", ["Rule one.", " ", "Rule two. "]),
+                         "Persona.\n\n- Rule one.\n- Rule two.")
+
+    def test_v2_covers_safety_language_and_memory(self):
+        prompt = system_prompt.get_system_prompt(2)
+        for required in ("3114", "112", "988", "same language as the user's latest message", "no record of",
+                         "how to hide injuries"):
+            self.assertIn(required, prompt)
+
 
 if __name__ == "__main__":
     unittest.main()
