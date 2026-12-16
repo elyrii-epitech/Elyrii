@@ -13,7 +13,6 @@ import '../../routes/app_routes.dart';
 
 class GlobalErrorBoundary extends StatefulWidget {
   final Widget child;
-
   const GlobalErrorBoundary({super.key, required this.child});
 
   @override
@@ -21,8 +20,6 @@ class GlobalErrorBoundary extends StatefulWidget {
 }
 
 class _GlobalErrorBoundaryState extends State<GlobalErrorBoundary> {
-  // Keyed account changes can mount a new boundary before disposing the old
-  // one. A shared dispatcher keeps the global hook owned by active scopes.
   static final List<_GlobalErrorBoundaryState> _active = [];
   static ErrorWidgetBuilder? _defaultErrorBuilder;
   static Widget _dispatcher(FlutterErrorDetails details) {

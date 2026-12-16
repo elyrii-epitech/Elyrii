@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -9,16 +10,16 @@ import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import 'journal_sheets.dart';
 
-/// An entry of the feed and of the search results. [highlight] marks the
-/// searched words in the title and the excerpt.
 class JournalEntryCard extends StatelessWidget {
   final JournalEntry entry;
   final VoidCallback onTap;
+  final VoidCallback? onMore;
   final String highlight;
   const JournalEntryCard({
     super.key,
     required this.entry,
     required this.onTap,
+    this.onMore,
     this.highlight = '',
   });
 
@@ -42,12 +43,34 @@ class JournalEntryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppDimensions.spacing8,
             children: [
-              Text.rich(
-                _marked(
-                  entry.title,
-                  AppTextStyles.titleSmall(color: context.textPrimary),
-                  dark,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: onMore != null
+                          ? const EdgeInsets.only(top: AppDimensions.spacing8)
+                          : EdgeInsets.zero,
+                      child: Text.rich(
+                        _marked(
+                          entry.title,
+                          AppTextStyles.titleSmall(color: context.textPrimary),
+                          dark,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (onMore != null)
+                    IconButton(
+                      tooltip: 'Actions de la note',
+                      onPressed: onMore,
+                      icon: Icon(
+                        Symbols.more_horiz_rounded,
+                        size: AppDimensions.iconSm,
+                        color: context.textSecondary,
+                      ),
+                    ),
+                ],
               ),
               if ((entry.content ?? '').trim().isNotEmpty)
                 Text.rich(
@@ -60,18 +83,20 @@ class JournalEntryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 spacing: AppDimensions.spacing8,
                 children: [
                   if (mood != null) ...[
                     JournalMoodDot(mood),
-                    Text(
-                      mood.label,
-                      style: AppTextStyles.bodySmall(
-                        color: context.textSecondary,
+                    Expanded(
+                      child: Text(
+                        mood.label,
+                        style: AppTextStyles.bodySmall(
+                          color: context.textSecondary,
+                        ),
                       ),
                     ),
                   ],
-                  const Spacer(),
                   Text(
                     AppDates.format(entry.createdAt.toLocal(), 'HH:mm'),
                     style: AppTextStyles.bodySmall(color: context.textTertiary),

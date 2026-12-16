@@ -16,7 +16,6 @@ class _TypingIndicatorState extends State<TypingIndicator>
   static const _period = 1200;
   static const _stagger = 200;
   static const _pulse = 600;
-
   late final AnimationController _controller;
   late final List<Animation<double>> _dots;
 

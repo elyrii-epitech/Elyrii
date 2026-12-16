@@ -75,7 +75,7 @@ void main() {
     },
   );
 
-  test('accounts are isolated, including delete and clear', () async {
+  test('deleting a conversation only removes it from its owner', () async {
     final session = ChatSession.create();
     await history.append('a', session, ChatMessage.user('private a'));
     expect(await history.sessions('b'), isEmpty);
@@ -87,8 +87,10 @@ void main() {
       (await history.messages('b', session.id)).single.content,
       'private b',
     );
-    await history.clearMessages('b', session);
-    expect((await history.sessions('b')).single.messageCount, 0);
+    expect((await history.sessions('b')).single.messageCount, 1);
+    await history.delete('b', session.id);
+    expect(await history.sessions('b'), isEmpty);
+    expect(await history.messages('b', session.id), isEmpty);
   });
 
   test(
@@ -161,7 +163,6 @@ void main() {
         containsAll([legacy.id, sent.id, reply.id]),
       );
 
-      // A subsequent server deletion removes acknowledged rows only.
       await history.cacheRemoteMessages('a', session.id, []);
       expect((await history.messages('a', session.id)).single.id, legacy.id);
     },

@@ -129,7 +129,6 @@ void main() {
     expect(prefs.getString('journey_progress_alice'), encrypted);
     expect(await repository.load('bob'), isNull);
 
-    // A different activity sequence must keep its frozen content intact.
     (path['steps'] as List).first['stepId'] = 'different-activity';
     await prefs.setString(
       'journey_progress_alice',

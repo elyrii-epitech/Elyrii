@@ -53,8 +53,7 @@ not replace plugin verification on iOS/Android. Chat retains the native Bearer
 header; the required server contract must be delivered separately.
 
 Use the shared accessible controls for labels, keyboard access, and reduced
-motion. Build unbounded histories with lazy slivers. For Flutter Animate, use
-`animateRespectingMotion(context)`.
+motion. Build unbounded histories with lazy slivers. Use `MediaQuery.disableAnimationsOf(context)` to respect reduced motion.
 
 Pre-merge commands are listed in [CI/CD](ci-cd.md). Tests cover session races,
 credentials, encrypted storage, purge/recovery, journal entries, out-of-order

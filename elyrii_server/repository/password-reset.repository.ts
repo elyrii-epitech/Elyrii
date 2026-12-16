@@ -18,7 +18,7 @@ export class PasswordResetRepository implements PasswordResetStore {
     return db.transaction(async tx => {
       const [consumed] = await tx.delete(passwordResetTable).where(and(eq(passwordResetTable.tokenHash, tokenHash), gt(passwordResetTable.expiresAt, now))).returning({userId: passwordResetTable.userId});
       if (!consumed) return false;
-      await tx.update(userTable).set({password}).where(eq(userTable.id, consumed.userId));
+      await tx.update(userTable).set({password, passwordChangedAt: now}).where(eq(userTable.id, consumed.userId));
       await tx.delete(tokenTable).where(eq(tokenTable.userId, consumed.userId));
       return true;
     });

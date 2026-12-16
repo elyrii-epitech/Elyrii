@@ -27,21 +27,22 @@ class _RootDatabaseFactory implements DatabaseFactory {
 }
 
 void main() {
-  test('database names remain distinct when the platform directory is its root', () async {
-    final previous = LocalDatabase.pathOverride;
-    LocalDatabase.pathOverride = null;
-    addTearDown(() => LocalDatabase.pathOverride = previous);
-    final factory = _RootDatabaseFactory();
-    final chat = await LocalDatabase.path('elyrii_chat_v2.db', factory);
-    final journal = await LocalDatabase.path('elyrii_journal_v3.db', factory);
-    // A leading // is an authority in a browser URL. SQLite's browser VFS
-    // would resolve both names to /, sharing a file and corrupting its schema.
-    for (final name in [chat, journal]) {
-      expect(Uri.parse(name).hasAuthority, isFalse);
-      expect(Uri.parse(name).path, endsWith('.db'));
-    }
-    expect(chat, isNot(journal));
-  });
+  test(
+    'database names remain distinct when the platform directory is its root',
+    () async {
+      final previous = LocalDatabase.pathOverride;
+      LocalDatabase.pathOverride = null;
+      addTearDown(() => LocalDatabase.pathOverride = previous);
+      final factory = _RootDatabaseFactory();
+      final chat = await LocalDatabase.path('elyrii_chat_v2.db', factory);
+      final journal = await LocalDatabase.path('elyrii_journal_v3.db', factory);
+      for (final name in [chat, journal]) {
+        expect(Uri.parse(name).hasAuthority, isFalse);
+        expect(Uri.parse(name).path, endsWith('.db'));
+      }
+      expect(chat, isNot(journal));
+    },
+  );
   test(
     'chat plaintext migration can be retried after secure storage recovers',
     () async {
@@ -184,6 +185,15 @@ void main() {
       'PRIVATE_DRAFT_SENTINEL',
     );
     final db = await databaseFactoryFfi.openDatabase(path);
+    expect(await reopened.latestNewDraft('alice'), 'new');
+    await reopened.saveDraft('alice', 'new:gratitude', {
+      'content': 'note guidée',
+    });
+    await reopened.saveDraft('alice', 'entry-123', {'content': 'modification'});
+    expect(await reopened.latestNewDraft('alice'), 'new:gratitude');
+    expect(await reopened.latestNewDraft('bob'), 'new');
+    await reopened.deleteDraft('alice', 'new:gratitude');
+    expect(await reopened.latestNewDraft('alice'), 'new');
     final rows = await db.query('drafts');
     expect(
       rows.map((row) => row['data']).join(),

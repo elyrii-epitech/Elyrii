@@ -35,7 +35,7 @@ done
 "$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT" -w start >/dev/null
 "$postgres_bin/createdb" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$DB_NAME"
 bun --no-env-file scripts/prepare-chat-fixture.ts "$runtime/context.sql"
-for migration in migrations/0000_existing_schema.sql "$runtime/context.sql" migrations/0002_extraction_outbox.sql migrations/0003_rolling_summaries.sql migrations/0005_brainy_mystique.sql migrations/0006_native_auth_recovery.sql migrations/0007_journal_mobile_contracts.sql migrations/0008_chat_mobile_contracts.sql; do
+for migration in migrations/0000_existing_schema.sql "$runtime/context.sql" migrations/0002_extraction_outbox.sql migrations/0003_rolling_summaries.sql migrations/0005_brainy_mystique.sql migrations/0006_native_auth_recovery.sql migrations/0007_journal_mobile_contracts.sql migrations/0008_chat_mobile_contracts.sql migrations/0013_password_changed_at.sql; do
   "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$migration"
 done
 cat > "$runtime/kafka.properties" <<EOF

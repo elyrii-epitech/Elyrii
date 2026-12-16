@@ -54,7 +54,6 @@ void main() {
         expect(cacheMap['mood'], equals('happy'));
         expect(cacheMap['createdAt'], equals(now.toIso8601String()));
 
-        // Reconstruction exacte depuis le cache
         final restored = JournalEntryModel.fromJson(cacheMap);
         expect(restored.id, equals(entry.id));
         expect(restored.userId, equals(entry.userId));

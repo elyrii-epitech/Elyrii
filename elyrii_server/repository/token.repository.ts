@@ -4,10 +4,14 @@ import { revokedAccessTokensTable, tokenTable } from "../config/db/tokens.table"
 import { userTable } from "../config/db/user.table";
 
 class TokenRepository {
-    public async userExists(userId: string): Promise<boolean> {
-        const [user] = await db.select({ id: userTable.id }).from(userTable)
+    /** The account exists and the token was issued after its last password reset. */
+    public async userExists(userId: string, issuedAt?: number): Promise<boolean> {
+        const [user] = await db.select({ id: userTable.id, passwordChangedAt: userTable.passwordChangedAt }).from(userTable)
             .where(eq(userTable.id, userId)).limit(1);
-        return Boolean(user);
+        if (!user) return false;
+        if (!user.passwordChangedAt) return true;
+        // iat has second precision; compare in whole seconds so a login right after the reset stays valid.
+        return issuedAt != null && issuedAt >= Math.floor(user.passwordChangedAt.getTime() / 1000);
     }
     public async createToken(token: string, userId: string, device: string): Promise<void> {
         try {

@@ -21,6 +21,21 @@ void main() {
     addTearDown(store.dispose);
   });
 
+  test('an old session cannot complete an activity for another user', () async {
+    store.onUserChanged(userId: 'alice');
+    final complete = store.completionFor(AccueilRitual.breathe);
+    store.onUserChanged(userId: 'bob');
+    expect(await complete(), isFalse);
+    expect(store.snapshot.rituals, isEmpty);
+    final current = store.completionFor(AccueilRitual.gratitude);
+    await store.reload();
+    expect(await current(), isTrue);
+    expect(await current(), isTrue);
+    expect(store.snapshot.rituals.values.single.completedAt.keys, [
+      AccueilRitual.gratitude,
+    ]);
+  });
+
   test(
     'les commandes sont idempotentes et gardent la première heure',
     () async {

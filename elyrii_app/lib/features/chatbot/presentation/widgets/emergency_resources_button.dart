@@ -7,7 +7,6 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 
-/// Tappable French mental-health support and emergency numbers.
 const List<({String title, String subtitle, String tel})> kEmergencyResources =
     [
       (
@@ -178,9 +177,7 @@ class _EmergencyResourcesSheet extends StatelessWidget {
     final uri = Uri(scheme: 'tel', path: tel);
     try {
       if (await launchUrl(uri)) return;
-    } catch (_) {
-      // Simulators and devices without a dialer can still show the number.
-    }
+    } catch (_) {}
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

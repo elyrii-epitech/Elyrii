@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/section_sky_header.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../../routes/app_routes.dart';
 import '../../domain/journey.dart';
 import '../providers/journey_provider.dart';
@@ -85,7 +86,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     children: [
                       const SectionSkyHeader(
                         title: 'Coach',
-                        scene: SectionSkyScene.arches,
+                        scene: Landscape.trail,
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: bodyTop),
@@ -97,42 +98,38 @@ class _ParcoursPageState extends State<ParcoursPage> {
                             ),
                           ),
                           child: SectionSkyBody(
-                            bottomPadding:
-                                AppShell.bottomClearanceOf(context) +
-                                AppDimensions.spacing24,
+                            bottomPadding: AppShell.bottomClearanceOf(context),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               spacing: AppDimensions.spacing16,
                               children: [
-                                JourneyFeedback(
-                                  error: provider.error,
-                                  loading: provider.isLoading,
-                                  writing: provider.isWriting,
-                                  onRetry: () => provider.load(force: true),
-                                ),
-                                JourneyNote(provider.persistenceNote),
-                                if (!provider.hasLoadedData) ...[
+                                if (!provider.hasLoadedData)
                                   if (provider.isLoading)
-                                    const JourneyNote(
+                                    const SectionStatus.loading(
                                       'Chargement de tes programmes…',
-                                      live: true,
                                     )
-                                  else if (provider.error == null) ...[
-                                    const JourneyNote(
-                                      'Tes programmes ne sont pas disponibles pour le moment.',
+                                  else
+                                    SectionStatus.retry(
+                                      provider.error ?? 'Tes programmes ne sont pas disponibles pour le moment.',
+                                      onRetry: () => provider.load(force: true),
+                                    )
+                                else ...[
+                                  if (provider.isLoading ||
+                                      provider.isWriting ||
+                                      provider.error != null)
+                                    JourneyFeedback(
+                                      error: provider.error,
+                                      loading: provider.isLoading,
+                                      writing: provider.isWriting,
+                                      onRetry: () => provider.load(force: true),
                                     ),
-                                    JourneyButton(
-                                      label: 'Réessayer',
-                                      primary: false,
-                                      onPressed: () =>
-                                          provider.load(force: true),
-                                    ),
-                                  ],
-                                ] else if (provider.current case final current?)
-                                  _currentBoard(context, provider, current)
-                                else
-                                  _catalog(context, provider),
+                                  if (provider.current case final current?)
+                                    _currentBoard(context, provider, current)
+                                  else
+                                    _catalog(context, provider),
+                                ],
                                 _secondary(context, provider),
+                                JourneyNote(provider.persistenceNote),
                               ],
                             ),
                           ),
@@ -141,11 +138,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     ],
                   ),
                 ),
-                SectionSkyBar(
-                  scroll: _scroll,
-                  title: 'Coach',
-                  trailing: const SizedBox.shrink(),
-                ),
+                SectionSkyBar(scroll: _scroll, title: 'Coach'),
               ],
             ),
           ),
@@ -167,9 +160,6 @@ class _ParcoursPageState extends State<ParcoursPage> {
           'Choisis un programme',
           style: AppTextStyles.titleMedium(color: context.textPrimary),
         ),
-        const JourneyNote(
-          'Des programmes en plusieurs étapes. Choisis celui qui te convient.',
-        ),
         Wrap(
           spacing: AppDimensions.spacing8,
           runSpacing: AppDimensions.spacing4,
@@ -181,17 +171,33 @@ class _ParcoursPageState extends State<ParcoursPage> {
                 ),
                 child: ChoiceChip(
                   label: Text(
-                    topic == null ? 'Tout' : journeyTopicLabel(topic),
+                    switch (topic) {
+                      null => 'Tout',
+                      JourneyTopic.connection => 'Lien',
+                      JourneyTopic.calm => 'Calme',
+                      JourneyTopic.sleep => 'Sommeil',
+                    },
+                    semanticsLabel: topic == null
+                        ? 'Tout'
+                        : journeyTopicLabel(topic),
                   ),
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spacing6,
+                    vertical: AppDimensions.spacing8,
+                  ),
+                  backgroundColor: dark ? AppColors.surfaceDark : Colors.white,
                   selected: _topic == topic,
                   onSelected: (_) => setState(() => _topic = topic),
                   materialTapTargetSize: MaterialTapTargetSize.padded,
                   labelStyle: AppTextStyles.labelMedium(
                     color: _topic == topic
-                        ? AppColors.primaryText(dark)
+                        ? AppColors.onTint(dark)
                         : context.textSecondary,
                   ),
-                  selectedColor: AppColors.tintSoft(dark),
+                  selectedColor: AppColors.primaryText(dark),
                 ),
               ),
           ],
@@ -236,7 +242,23 @@ class _ParcoursPageState extends State<ParcoursPage> {
               path: path,
               onTap: provider.isWriting
                   ? null
-                  : () => showJourneyDetail(context, provider, path),
+                  : () async {
+                      final chosen = await showJourneyDetail(
+                        context,
+                        provider,
+                        path,
+                      );
+                      final current = provider.current;
+                      if (!context.mounted ||
+                          chosen != true ||
+                          current == null ||
+                          current.path.pathId != path.pathId ||
+                          current.completedStepCount != 0 ||
+                          linkedPractice(current.currentStep) == null) {
+                        return;
+                      }
+                      await startJourneyPractice(context, provider, current);
+                    },
             ),
       ],
     );
@@ -251,20 +273,71 @@ class _ParcoursPageState extends State<ParcoursPage> {
     final completed = current.status == JourneyStatus.completed;
     final writable = provider.canWrite;
     final step = current.currentStep;
+    final linked = linkedPractice(step) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDimensions.spacing16,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            completed
-                ? 'Programme terminé'
-                : paused
-                ? 'Ton programme est en pause'
-                : 'Ton programme',
-            style: AppTextStyles.titleMedium(color: context.textPrimary),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    current.path.title,
+                    style: AppTextStyles.titleLarge(color: context.textPrimary),
+                  ),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      completed
+                          ? 'Programme terminé'
+                          : paused
+                          ? 'Ton programme est en pause'
+                          : 'Étape ${current.currentStepNumber} sur ${current.path.steps.length}',
+                      style: AppTextStyles.bodyMedium(
+                        color: context.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Options du programme',
+              icon: CircleAvatar(
+                radius: AppDimensions.spacing16,
+                backgroundColor: AppColors.primaryText(
+                  Theme.of(context).brightness == Brightness.dark,
+                ).withValues(alpha: .09),
+                child: Icon(
+                  Icons.more_horiz_rounded,
+                  color: context.textPrimary,
+                ),
+              ),
+              enabled: !provider.isWriting,
+              onSelected: (choice) {
+                if (choice == 'pause') {
+                  _pauseOrResume(provider, resume: false);
+                } else {
+                  showJourneyPicker(context, provider);
+                }
+              },
+              itemBuilder: (_) => [
+                if (!paused && !completed)
+                  PopupMenuItem(
+                    value: 'pause',
+                    enabled: writable,
+                    child: const Text('Mettre en pause'),
+                  ),
+                const PopupMenuItem(
+                  value: 'change',
+                  child: Text('Changer de programme'),
+                ),
+              ],
+            ),
+          ],
         ),
         JourneyCard(
           accented: true,
@@ -272,39 +345,10 @@ class _ParcoursPageState extends State<ParcoursPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppDimensions.spacing12,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  JourneyTopicMark(topic: current.path.topic),
-                  const SizedBox(width: AppDimensions.spacing12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: AppDimensions.spacing4,
-                      children: [
-                        Text(
-                          current.path.title,
-                          style: AppTextStyles.titleMedium(
-                            color: context.textPrimary,
-                          ),
-                        ),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            completed
-                                ? '${current.path.steps.length} étapes réalisées'
-                                : 'Étape ${current.currentStepNumber} sur ${current.path.steps.length}',
-                            style: AppTextStyles.bodySmall(
-                              color: context.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: JourneyTopicMark(topic: current.path.topic),
               ),
-              _progress(context, current),
               if (completed) ...[
                 const JourneyNote(
                   'Programme terminé. Tu peux revoir les étapes ou en choisir un autre.',
@@ -331,84 +375,85 @@ class _ParcoursPageState extends State<ParcoursPage> {
               ] else if (step != null) ...[
                 Text(
                   step.title,
-                  style: AppTextStyles.titleSmall(color: context.textPrimary),
+                  style: AppTextStyles.titleMedium(color: context.textPrimary),
                 ),
-                JourneyNote('${step.durationMinutes} min environ'),
-                JourneyButton(
-                  label: 'Continuer',
-                  onPressed: provider.isWriting
-                      ? null
-                      : () => showJourneyStep(context, provider),
+                Text(
+                  step.stepId == 'calm-natural-breath'
+                      ? 'Installe-toi confortablement. Laisse ton souffle suivre son rythme.'
+                      : step.instructions,
+                  style: AppTextStyles.bodyMedium(color: context.textPrimary),
                 ),
+                if (step.action is JourneyJournalAction)
+                  JourneyButton(
+                    label: 'Ouvrir mon Journal',
+                    icon: Icons.edit_outlined,
+                    onPressed: provider.isWriting
+                        ? null
+                        : () => openJourneyJournal(context, current),
+                  ),
+                if (linked)
+                  JourneyButton(
+                    label: 'Démarrer · ${step.durationMinutes} min',
+                    icon: Icons.play_arrow_rounded,
+                    onPressed: writable
+                        ? () => startJourneyPractice(context, provider, current)
+                        : null,
+                  )
+                else if (step.action is JourneyMeditationAction)
+                  JourneyButton(
+                    label: 'Continuer',
+                    onPressed: provider.isWriting
+                        ? null
+                        : () => showJourneyStep(context, provider),
+                  )
+                else
+                  JourneyButton(
+                    label: 'Terminer l’étape',
+                    primary: step.action is! JourneyJournalAction,
+                    onPressed: writable
+                        ? () => provider.completeStep(step.stepId)
+                        : null,
+                  ),
+                if (linked)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: AppDimensions.spacing4,
+                    children: [
+                      Icon(
+                        Icons.check_rounded,
+                        color: context.textSecondary,
+                        size: AppDimensions.iconSm,
+                      ),
+                      const Flexible(
+                        child: JourneyNote('Étape validée en fin de séance'),
+                      ),
+                    ],
+                  ),
               ],
-              JourneyButton(
-                label: 'Voir les étapes',
-                primary: false,
-                onPressed: () => showJourneySteps(context, provider),
-              ),
             ],
           ),
         ),
-        Wrap(
-          spacing: AppDimensions.spacing8,
-          runSpacing: AppDimensions.spacing8,
-          children: [
-            _link(
-              label: 'Changer de programme',
-              onPressed: provider.isWriting
-                  ? null
-                  : () => showJourneyPicker(context, provider),
+        Material(
+          color: Colors.transparent,
+          child: ListTile(
+            iconColor: AppColors.primaryText(
+              Theme.of(context).brightness == Brightness.dark,
             ),
-            if (!paused && !completed)
-              _link(
-                label: 'Mettre en pause',
-                onPressed: writable
-                    ? () => _pauseOrResume(provider, resume: false)
-                    : null,
-              ),
-            _link(
-              label: 'Parler à Elyrii',
-              onPressed: () => context.push(AppRoutes.chatbot),
+            textColor: AppColors.primaryText(
+              Theme.of(context).brightness == Brightness.dark,
             ),
-          ],
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.format_list_bulleted_rounded),
+            title: const Text('Voir les étapes'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showJourneySteps(context, provider),
+          ),
         ),
-        const JourneyNote(
-          'Valide chaque étape avec le bouton « Terminer l’étape ».',
+        _link(
+          label: 'Parler à Elyrii',
+          onPressed: () => context.go(AppRoutes.chatbot),
         ),
       ],
-    );
-  }
-
-  Widget _progress(BuildContext context, JourneyEnrollment current) {
-    final pink = AppColors.pink(
-      Theme.of(context).brightness == Brightness.dark,
-    );
-    return ExcludeSemantics(
-      child: Wrap(
-        spacing: AppDimensions.spacing8,
-        runSpacing: AppDimensions.spacing8,
-        children: [
-          for (var index = 0; index < current.path.steps.length; index++)
-            Container(
-              width: AppDimensions.spacing12,
-              height: AppDimensions.spacing12,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: index < current.completedStepCount
-                    ? pink
-                    : pink.withValues(alpha: .16),
-                border:
-                    index == current.completedStepCount &&
-                        current.status != JourneyStatus.completed
-                    ? Border.all(
-                        color: pink,
-                        width: AppDimensions.borderWidthMedium,
-                      )
-                    : null,
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -445,7 +490,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
           JourneyButton(
             label: 'Parler à Elyrii · facultatif',
             primary: false,
-            onPressed: () => context.push(AppRoutes.chatbot),
+            onPressed: () => context.go(AppRoutes.chatbot),
           ),
         TextButton.icon(
           onPressed: () => showJourneyHelp(context),

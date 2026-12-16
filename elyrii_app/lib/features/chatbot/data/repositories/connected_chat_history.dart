@@ -6,8 +6,6 @@ import '../entities/chat_message.dart';
 import '../entities/chat_session.dart';
 import 'chat_history_service.dart';
 
-/// HTTP history with an encrypted, bounded local copy. Transport failures may
-/// use that copy; authentication and malformed responses remain errors.
 class ConnectedChatHistory extends ChatHistoryService {
   ConnectedChatHistory({required this.client, super.cipher});
   final ApiClient client;
@@ -48,7 +46,6 @@ class ConnectedChatHistory extends ChatHistoryService {
       );
       client.ensureSession(generation);
       await cacheRemoteSessions(owner, page, before: before);
-      // Include local-only failed drafts without uploading their private text.
       return await super.sessions(owner, before: before);
     } on ApiException catch (error) {
       if (!error.canUseOfflineData) rethrow;

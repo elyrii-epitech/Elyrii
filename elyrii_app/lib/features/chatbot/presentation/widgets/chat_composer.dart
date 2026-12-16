@@ -11,7 +11,6 @@ class ChatComposer extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
-    required this.onShowActions,
     required this.onSend,
     required this.bottomClearance,
     required this.availableHeight,
@@ -20,12 +19,10 @@ class ChatComposer extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final VoidCallback onShowActions;
   final VoidCallback? onSend;
   final double bottomClearance;
   final double availableHeight;
   final bool keyboardOpen;
-
   static const double _chromeHeight =
       AppDimensions.spacing8 + 2 * AppDimensions.spacing4 + 2;
 
@@ -83,15 +80,7 @@ class ChatComposer extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            IconButton(
-              onPressed: onShowActions,
-              tooltip: 'Actions de conversation',
-              style: IconButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                foregroundColor: foreground,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 28),
-            ),
+            const SizedBox(width: AppDimensions.spacing12),
             Expanded(
               child: Semantics(
                 label: 'Message à l’assistant IA',
@@ -116,8 +105,6 @@ class ChatComposer extends StatelessWidget {
                             ? const Color(0xFFAAA9AF)
                             : const Color(0xFF6B6972),
                       ),
-                      // Override all form defaults: the pill is the only
-                      // surface and border, including while focused.
                       filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,

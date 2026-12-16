@@ -173,7 +173,6 @@ void main() {
         addTearDown(restored.dispose);
         await restored.loadMascot();
         expect(restored.mascot, original);
-        // Restoration does not authorize selecting another locked reward.
         expect(
           await provider.saveCustomization(
             original.copyWith(equippedCosmetics: ['mini_backpack']),
