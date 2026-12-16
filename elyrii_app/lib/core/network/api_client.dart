@@ -348,6 +348,7 @@ class ApiClient {
     throw ApiException(
       statusCode: response.statusCode,
       message: message is String ? message : 'Le service a refusé la demande.',
+      code: map['code'] is String ? map['code'] as String : null,
     );
   }
 

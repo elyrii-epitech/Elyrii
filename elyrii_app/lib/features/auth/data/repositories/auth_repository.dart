@@ -75,6 +75,18 @@ class AuthRepository {
     return decodeResponse<AuthResult>(response, _loginResult);
   }
 
+  Future<AuthResult> linkGoogle(
+    NativeIdentity identity,
+    String accessToken,
+  ) async {
+    final response = await _client.postWithToken(
+      '${ApiConfig.baseUrl}/auth/oauth/google/link',
+      accessToken,
+      body: {'idToken': identity.idToken},
+    );
+    return decodeResponse<AuthResult>(response, _loginResult);
+  }
+
   AuthResult _loginResult(Map<String, dynamic> response) {
     final token = response['token'] as String? ?? '';
     final user = _decodeTokenPayload(token);

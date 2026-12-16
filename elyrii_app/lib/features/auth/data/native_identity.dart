@@ -10,12 +10,14 @@ class NativeIdentity {
     this.idToken, {
     this.firstName,
     this.lastName,
+    this.email,
   });
 
   final IdentityProvider provider;
   final String idToken;
   final String? firstName;
   final String? lastName;
+  final String? email;
 
   static const _googleServerId = String.fromEnvironment(
     'ELYRII_GOOGLE_SERVER_ID',
@@ -79,7 +81,7 @@ class NativeIdentity {
       if (token == null || token.isEmpty) {
         throw StateError('Missing Google identity');
       }
-      return NativeIdentity(provider, token);
+      return NativeIdentity(provider, token, email: account.email);
     } on GoogleSignInException catch (error) {
       if (error.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;

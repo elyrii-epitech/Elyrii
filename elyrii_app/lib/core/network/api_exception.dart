@@ -12,10 +12,12 @@ enum ApiFailureKind {
 class ApiException implements Exception {
   final int statusCode;
   final String message;
+  final String? code;
   final ApiFailureKind? _kind;
   const ApiException({
     required this.statusCode,
     required this.message,
+    this.code,
     this._kind,
   });
   ApiFailureKind get kind =>

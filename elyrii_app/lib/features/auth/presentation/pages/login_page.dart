@@ -85,7 +85,12 @@ class _LoginPageState extends State<LoginPage> {
       if (success) {
         context.go(AppRoutes.home);
       } else {
-        _error = 'Connexion impossible. Réessaie ou utilise ton email.';
+        if (auth.googleLinkRequired && auth.googleLinkEmail != null) {
+          _email.text = auth.googleLinkEmail!;
+        }
+        _error =
+            auth.error ??
+            'Connexion impossible. Réessaie ou utilise ton email.';
       }
     } catch (_) {
       _error = 'Connexion indisponible. Réessaie ou utilise ton email.';
@@ -291,6 +296,16 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
               ArrivalFeedback(_error),
+              if (context.watch<AuthProvider>().googleLinkRequired)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () {
+                          context.read<AuthProvider>().cancelGoogleLink();
+                          setState(() => _error = null);
+                        },
+                  child: const Text('Continuer sans associer Google'),
+                ),
               if (auth.status == AuthStatus.awaitingVerification)
                 if (_linkSent)
                   Semantics(
