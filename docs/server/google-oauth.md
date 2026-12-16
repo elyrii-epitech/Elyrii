@@ -1,7 +1,7 @@
 # Google account authentication (#295)
 
-Backend-only: Flutter screens, buttons and navigation are unchanged. The native
-Google SDK flow belongs to the mobile integration. This backend exchanges a
+The current Flutter design is preserved. The existing native Google SDK flow
+now handles authenticated linking for existing email accounts. The backend exchanges a
 Google **ID token** for the same Elyrii access/refresh session as password login.
 
 ## Server configuration
@@ -96,3 +96,32 @@ and mobile/provider validation; these tests do not claim that external check.
 
 Token verification follows [Google's backend authentication guidance](https://developers.google.com/identity/sign-in/android/backend-auth)
 and uses [jose](https://github.com/panva/jose) for signature and JWT claim checks.
+
+## Changeable mobile and VPS configuration
+
+The VM and standalone Compose files forward `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_IDS` from the deployment environment. Keep these in a protected,
+untracked env file, with an audience list belonging to the configured project.
+
+Copy `elyrii_app/config/auth.example.json` to `config/auth.local.json` inside the
+Flutter app. Set `ELYRII_API_URL`, `ELYRII_GOOGLE_SERVER_ID` (web/server audience)
+and `ELYRII_GOOGLE_IOS_ID` (an iOS client registered for `com.eip.elyrii`). Then:
+
+```sh
+cd elyrii_app
+dart run tool/configure_google_sign_in.dart config/auth.local.json
+flutter build ipa --dart-define-from-file=config/auth.local.json
+```
+
+The helper generates the matching iOS reversed callback scheme. The JSON and
+native settings are public OAuth IDs, not client secrets; local files remain
+ignored so providers/projects can be swapped without editing Dart source. For
+Android register `com.elyrii.elyrii_app` and the actual release/Play signing
+certificate in the same Google project. Match's web audience/project may be
+reused, but its native iOS/Android clients are tied to Match's app identifiers
+and cannot replace Elyrii's native registrations.
+
+On an email-account collision the app retains the Google token only in memory,
+asks for the existing password, links using that authenticated session, and
+publishes the final Elyrii session after linking succeeds. Failed linking
+revokes the temporary password session; logout cancels pending linking.
