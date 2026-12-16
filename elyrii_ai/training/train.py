@@ -11,9 +11,16 @@ The training uses 4-bit quantization to fit within consumer/cloud GPU VRAM limit
 Usage:
     python train.py --data_dir ./data --output_dir ./output
 
+Evaluation runs every --eval_steps on the fixed ``val_eval`` subset written by
+prepare_data.py (or a fixed sample of ``val``) and at the final step. Training
+stops early when eval loss has not improved for --early_stopping_patience evals.
+Every checkpoint is kept so evaluate.py --gate can choose between them, and no
+adapter whose lora_B tensors are all zero is ever saved.
+
 """
 
 import os, torch, argparse
+import json
 import numpy as np
 import logging
 from dataclasses import dataclass
@@ -23,7 +30,9 @@ from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
+    EarlyStoppingCallback,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
     PreTrainedTokenizerBase,
 )
@@ -36,6 +45,13 @@ from peft import (
 from datasets import load_from_disk
 from dotenv import load_dotenv
 from elyrii_ai.training.hardware import resolve_dtype, validate_sequence_lengths, tokenizer_source
+
+try:
+    from elyrii_ai.training.adapter_checks import (
+        ZeroAdapterError, assert_trained_adapter, model_lora_b_all_zero,
+    )
+except ImportError:  # Run as a script from elyrii_ai/training.
+    from adapter_checks import ZeroAdapterError, assert_trained_adapter, model_lora_b_all_zero
 
 torch.serialization.add_safe_globals([
     np._core.multiarray._reconstruct,
@@ -137,6 +153,11 @@ class AssistantOnlyDataCollator:
         return [token_id]
 
     def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, torch.Tensor]:
+        # Saved rows also carry metadata (source, group_id) that pad() cannot handle.
+        features = [
+            {key: feature[key] for key in ("input_ids", "attention_mask") if key in feature}
+            for feature in features
+        ]
         batch = self.tokenizer.pad(
             features,
             padding=True,
@@ -220,6 +241,78 @@ def filter_supervised_examples(dataset, collator, split):
     return dataset if len(keep) == len(dataset) else dataset.select(keep, keep_in_memory=True)
 
 
+class ElyriiTrainer(Trainer):
+    """Trainer that records every step's gradient norm and never saves a zero adapter."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Pre-clipping total gradient norm per optimizer step.
+        self.grad_norms: Dict[int, float] = {}
+
+    def _maybe_log_save_evaluate(self, tr_loss, grad_norm, *args, **kwargs):
+        # Called after every optimizer step (and once more at epoch end for the
+        # same step, hence the dict keyed by step).
+        if grad_norm is not None:
+            value = grad_norm.item() if hasattr(grad_norm, "item") else float(grad_norm)
+            self.grad_norms[self.state.global_step] = value
+        return super()._maybe_log_save_evaluate(tr_loss, grad_norm, *args, **kwargs)
+
+    def clipping_stats(self) -> Dict[str, Any]:
+        norms = list(self.grad_norms.values())
+        limit = self.args.max_grad_norm
+        clipped = sum(norm > limit for norm in norms) if limit and limit > 0 else 0
+        return {
+            "max_grad_norm": limit,
+            "steps_with_grad_norm": len(norms),
+            "clipped_steps": clipped,
+            "clip_rate": round(clipped / len(norms), 4) if norms else None,
+            "grad_norm_median": float(np.median(norms)) if norms else None,
+            "grad_norm_max": max(norms) if norms else None,
+        }
+
+    def log(self, logs: Dict[str, float], *args, **kwargs) -> None:
+        if "loss" in logs and self.grad_norms:
+            stats = self.clipping_stats()
+            logs["clip_rate_so_far"] = stats["clip_rate"]
+        super().log(logs, *args, **kwargs)
+
+    def save_model(self, output_dir: str | None = None, _internal_call: bool = False):
+        if model_lora_b_all_zero(self.model):
+            raise ZeroAdapterError(
+                f"Refusing to save to {output_dir or self.args.output_dir}: every lora_B tensor is "
+                "zero, so the adapter would leave the base model unchanged. Check the learning "
+                "rate, the trainable parameters and the supervised labels."
+            )
+        super().save_model(output_dir, _internal_call=_internal_call)
+
+
+class EvaluateAtFinalStep(TrainerCallback):
+    """Evaluate and checkpoint at the last step too, not only every eval_steps."""
+
+    def on_step_end(self, args, state, control, **kwargs):
+        if state.max_steps and state.global_step >= state.max_steps:
+            control.should_evaluate = True
+            control.should_save = True
+        return control
+
+
+def fixed_eval_subset(data_dir: str, val_ds, size: int, seed: int):
+    """The same eval rows for every run: prepare_data's val_eval, or a seeded sample."""
+    path = os.path.join(data_dir, "val_eval")
+    if os.path.isdir(path):
+        subset = load_from_disk(path)
+        logger.info("Using fixed eval subset %s (%d rows)", path, len(subset))
+    elif size and len(val_ds) > size:
+        indices = sorted(np.random.default_rng(seed).choice(len(val_ds), size=size, replace=False).tolist())
+        subset = val_ds.select(indices)
+        logger.info("Using a fixed %d-row sample of val (seed %d)", size, seed)
+    else:
+        subset = val_ds
+    # Length-sorted batches waste less padding with a larger eval batch.
+    lengths = [len(ids) for ids in subset["input_ids"]]
+    return subset.select(sorted(range(len(subset)), key=lengths.__getitem__))
+
+
 def parse_args() -> argparse.Namespace:
     """Parses command-line arguments for training configuration."""
     parser = argparse.ArgumentParser(description="Fine-tune a Mistral model for Elyrii using QLoRA")
@@ -257,8 +350,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--lora_alpha",
         type=int,
-        default=4,
-        help="LoRA alpha. Effective adapter scale is lora_alpha / lora_r."
+        default=16,
+        help="LoRA alpha. Effective adapter scale is lora_alpha / lora_r (16/16 = 1.0, the standard scale). "
+             "Learning rate also scales the update: compare runs by behaviour, not alpha alone."
     )
     parser.add_argument(
         "--lora_dropout",
@@ -284,6 +378,17 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Use the old behavior: train loss on prompt/template tokens as well as assistant responses."
     )
+    parser.add_argument("--max_grad_norm", type=float, default=1.0,
+                        help="Gradient clipping threshold. The clip rate over all steps is logged.")
+    parser.add_argument("--eval_steps", type=int, default=200,
+                        help="Evaluate (and checkpoint) every N optimizer steps, and at the final step.")
+    parser.add_argument("--eval_subset_size", type=int, default=400,
+                        help="Rows in the fixed eval subset when data_dir has no val_eval split.")
+    parser.add_argument("--eval_batch", type=int, default=4, help="Per-device eval batch size.")
+    parser.add_argument("--early_stopping_patience", type=int, default=2,
+                        help="Stop after this many evals without eval-loss improvement (0 disables).")
+    parser.add_argument("--logging_steps", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--data_dir",
         type=str,
@@ -360,7 +465,9 @@ def main():
     )
 
     train_ds = filter_supervised_examples(train_ds, collator, "train")
-    val_ds = filter_supervised_examples(val_ds, collator, "val")
+    eval_ds = filter_supervised_examples(
+        fixed_eval_subset(args.data_dir, val_ds, args.eval_subset_size, args.seed), collator, "val_eval"
+    )
 
     # QLoRA configuration using 4-bit quantization
     use_bf16 = compute_dtype == torch.bfloat16
@@ -419,11 +526,16 @@ def main():
     model = get_peft_model(model, lora_cfg)
     model.print_trainable_parameters()
 
+    steps_per_epoch = max(1, len(train_ds) // (args.batch * args.grad_acc))
+    logger.info(
+        "~%d optimizer steps per epoch; eval every %d steps on %d rows, plus the final step.",
+        steps_per_epoch, args.eval_steps, len(eval_ds),
+    )
+
     training_args = TrainingArguments(
         output_dir=args.output_dir,
         per_device_train_batch_size=args.batch,
-        # Validation pads every example to the longest sequence in its batch.
-        per_device_eval_batch_size=1,
+        per_device_eval_batch_size=args.eval_batch,
         gradient_accumulation_steps=args.grad_acc,
         learning_rate=args.lr,
         num_train_epochs=args.epochs,
@@ -437,25 +549,34 @@ def main():
         dataloader_num_workers=0,
         dataloader_pin_memory=False,
         max_steps=args.max_steps,
-        eval_strategy="steps", # Use the correct argument name
-        eval_steps=500,
-        save_steps=500,
-        logging_steps=100,
+        eval_strategy="steps",
+        eval_steps=args.eval_steps,
+        save_strategy="steps",
+        save_steps=args.eval_steps,
+        logging_steps=args.logging_steps,
         load_best_model_at_end=True,
         metric_for_best_model="eval_loss",
+        greater_is_better=False,
         report_to="none",
-        save_total_limit=2,
-        max_grad_norm=0.3,
+        # Keep every checkpoint: evaluate.py --gate picks between them by behaviour.
+        save_total_limit=None,
+        max_grad_norm=args.max_grad_norm,
         warmup_ratio=0.03,
         lr_scheduler_type="cosine",
+        seed=args.seed,
     )
 
-    trainer = Trainer(
+    callbacks = [EvaluateAtFinalStep()]
+    if args.early_stopping_patience > 0:
+        callbacks.append(EarlyStoppingCallback(early_stopping_patience=args.early_stopping_patience))
+
+    trainer = ElyriiTrainer(
         model=model,
         args=training_args,
         train_dataset=train_ds,
-        eval_dataset=val_ds,
+        eval_dataset=eval_ds,
         data_collator=collator,
+        callbacks=callbacks,
     )
 
     logger.info("Starting training...")
@@ -466,9 +587,38 @@ def main():
 
     trainer.train(resume_from_checkpoint=resume_path)
 
+    clipping = trainer.clipping_stats()
+    logger.info(
+        "Gradient clipping: %s of %s steps above max_grad_norm=%s (clip rate %s, median norm %.3f)",
+        clipping["clipped_steps"], clipping["steps_with_grad_norm"], clipping["max_grad_norm"],
+        clipping["clip_rate"], clipping["grad_norm_median"] or float("nan"),
+    )
+
+    # load_best_model_at_end restored the checkpoint with the lowest eval loss.
     final_path = os.path.join(args.output_dir, "final_lora")
-    logger.info(f"Training complete. Saving adapter to {final_path}")
+    logger.info(f"Training complete. Saving best-eval-loss adapter to {final_path}")
     trainer.save_model(final_path)
+    assert_trained_adapter(final_path)
+
+    summary = {
+        "config": {**vars(args), "lora_scale": args.lora_alpha / args.lora_r, "target_modules": target_modules},
+        "train_rows": len(train_ds),
+        "eval_rows": len(eval_ds),
+        "global_step": trainer.state.global_step,
+        "max_steps": trainer.state.max_steps,
+        "stopped_early": trainer.state.global_step < trainer.state.max_steps,
+        "best_checkpoint": trainer.state.best_model_checkpoint,
+        "best_eval_loss": trainer.state.best_metric,
+        "evals": [
+            {"step": row["step"], "eval_loss": row["eval_loss"]}
+            for row in trainer.state.log_history if "eval_loss" in row
+        ],
+        "clipping": clipping,
+        "grad_norms": {str(step): norm for step, norm in sorted(trainer.grad_norms.items())},
+    }
+    with open(os.path.join(args.output_dir, "training_summary.json"), "w", encoding="utf-8") as stream:
+        json.dump(summary, stream, indent=2)
+    logger.info("Wrote %s", os.path.join(args.output_dir, "training_summary.json"))
 
 if __name__ == "__main__":
     main()

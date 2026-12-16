@@ -1,0 +1,72 @@
+#!/bin/bash
+# Elyrii LoRA sweep on the cleaned data, then the Ollama behaviour gate.
+#
+# Every run: r=16, dropout 0.1, 1 epoch, max_grad_norm 1.0, eval every 200
+# steps on val_eval, early stopping (patience 2), all checkpoints kept.
+#   A: alpha 16, lr 2e-5, all-linear     (preferred, standard scale 1.0)
+#   B: alpha 16, lr 5e-5, all-linear
+#   C: alpha 16, lr 2e-5, attention-only (ablation)
+# LoRA alpha and learning rate both scale the update: pick by behaviour.
+#
+# Each run needs a GPU for hours. Run from the repo root:
+#   PROCESSED_DATA_DIR=./data/v3 MODEL_PATH=... EVAL_MODEL_REVISION=... \
+#     bash elyrii_ai/training/run_sweep.sh [A B C]
+# The gate needs a separate Ollama (see elyrii_ai/training/ollama_gate.py);
+# set GATE_OLLAMA_URL, or SKIP_GATE=1 to train only.
+set -euo pipefail
+export PYTHONPATH="$(pwd):${PYTHONPATH:-}"
+export SETUPTOOLS_USE_DISTUTILS=stdlib
+
+MODEL_PATH="${MODEL_PATH:-mistralai/Mistral-7B-Instruct-v0.3}"
+EVAL_MODEL_REVISION="${EVAL_MODEL_REVISION:-}"
+PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:?Set PROCESSED_DATA_DIR to a prepare_data.py output (with val_eval)}"
+SWEEP_DIR="${SWEEP_DIR:-./output/sweep}"
+COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
+export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1024}"
+GATE_OLLAMA_URL="${GATE_OLLAMA_URL:-http://127.0.0.1:11435}"
+
+if [ ! -d "$PROCESSED_DATA_DIR/val_eval" ]; then
+    echo "❌ $PROCESSED_DATA_DIR has no val_eval split; run the new prepare_data.py first."
+    exit 1
+fi
+
+declare -A LR=([A]=2e-5 [B]=5e-5 [C]=2e-5)
+declare -A PRESET=([A]=all-linear [B]=all-linear [C]=attention)
+CONFIGS=("${@:-A B C}")
+CONFIGS=(${CONFIGS[@]})
+RUNS=()
+for config in "${CONFIGS[@]}"; do
+    [ -n "${LR[$config]:-}" ] || { echo "Unknown config $config (use A, B or C)"; exit 1; }
+    out="$SWEEP_DIR/sweep_$config"
+    RUNS+=("$out")
+    if [ -f "$out/training_summary.json" ]; then
+        echo "⏭️  $config already trained in $out"
+        continue
+    fi
+    echo "==== Sweep $config: lr ${LR[$config]}, ${PRESET[$config]} ===="
+    python elyrii_ai/training/train.py \
+        --data_dir "$PROCESSED_DATA_DIR" \
+        --output_dir "$out" \
+        --model_id "$MODEL_PATH" \
+        --revision "$EVAL_MODEL_REVISION" \
+        --dtype "$COMPUTE_DTYPE" \
+        --max_seq_length "$MAX_MODEL_LEN" \
+        --epochs 1 \
+        --lr "${LR[$config]}" \
+        --lora_r 16 \
+        --lora_alpha 16 \
+        --lora_dropout 0.10 \
+        --target_preset "${PRESET[$config]}" \
+        --max_grad_norm 1.0 \
+        --eval_steps 200 \
+        --early_stopping_patience 2
+done
+
+if [ "${SKIP_GATE:-0}" = "1" ]; then
+    echo "SKIP_GATE=1: not gating. Later: python -m elyrii_ai.training.ollama_gate --runs ${RUNS[*]}"
+    exit 0
+fi
+python -m elyrii_ai.training.ollama_gate \
+    --runs "${RUNS[@]}" \
+    --ollama_url "$GATE_OLLAMA_URL" \
+    --output_file "$SWEEP_DIR/gate/gate_results.csv"

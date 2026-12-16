@@ -25,8 +25,10 @@ PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:-./data}"
 OUTPUT_DIR="${OUTPUT_DIR:-./output}"
 EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./elyrii_ai/artifacts/evaluation/pipeline/scores.csv}"
 EPOCHS="${EPOCHS:-1}"
-LR="${LR:-5e-5}"
-LORA_ALPHA="${LORA_ALPHA:-4}"
+# Sweep config A (preferred): alpha 16 = standard scale 1.0 with r=16, paired
+# with a lower learning rate. See run_sweep.sh for configs A, B and C.
+LR="${LR:-2e-5}"
+LORA_ALPHA="${LORA_ALPHA:-16}"
 LORA_DROPOUT="${LORA_DROPOUT:-0.10}"
 TARGET_PRESET="${TARGET_PRESET:-all-linear}"
 BATCH="${BATCH:-1}"
