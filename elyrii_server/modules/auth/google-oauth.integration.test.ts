@@ -17,6 +17,7 @@ connected('Google signup, login and linking against PostgreSQL', () => {
     const localEmail = `Local-${prefix}@example.test`;
     const localPassword = 'LocalSecret123';
     const created = new Set<string>();
+    const verificationMail = new Map<string, string>();
     let app: Hono<{Variables: {user: TokenPayload}}>;
     let localUserId: string;
     let googleUserId: string;
@@ -27,18 +28,28 @@ connected('Google signup, login and linking against PostgreSQL', () => {
     beforeAll(async () => {
         if (Bun.env.DB_HOST !== '127.0.0.1' || Bun.env.DB_NAME !== 'elyrii_auth_test' || Bun.env.NODE_ENV !== 'test') throw new Error('Disposable database required');
         const fixture = await fixturePromise;
-        const controller = new AuthController(undefined, new GoogleIdTokenVerifier({ GOOGLE_CLIENT_ID: clientId }, fixture.keys));
+        const controller = new AuthController({
+            available: () => true,
+            async send(email, token) { verificationMail.set(email, token); },
+        }, new GoogleIdTokenVerifier({ GOOGLE_CLIENT_ID: clientId }, fixture.keys));
         app = new Hono<{Variables: {user: TokenPayload}}>();
         app.post('/google', ...controller.googleOAuth);
         app.post('/link', authMiddleware, ...controller.linkGoogleOAuth);
         app.post('/login', ...controller.login);
+        app.post('/register', ...controller.register);
+        app.post('/logout', ...controller.logout);
+        app.post('/resend', ...controller.resendVerification);
+        app.post('/verify', ...controller.verifyEmail);
         app.post('/refresh', ...controller.refreshTokenPost);
         app.get('/me', authMiddleware, c => c.json(c.get('user')));
         const [local] = await db.insert(userTable).values({
             email: localEmail, password: await Bun.password.hash(localPassword), firstName: 'Existing', lastName: 'User', age: 18,
         }).returning();
         localUserId = local!.id; created.add(localUserId);
-        localToken = (await (await send('/login', { email: localEmail, password: localPassword })).json() as any).token;
+        const proof = await send('/login', { email: localEmail.toLowerCase(), password: localPassword });
+        expect(proof.status).toBe(200);
+        localToken = (await proof.json() as { token: string }).token;
+        expect((await JwtUtils.verifyAccessToken(localToken))?.email).toBe(localEmail);
     });
     afterAll(async () => {
         if (created.size) await db.delete(userTable).where(inArray(userTable.id, [...created]));
@@ -73,17 +84,68 @@ connected('Google signup, login and linking against PostgreSQL', () => {
         expect(response.status).toBe(200);
         expect((await JwtUtils.verifyAccessToken((await response.json() as any).token))!.userId).toBe(googleUserId);
     });
+    test('third-party mailboxes require independent verification before signup or linking', async () => {
+        const fixture = await fixturePromise;
+        const email = `External-${prefix}@example.test`;
+        const sub = `${prefix}-external`;
+        const idToken = await fixture.sign({ sub, email: email.toLowerCase() });
+        const signup = await send('/google', { idToken, hd: 'example.test' });
+        expect(signup.status).toBe(403);
+        expect(await signup.json()).toMatchObject({ code: 'GOOGLE_EMAIL_SIGNUP_REQUIRED' });
+        expect(signup.headers.get('set-cookie')).toBeNull();
+        expect(await db.select().from(userTable).where(eq(userTable.email, email.toLowerCase()))).toHaveLength(0);
+
+        const [user] = await db.insert(userTable).values({
+            email, password: await Bun.password.hash(localPassword), firstName: 'External', lastName: 'Owner', age: 18,
+        }).returning();
+        created.add(user!.id);
+        const address = { email: email.toLowerCase() };
+        expect((await send('/google', { idToken })).status).toBe(409);
+        const proof = await send('/login', { ...address, password: localPassword });
+        const { token } = await proof.json() as { token: string };
+        expect((await send('/resend', address)).status).toBe(200);
+        const blocked = await send('/link', { idToken }, token);
+        expect(blocked.status).toBe(403);
+        expect(await blocked.json()).toMatchObject({ code: 'GOOGLE_EMAIL_VERIFICATION_REQUIRED' });
+        expect(await db.select().from(oauthAccountsTable).where(eq(oauthAccountsTable.providerUserId, sub))).toHaveLength(0);
+        expect((await send('/verify', { token: verificationMail.get(email) })).status).toBe(200);
+        expect((await send('/link', { idToken }, token)).status).toBe(200);
+        expect((await send('/google', { idToken })).status).toBe(200);
+    });
+    test('legacy addresses differing only by case require an exact login', async () => {
+        const email = `Duplicate-${prefix}@example.test`;
+        const password = await Bun.password.hash(localPassword);
+        const users = await db.insert(userTable).values([email, email.toLowerCase()].map(address => ({
+            email: address, password, firstName: 'Duplicate', lastName: 'Owner', age: 18,
+        }))).returning();
+        for (const user of users) {
+            created.add(user.id);
+            const proof = await send('/login', { email: user.email, password: localPassword });
+            const { token } = await proof.json() as { token: string };
+            expect((await JwtUtils.verifyAccessToken(token))?.userId).toBe(user.id);
+        }
+        expect((await send('/login', { email: email.toUpperCase(), password: localPassword })).status).toBe(401);
+        expect((await send('/register', { email: email.toUpperCase(), password: localPassword, firstName: 'Duplicate' })).status).toBe(400);
+    });
     test('existing email accounts require their own session before linking Google', async () => {
         const fixture = await fixturePromise;
-        const idToken = await fixture.sign({ sub: `${prefix}-local`, email: localEmail.toLowerCase() });
+        const idToken = await fixture.sign({ sub: `${prefix}-local`, email: localEmail.toLowerCase(), hd: 'example.test' });
         const collision = await send('/google', { idToken });
         expect(collision.status).toBe(409);
         expect((await collision.json() as any).code).toBe('GOOGLE_ACCOUNT_LINK_REQUIRED');
         expect((await db.select().from(oauthAccountsTable).where(eq(oauthAccountsTable.userId, localUserId)))).toHaveLength(0);
         expect((await send('/link', { idToken })).status).toBe(401);
         expect((await send('/link', { idToken: await fixture.sign({ sub: `${prefix}-mismatch`, email: 'other@example.test' }) }, localToken)).status).toBe(409);
-        const linked = await send('/link', { idToken }, localToken);
+        const passwordSession = await (await send('/login', { email: localEmail.toLowerCase(), password: localPassword })).json() as { token: string; refreshToken: string };
+        const linked = await send('/link', { idToken }, passwordSession.token);
         expect(linked.status).toBe(200);
+        const linkedSession = await linked.json() as { token: string; refreshToken: string };
+        const me = (token: string) => app.request('/me', { headers: { Authorization: `Bearer ${token}` } });
+        expect((await send('/logout', { refreshToken: passwordSession.refreshToken }, passwordSession.token)).status).toBe(200);
+        expect((await me(passwordSession.token)).status).toBe(401);
+        expect((await send('/refresh', { refreshToken: passwordSession.refreshToken })).status).toBe(401);
+        expect((await me(linkedSession.token)).status).toBe(200);
+        expect((await send('/refresh', { refreshToken: linkedSession.refreshToken })).status).toBe(200);
         const login = await send('/google', { idToken });
         expect(login.status).toBe(200);
         expect((await JwtUtils.verifyAccessToken((await login.json() as any).token))!.userId).toBe(localUserId);

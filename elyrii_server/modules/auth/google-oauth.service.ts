@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { OAuthProfile } from '../../utils/oauth.utils';
 
 export class GoogleOAuthError extends Error {
-    constructor(public readonly status: 401 | 409 | 503, public readonly code: string, message: string) { super(message); }
+    constructor(public readonly status: 401 | 403 | 409 | 503, public readonly code: string, message: string) { super(message); }
 }
 export interface GoogleTokenVerifier {
     available(): boolean;
@@ -14,6 +14,7 @@ const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2
 });
 const profileSchema = z.object({
     sub: z.string().min(1).max(255), email: z.email().max(254), email_verified: z.literal(true),
+    hd: z.hostname().optional(),
     given_name: z.string().max(200).optional(), family_name: z.string().max(200).optional(),
 });
 
@@ -47,9 +48,12 @@ export class GoogleIdTokenVerifier implements GoogleTokenVerifier {
             }
             const parsed = profileSchema.safeParse(payload);
             if (!parsed.success) throw new GoogleOAuthError(401, 'GOOGLE_INVALID_TOKEN', 'A verified Google email is required');
+            const email = parsed.data.email.toLowerCase();
+            // Third-party mailboxes may have changed hands since Google verified them.
             return {
-                provider: 'google', providerUserId: parsed.data.sub, email: parsed.data.email.toLowerCase(),
-                emailVerified: true, firstName: parsed.data.given_name, lastName: parsed.data.family_name,
+                provider: 'google', providerUserId: parsed.data.sub, email,
+                emailVerified: email.endsWith('@gmail.com') || parsed.data.hd !== undefined,
+                firstName: parsed.data.given_name, lastName: parsed.data.family_name,
             };
         } catch (error) {
             if (error instanceof GoogleOAuthError) throw error;

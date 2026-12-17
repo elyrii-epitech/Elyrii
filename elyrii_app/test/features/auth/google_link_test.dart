@@ -12,21 +12,17 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-String token(String owner) {
+String token(String owner, String session) {
   final payload = base64Url.encode(
     utf8.encode(
       jsonEncode({
         'userId': owner,
         'email': 'owner@example.test',
-        'exp':
-            DateTime.now()
-                .add(const Duration(hours: 1))
-                .millisecondsSinceEpoch ~/
-            1000,
+        'exp': 4102444800,
       }),
     ),
   );
-  return 'header.$payload.signature';
+  return 'header.$payload.$session';
 }
 
 void main() {
@@ -55,7 +51,7 @@ void main() {
   }
 
   http.Response session(String prefix) => http.Response(
-    jsonEncode({'token': token('owner'), 'refreshToken': '$prefix-refresh'}),
+    jsonEncode({'token': token('owner', prefix), 'refreshToken': '$prefix-refresh'}),
     200,
   );
   http.Response collision() => http.Response(
@@ -68,6 +64,8 @@ void main() {
 
   test('existing account links Google only after password proof, before publishing a session', () async {
     var linked = false;
+    final revoked = <String>[];
+    final loggedOut = Completer<void>();
     connect((request) async {
       switch (request.url.path) {
         case '/auth/oauth/google':
@@ -77,10 +75,16 @@ void main() {
         case '/auth/oauth/google/link':
           expect(auth.isAuthenticated, isFalse);
           expect(await storage.getAccessToken(), isNull);
-          expect(request.headers['Authorization'], 'Bearer ${token('owner')}');
+          expect(request.headers['Authorization'], 'Bearer ${token('owner', 'password')}');
           expect(jsonDecode(request.body), {'idToken': identity.idToken});
           linked = true;
           return session('linked');
+        case '/auth/logout':
+          final prefix = revoked.isEmpty ? 'password' : 'linked';
+          expect(request.headers['Authorization'], 'Bearer ${token('owner', prefix)}');
+          revoked.add(jsonDecode(request.body)['refreshToken'] as String);
+          if (revoked.length == 2) loggedOut.complete();
+          return http.Response('{}', 200);
         default:
           return http.Response('{}', 200);
       }
@@ -95,6 +99,46 @@ void main() {
     expect(linked, isTrue);
     expect(auth.isAuthenticated, isTrue);
     expect(auth.googleLinkRequired, isFalse);
+    expect(revoked, ['password-refresh']);
+    expect(await storage.getAccessToken(), token('owner', 'linked'));
+    expect(await storage.getRefreshToken(), 'linked-refresh');
+    await auth.logout();
+    await loggedOut.future.timeout(const Duration(seconds: 2));
+    expect(revoked, ['password-refresh', 'linked-refresh']);
+  });
+
+  test('third-party signup explains email registration without starting a link', () async {
+    connect((_) async => http.Response('{"code":"GOOGLE_EMAIL_SIGNUP_REQUIRED"}', 403));
+    expect(await auth.signInWith(identity), isFalse);
+    expect(auth.googleLinkRequired, isFalse);
+    expect(auth.error, contains('Crée un compte Elyrii'));
+    expect(await storage.getAccessToken(), isNull);
+  });
+
+  test('an unverified Elyrii account can request verification and retry linking', () async {
+    var verified = false;
+    connect((request) async {
+      switch (request.url.path) {
+        case '/auth/oauth/google':
+          return collision();
+        case '/auth/login':
+          return session('password');
+        case '/auth/oauth/google/link':
+          return verified
+              ? session('linked')
+              : http.Response('{"code":"GOOGLE_EMAIL_VERIFICATION_REQUIRED"}', 403);
+        default:
+          return http.Response('{}', 200);
+      }
+    });
+    await auth.signInWith(identity);
+    expect(await auth.login(email: identity.email!, password: 'LocalSecret123'), isFalse);
+    expect(auth.status, AuthStatus.awaitingVerification);
+    expect(auth.googleLinkRequired, isTrue);
+    expect(await storage.getAccessToken(), isNull);
+    await auth.resendVerification(identity.email!);
+    verified = true;
+    expect(await auth.login(email: identity.email!, password: 'LocalSecret123'), isTrue);
     expect(await storage.getRefreshToken(), 'linked-refresh');
   });
 
@@ -184,6 +228,36 @@ void main() {
     expect(links, 0);
     expect(auth.isAuthenticated, isFalse);
     expect(auth.googleLinkRequired, isFalse);
+    expect(await storage.getAccessToken(), isNull);
+  });
+  test('logout during linking retires both sessions', () async {
+    final response = Completer<http.Response>();
+    final started = Completer<void>();
+    final revoked = <String>[];
+    connect((request) async {
+      switch (request.url.path) {
+        case '/auth/oauth/google':
+          return collision();
+        case '/auth/login':
+          return session('password');
+        case '/auth/oauth/google/link':
+          started.complete();
+          return response.future;
+        case '/auth/logout':
+          if (request.body.isNotEmpty) {
+            revoked.add(jsonDecode(request.body)['refreshToken'] as String);
+          }
+      }
+      return http.Response('{}', 200);
+    });
+    await auth.signInWith(identity);
+    final signingIn = auth.login(email: identity.email!, password: 'LocalSecret123');
+    await started.future;
+    await auth.logout();
+    response.complete(session('linked'));
+    expect(await signingIn, isFalse);
+    expect(revoked, ['password-refresh', 'linked-refresh']);
+    expect(auth.isAuthenticated, isFalse);
     expect(await storage.getAccessToken(), isNull);
   });
   test(

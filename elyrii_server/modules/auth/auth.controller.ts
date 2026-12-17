@@ -82,10 +82,10 @@ class AuthController {
                 if (this.requireEmailVerification && !this.verificationMailer.available()) {
                     return ctx.json({message: "L’activation par email est temporairement indisponible. Réessaie plus tard."}, 503);
                 }
-                const existUser = await this.authRepository.findUserByEmail(email);
-                if (existUser) {
+                const { exists, user: existUser } = await this.authRepository.findLoginAccount(email);
+                if (exists) {
                     // A delivery failure must not strand an unverified signup.
-                    if (this.requireEmailVerification && !existUser.emailVerified && await Bun.password.verify(password, existUser.password)) {
+                    if (existUser && this.requireEmailVerification && !existUser.emailVerified && await Bun.password.verify(password, existUser.password)) {
                         await this.sendVerification(existUser);
                         return ctx.json({message: "Email verification required. Check your email to activate your account.", emailVerificationRequired: true}, 201);
                     }
@@ -142,7 +142,7 @@ class AuthController {
         }
         
         try {
-            const isUser = await this.authRepository.findUserByEmail(email);
+            const { user: isUser } = await this.authRepository.findLoginAccount(email);
             if (!isUser) {
                 return ctx.json({ message: 'invalid credentials' }, 401);
             }
@@ -191,7 +191,8 @@ class AuthController {
             tags: ["Auth"],
             responses: {
                 200: { description: "OAuth login successful" }, 400: { description: "Invalid OAuth payload" },
-                401: { description: "Invalid Google identity token" }, 409: { description: "Account linking required" },
+                401: { description: "Invalid Google identity token" }, 403: { description: "Elyrii email verification required" },
+                409: { description: "Account linking required" },
                 503: { description: "Google sign-in unavailable" },
             },
         }),
@@ -203,7 +204,8 @@ class AuthController {
     public readonly linkGoogleOAuth = this.factory.createHandlers(
         describeRoute({ summary: "Link Google account", tags: ["Auth"],
             responses: { 200: { description: "Account linked" }, 401: { description: "Authentication required" },
-                409: { description: "Identity conflict" }, 503: { description: "Google sign-in unavailable" } } }),
+                403: { description: "Elyrii email verification required" }, 409: { description: "Identity conflict" },
+                503: { description: "Google sign-in unavailable" } } }),
         zValidator("json", this.googlePayload),
         ctx => this.handleGoogle(ctx, ctx.get('user').userId),
     );
@@ -426,7 +428,7 @@ class AuthController {
         async (ctx) => {
             const { email } = ctx.req.valid("json");
             if (!this.verificationMailer.available()) return ctx.json({message: "L’activation par email est temporairement indisponible."}, 503);
-            const user = await this.authRepository.findUserByEmail(email);
+            const { user } = await this.authRepository.findLoginAccount(email);
             if (!user || user.emailVerified) {
                 return ctx.json({ message: "If the account exists, a verification email has been sent." }, 200);
             }

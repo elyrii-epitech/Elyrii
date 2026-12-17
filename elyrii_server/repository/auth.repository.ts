@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "../config/db.config";
 import { userTable, type NewUser, type User } from "../config/db/user.table";
 import { oauthAccountsTable, type OAuthAccount } from "../config/db/oauth.table";
@@ -8,6 +8,15 @@ class AuthRepository {
     public async findUserByEmail(email: string): Promise<User | undefined> {
         const result = await db.select().from(userTable).where(eq(userTable.email, email)).limit(1);
         return result[0];
+    }
+
+    public async findLoginAccount(email: string) {
+        // Legacy rows may differ only by case. Preserve exact logins and never guess between accounts.
+        const exact = await this.findUserByEmail(email);
+        if (exact) return { exists: true, user: exact };
+        const matches = await db.select().from(userTable)
+            .where(sql`lower(${userTable.email}) = ${email.toLowerCase()}`).limit(2);
+        return { exists: matches.length > 0, user: matches.length === 1 ? matches[0] : undefined };
     }
     
     public async getUserById(id: string): Promise<User | undefined> {

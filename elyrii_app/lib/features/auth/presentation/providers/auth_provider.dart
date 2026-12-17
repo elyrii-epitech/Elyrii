@@ -279,8 +279,15 @@ class AuthProvider extends ChangeNotifier {
     _accountId = null;
     _status = AuthStatus.unauthenticated;
     _errorCode = error is ApiException ? error.code : null;
+    if (_errorCode == 'GOOGLE_EMAIL_VERIFICATION_REQUIRED') {
+      _status = AuthStatus.awaitingVerification;
+    }
     _error = switch (_errorCode) {
       'GOOGLE_ACCOUNT_LINK_REQUIRED' => 'Ce compte existe déjà. Connecte-toi avec ton mot de passe pour y associer Google.',
+      'GOOGLE_EMAIL_SIGNUP_REQUIRED' =>
+        'Crée un compte Elyrii avec cette adresse et confirme-la par email. Tu pourras ensuite associer Google.',
+      'GOOGLE_EMAIL_VERIFICATION_REQUIRED' =>
+        'Confirme ton adresse email Elyrii avant de continuer avec Google.',
       'GOOGLE_EMAIL_MISMATCH' =>
         'Utilise le compte Elyrii qui correspond à ton adresse Google.',
       'GOOGLE_ALREADY_LINKED' =>
@@ -342,26 +349,35 @@ class AuthProvider extends ChangeNotifier {
     final google = _googleToLink;
     return _authenticate(() async {
       final revision = _sessionRevision;
-      AuthResult? session;
       try {
-        session = await _repository.login(email: email, password: password);
+        final session = await _repository.login(email: email, password: password);
         if (google == null) return session;
         if (session.verificationRequired) {
           if (_current(revision)) _googleToLink = google;
           return session;
         }
-        if (!_current(revision)) {
-          throw const FormatException('Authentication cancelled');
-        }
-        return await _repository.linkGoogle(google, session.token);
-      } catch (_) {
-        // A failed/cancelled link must not leave an undisclosed password session.
-        if (google != null && session != null && session.token.isNotEmpty) {
+        final AuthResult linked;
+        try {
+          if (!_current(revision)) {
+            throw const FormatException('Authentication cancelled');
+          }
+          linked = await _repository.linkGoogle(google, session.token);
+        } finally {
+          // Linking issues a separate session. Retire the password proof on every exit.
           await _repository.logout(
             token: session.token,
             refreshToken: session.refreshToken,
           );
         }
+        if (!_current(revision)) {
+          await _repository.logout(
+            token: linked.token,
+            refreshToken: linked.refreshToken,
+          );
+          throw const FormatException('Authentication cancelled');
+        }
+        return linked;
+      } catch (_) {
         if (_current(revision)) _googleToLink = google;
         rethrow;
       }

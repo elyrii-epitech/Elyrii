@@ -15,6 +15,15 @@ describe('Google ID token verification', () => {
         });
         expect((await verifier.verify(await fixture.sign({ iss: 'accounts.google.com' }))).emailVerified).toBe(true);
     });
+    test('only Gmail and hosted Google domains establish current mailbox ownership', async () => {
+        const email = 'owner@example.test';
+        expect((await verifier.verify(await fixture.sign({ email }))).emailVerified).toBe(false);
+        expect((await verifier.verify(await fixture.sign({ email: 'owner@notgmail.com' }))).emailVerified).toBe(false);
+        expect((await verifier.verify(await fixture.sign({ email, hd: 'example.test' }))).emailVerified).toBe(true);
+        for (const hd of ['', ' ', true]) {
+            await expect(verifier.verify(await fixture.sign({ email, hd }))).rejects.toMatchObject({ status: 401 });
+        }
+    });
     test('rejects forged signatures and unsigned tokens', async () => {
         const other = await googleFixture();
         await expect(verifier.verify(await other.sign())).rejects.toMatchObject({ status: 401 });

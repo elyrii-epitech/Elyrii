@@ -46,12 +46,23 @@ invalid JSON/input returns `400`; missing configuration/key-service or storage
 failures return `503` without leaking credentials or provider error details.
 
 A returning account is looked up by `(google, sub)`, so provider email/name
-changes do not switch account ownership or overwrite the Elyrii profile. A new
-identity creates a verified account and OAuth association in one transaction.
+changes do not switch account ownership or overwrite the Elyrii profile.
+For Gmail addresses and Google Workspace accounts with a signed hosted domain
+(`hd`), a new identity creates a verified account and OAuth association in one transaction.
 The local password is a random, Argon2id-hashed value and is never returned.
 Advisory transaction locks and existing unique indexes prevent duplicate users
 or inconsistent associations under concurrent first sign-in. No migration is
 needed beyond the existing OAuth tables.
+
+For other Google accounts, `email_verified` can reflect past control of a
+third-party mailbox. A first signup returns `403 GOOGLE_EMAIL_SIGNUP_REQUIRED`
+without creating a user, an OAuth link or a session. Register with the same
+address using Elyrii's email/password flow, confirm the activation email, then
+choose Google again and complete the password step below. An unverified Elyrii
+account cannot link a third-party address even when development settings allow
+password login. It receives `403 GOOGLE_EMAIL_VERIFICATION_REQUIRED` and can
+request another activation email. Configure the existing verification mailer
+and HTTPS `PUBLIC_URL` for this flow.
 
 ## Existing Elyrii accounts
 
@@ -62,13 +73,17 @@ in to their existing Elyrii account, then use:
 `POST /auth/oauth/google/link` with `Authorization: Bearer <Elyrii-access-token>`
 and the same `{ "idToken": "..." }` body.
 
+Password login and activation email resend accept a case-insensitive match
+when it identifies one user. If legacy accounts differ only by case, use the
+exact registered address. Mail always goes to the stored address.
+
 The existing authentication middleware rejects expired/revoked sessions and
 deleted users. The verified Google email must match the signed-in account
 case-insensitively. A mismatch returns `409 GOOGLE_EMAIL_MISMATCH`; an identity
 already owned by another user returns `409 GOOGLE_ALREADY_LINKED`. Repeating a
 link to the same account is safe. Success returns `200` with Elyrii session
-tokens. The existing profile/password remain; email verification is confirmed
-and outstanding activation tokens are cleared when verification changes.
+tokens. The existing profile and password remain. Gmail and Workspace verification
+can confirm an unverified address and clear outstanding activation tokens.
 
 Both Google endpoints allow at most 20 KiB per body and 30 requests per
 15-minute window per process/IP, using the existing trusted-proxy rules.
@@ -123,5 +138,6 @@ and cannot replace Elyrii's native registrations.
 
 On an email-account collision the app retains the Google token only in memory,
 asks for the existing password, links using that authenticated session, and
-publishes the final Elyrii session after linking succeeds. Failed linking
-revokes the temporary password session; logout cancels pending linking.
+publishes the final Elyrii session after linking succeeds. The app requests
+revocation of the temporary password session on success, failure and cancellation.
+If logout occurs while linking, the app also revokes any session returned afterward.
