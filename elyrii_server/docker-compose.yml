@@ -18,6 +18,16 @@ services:
         - SECRET_KEY=${SECRET_KEY:-super-secret-key}
         - REFRESH_SECRET_KEY=${REFRESH_SECRET_KEY:-super-refresh-secret-key}
         - NODE_ENV=development
+        - PASSWORD_RESET_MAIL_PROVIDER
+        - SMTP_HOST
+        - SMTP_PORT
+        - SMTP_SECURE
+        - SMTP_USER
+        - SMTP_PASSWORD
+        - SMTP_FROM
+        - PASSWORD_RESET_MAIL_WEBHOOK
+        - PASSWORD_RESET_MAIL_SECRET
+        - PASSWORD_RESET_TRUSTED_PROXY_IPS
     networks:
       - elyrii_net
     depends_on:

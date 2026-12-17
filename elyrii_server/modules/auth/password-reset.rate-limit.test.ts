@@ -28,3 +28,14 @@ test('forwarding headers cannot change quota identity unless the actual peer is 
   expect(clientAddress('192.0.2.1', 'forged,198.51.100.2', '192.0.2.1')).toBe('192.0.2.1');
   expect(clientAddress(undefined, '198.51.100.2', '')).toBe('unknown');
 });
+
+test('HTTPS clients have separate quotas when Bun reports an IPv4-mapped proxy peer', () => {
+  const limiter = new FixedWindowLimiter(1, 900000);
+  const take = (peer: string, client: string) =>
+    limiter.take(clientAddress(peer, client, '172.30.246.2, 192.0.2.1'));
+  expect(take('::ffff:172.30.246.2', '198.51.100.1')).toBe(true);
+  expect(take('172.30.246.2', '198.51.100.1')).toBe(false);
+  expect(take('::ffff:172.30.246.2', '198.51.100.2')).toBe(true);
+  expect(take('::ffff:172.30.246.4', '198.51.100.3')).toBe(true);
+  expect(take('::ffff:172.30.246.4', '198.51.100.4')).toBe(false);
+});
