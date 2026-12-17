@@ -28,7 +28,8 @@ deployment secret store or an untracked env file. Do not put credentials in the 
 | `SMTP_PASSWORD` | SMTP authentication password or provider app password |
 | `SMTP_FROM` | Single sender email address authorized by the provider |
 
-STARTTLS is mandatory when implicit TLS is off. Certificates are verified, TLS
+SMTP authentication must succeed before the server sends a code, even when
+the relay omits `AUTH`. STARTTLS is mandatory when implicit TLS is off. Certificates are verified, TLS
 must be at least 1.2, and connection/greeting/socket timeouts are 10 seconds.
 SMTP debug logging and attachment file/URL access are disabled. The plain-text
 French template includes the code, lifetime, and instructions to ignore an
@@ -81,8 +82,32 @@ For an existing SMTP account, map its authorized sender address to `SMTP_FROM`.
 
 ## HTTPS for a VPS IP or domain
 
-On the VPS run `sudo bash scripts/configure-auth-https.sh <public-IP-or-domain>`.
-It provisions an nginx proxy and a trusted Let's Encrypt certificate, preserving
+From the repository root, add the HTTPS overlay to the existing Compose command.
+Keep the same project name, base file and env files as the running deployment.
+This example upgrades a VM stack with the database and broker already running.
+Replace the example file paths and hostname with your deployment values.
+
+```sh
+docker compose --env-file /path/to/runtime.env --env-file /path/to/auth.env \
+  -f docker-compose-vm.yml -f docker-compose-auth-https.yml up -d --build --no-deps server
+sudo bash scripts/configure-auth-https.sh api.example.com
+```
+
+For the backend-only stack, replace `docker-compose-vm.yml` with
+`elyrii_server/docker-compose.yml`. Keep the overlay on subsequent deployments.
+It adds a dedicated Docker bridge with nginx at `172.30.246.2` and the backend at
+`172.30.246.3`. Only the nginx address is added to `PASSWORD_RESET_TRUSTED_PROXY_IPS`.
+Remove stale proxy addresses from the env files. If `172.30.246.0/29` overlaps
+another network, set `ELYRII_HTTPS_PREFIX` to an unused private prefix such as
+`10.60.80` before first deployment.
+
+The helper checks the trusted address, attaches an existing managed proxy to the
+bridge if needed, and reads `PORT` from the running backend (default `3000`).
+Rerun the helper after changing the backend port. Nginx replaces `X-Real-IP` with
+the client address so each client has its own rate limit. Direct HTTP requests
+from untrusted peers cannot override their address.
+
+The helper provisions an nginx proxy and a trusted Let's Encrypt certificate, preserving
 WebSocket upgrades and large uploads. IP certificates use the short-lived
 profile; `elyrii-https-renew.timer` checks renewal twice daily and reloads nginx.
 State and private keys live under `/var/lib/elyrii-https`, outside the checkout.
