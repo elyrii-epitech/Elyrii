@@ -24,8 +24,11 @@ export class FixedWindowLimiter {
 }
 
 export function clientAddress(peer: string | undefined, realIP: string | undefined, trustedPeers: string): string {
-  const trusted = peer && trustedPeers.split(',').map(v => v.trim()).includes(peer);
-  return trusted && realIP && isIP(realIP) ? realIP : peer ?? 'unknown';
+  if (!peer || !realIP || !isIP(realIP)) return peer ?? 'unknown';
+  // Bun's dual-stack listener reports Docker IPv4 connections as ::ffff:a.b.c.d.
+  const trusted = trustedPeers.split(',').map(v => v.trim()).some(ip =>
+    peer === ip || (isIP(ip) === 4 && peer === `::ffff:${ip}`));
+  return trusted ? realIP : peer;
 }
 
 export function resetRateLimit(limit: number): MiddlewareHandler {
