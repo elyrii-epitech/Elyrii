@@ -17,7 +17,7 @@ describe('password reset email delivery', () => {
         });
         expect(mailer.available()).toBe(true);
         await mailer.send('user@example.test', 'fixture-code');
-        expect(options).toMatchObject({ host: smtp.SMTP_HOST, port: 587, secure: false, requireTLS: true,
+        expect(options).toMatchObject({ host: smtp.SMTP_HOST, port: 587, secure: false, requireTLS: true, forceAuth: true,
             tls: { rejectUnauthorized: true }, auth: { user: 'fixture', pass: 'local-fixture' }, debug: false, logger: false });
         expect(message?.to).toEqual({ address: 'user@example.test', name: '' });
         expect(message?.text).toContain('\nfixture-code\n');
@@ -27,6 +27,7 @@ describe('password reset email delivery', () => {
     test('port 465 uses implicit TLS and recipient rejection is a delivery failure', async () => {
         const mailer = new PasswordResetMailer({ ...smtp, SMTP_PORT: '465' }, options => {
             expect(options.secure).toBe(true);
+            expect(options.forceAuth).toBe(true);
             return { async sendMail() { return { accepted: [], rejected: ['user@example.test'] }; } };
         });
         await expect(mailer.send('user@example.test', 'code')).rejects.toThrow('rejected');

@@ -62,7 +62,8 @@ export class PasswordResetMailer implements AvailableResetMailer {
         const transport = this.transport({
             host: config.host, port: config.port, secure: config.secure === 'true',
             requireTLS: true, tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-            auth: { user: config.user, pass: config.password },
+            // Without forceAuth, a relay that omits AUTH can accept the code anonymously.
+            forceAuth: true, auth: { user: config.user, pass: config.password },
             connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 10000,
             disableFileAccess: true, disableUrlAccess: true, logger: false, debug: false,
         });
