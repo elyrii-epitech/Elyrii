@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run with sudo on the Elyrii VPS: bash configure-auth-https.sh <public-IP-or-domain>
+# Start server with docker-compose-auth-https.yml before running this helper.
 set -euo pipefail
 if [[ "${EUID}" -ne 0 || "$#" -ne 1 ]]; then
     echo 'Usage: sudo bash configure-auth-https.sh <public-IP-or-domain>' >&2
@@ -12,13 +12,44 @@ if [[ ! "$auth_host" =~ ^[a-zA-Z0-9.-]+$ ]]; then
 fi
 auth_state=/var/lib/elyrii-https
 auth_certbot=certbot/certbot:v5.4.0
-auth_network="$(docker inspect server --format '{{range $name, $value := .NetworkSettings.Networks}}{{$name}}{{end}}')"
+auth_network=elyrii_auth_https
+network_ip() {
+    docker inspect "$1" --format '{{with index .NetworkSettings.Networks "elyrii_auth_https"}}{{.IPAddress}}{{end}}'
+}
+
+# The HTTPS overlay pins server to .3 and nginx to .2 on a dedicated bridge.
+auth_backend_ip="$(network_ip server)"
+if [[ ! "$auth_backend_ip" =~ ^([0-9]{1,3}\.){3}3$ ]]; then
+    echo 'Start server with the docker-compose-auth-https.yml overlay first.' >&2
+    exit 1
+fi
+auth_proxy_ip="${auth_backend_ip%.*}.2"
+trusted_peers="$(docker exec server sh -c 'printf "%s" "$PASSWORD_RESET_TRUSTED_PROXY_IPS"')"
+if [[ ",$trusted_peers," != *",$auth_proxy_ip,"* ]]; then
+    echo "The backend must include $auth_proxy_ip in PASSWORD_RESET_TRUSTED_PROXY_IPS." >&2
+    exit 1
+fi
+auth_port="$(docker exec server sh -c 'printf "%s" "${PORT:-3000}"')"
+if [[ ! "$auth_port" =~ ^[1-9][0-9]{0,4}$ ]] || (( auth_port > 65535 )); then
+    echo 'The server PORT must be an integer from 1 to 65535.' >&2
+    exit 1
+fi
+
 mkdir -p "$auth_state/webroot" "$auth_state/letsencrypt"
 chmod 700 "$auth_state" "$auth_state/letsencrypt"
 chmod 755 "$auth_state/webroot"
 if docker inspect elyrii-https >/dev/null 2>&1; then
     if [[ "$(docker inspect elyrii-https --format '{{index .Config.Labels "elyrii.auth-https"}}')" != true ]]; then
         echo 'Existing HTTPS container is not managed by this script.' >&2
+        exit 1
+    fi
+    # Upgrade an existing managed proxy without replacing its certificate mounts.
+    docker start elyrii-https >/dev/null
+    proxy_ip="$(network_ip elyrii-https)"
+    if [[ -z "$proxy_ip" ]]; then
+        docker network connect --ip "$auth_proxy_ip" "$auth_network" elyrii-https
+    elif [[ "$proxy_ip" != "$auth_proxy_ip" ]]; then
+        echo "Expected elyrii-https to use $auth_proxy_ip on $auth_network." >&2
         exit 1
     fi
 else
@@ -33,12 +64,11 @@ server {
 NGINX
     fi
     docker run -d --name elyrii-https --label elyrii.auth-https=true \
-        --restart unless-stopped --network "$auth_network" -p 80:80 -p 443:443 \
+        --restart unless-stopped --network "$auth_network" --ip "$auth_proxy_ip" -p 80:80 -p 443:443 \
         -v "$auth_state/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
         -v "$auth_state/webroot:/var/www/certbot:ro" \
         -v "$auth_state/letsencrypt:/etc/letsencrypt:ro" nginx:stable-alpine >/dev/null
 fi
-docker start elyrii-https >/dev/null
 auth_identifier=(--domain "$auth_host")
 auth_profile=()
 if python3 -c 'import ipaddress,sys;ipaddress.ip_address(sys.argv[1])' "$auth_host" 2>/dev/null; then
@@ -67,9 +97,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 20m;
     location / {
-        resolver 127.0.0.11 valid=10s ipv6=off;
-        set \$elyrii_upstream server:3000;
-        proxy_pass http://\$elyrii_upstream;
+        proxy_pass http://$auth_backend_ip:$auth_port;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
