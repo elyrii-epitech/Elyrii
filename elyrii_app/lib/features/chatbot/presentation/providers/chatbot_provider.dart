@@ -189,7 +189,7 @@ class ChatbotProvider extends ChangeNotifier {
       if (_disposed || generation != _generation || selection != _selection) {
         return;
       }
-      _messages.prepend(page);
+      _messages.prepend(_restoreDelivery(_activeSession!.id, page));
       _hasMoreMessages =
           page.length == ChatHistoryService.pageSize &&
           messages.length < _activeSession!.messageCount;

@@ -69,6 +69,26 @@ extension _ChatHistory on ChatbotProvider {
   bool _isCurrentBinding(Future<void> binding) =>
       !_disposed && identical(binding, ready) && _owner != null;
 
+  // Only an active attempt can still receive a frame on this socket. After
+  // restart, an unanswered message must remain retryable without a live timer.
+  List<ChatMessage> _restoreDelivery(String sessionId, List<ChatMessage> page) {
+    final waiting = {
+      for (final attempt in _pendingReplies.values)
+        if (attempt.session.id == sessionId) attempt.message.id,
+    };
+    return [
+      for (final message in page)
+        if (message.isUser && message.delivery != MessageDelivery.delivered)
+          message.withDelivery(
+            waiting.contains(message.id)
+                ? MessageDelivery.pending
+                : MessageDelivery.failed,
+          )
+        else
+          message,
+    ];
+  }
+
   Future<void> _selectSession(ChatSession session) async {
     final selection = ++_selection;
     final generation = _generation;
@@ -90,7 +110,7 @@ extension _ChatHistory on ChatbotProvider {
       }
       _activeSession =
           _sessions.where((s) => s.id == session.id).firstOrNull ?? session;
-      _messages.replace(page);
+      _messages.replace(_restoreDelivery(session.id, page));
       _hasMoreMessages = page.length < _activeSession!.messageCount;
     } catch (_) {
       if (generation == _generation && selection == _selection) rethrow;

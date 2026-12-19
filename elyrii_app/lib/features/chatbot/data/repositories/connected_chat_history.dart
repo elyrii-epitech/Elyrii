@@ -87,9 +87,11 @@ class ConnectedChatHistory extends ChatHistoryService {
             content: json['message'] as String,
             isUser: json['role'] == 'user',
             timestamp: DateTime.parse(json['createdAt'] as String),
-            delivery: json['role'] == 'user' && json['delivery'] == 'failed'
-                ? MessageDelivery.failed
-                : MessageDelivery.delivered,
+            delivery: switch ((json['role'], json['delivery'])) {
+              ('user', 'pending') => MessageDelivery.pending,
+              ('user', 'failed') => MessageDelivery.failed,
+              _ => MessageDelivery.delivered,
+            },
           );
         },
       );

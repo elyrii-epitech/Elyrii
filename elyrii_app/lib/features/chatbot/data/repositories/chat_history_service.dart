@@ -449,6 +449,24 @@ class ChatHistoryService {
     ];
     await (await _db).transaction((tx) async {
       _ensureOwner(owner);
+      // The server infers pending from age. Keep explicit socket failures
+      // across page replacement until a retry or a confirmed reply.
+      final pendingIds = [
+        for (final message in page)
+          if (message.delivery == MessageDelivery.pending) message.id,
+      ];
+      final failed = <String>{};
+      if (pendingIds.isNotEmpty) {
+        final rows = await tx.query(
+          'messages',
+          columns: ['id'],
+          where:
+              "owner = ? AND sessionId = ? AND delivery = 'failed' "
+              "AND id IN (${List.filled(pendingIds.length, '?').join(',')})",
+          whereArgs: [owner, sessionId, ...pendingIds],
+        );
+        failed.addAll(rows.map((row) => row['id'] as String));
+      }
       if (!older) {
         await tx.delete(
           'messages',
@@ -465,6 +483,9 @@ class ChatHistoryService {
       final batch = tx.batch();
       for (var i = 0; i < page.length; i++) {
         final message = page[i];
+        final delivery = failed.contains(message.id)
+            ? MessageDelivery.failed
+            : message.delivery;
         batch.rawInsert(
           'INSERT OR IGNORE INTO messages(owner,sessionId,id,content,isUser,timestamp,delivery) VALUES(?,?,?,?,?,?,?)',
           [
@@ -474,7 +495,7 @@ class ChatHistoryService {
             encrypted[i],
             message.isUser ? 1 : 0,
             message.timestamp.toUtc().toIso8601String(),
-            message.delivery.name,
+            delivery.name,
           ],
         );
         batch.rawUpdate(
@@ -482,7 +503,7 @@ class ChatHistoryService {
           [
             encrypted[i],
             message.timestamp.toUtc().toIso8601String(),
-            message.delivery.name,
+            delivery.name,
             owner,
             sessionId,
             message.id,

@@ -46,12 +46,10 @@ class ChatMessage {
       content: json['content'] as String,
       isUser: json['isUser'] as bool,
       timestamp: DateTime.parse(json['timestamp'] as String),
-      delivery: json['delivery'] == 'pending'
-          ? MessageDelivery.failed
-          : MessageDelivery.values.firstWhere(
-              (value) => value.name == json['delivery'],
-              orElse: () => MessageDelivery.delivered,
-            ),
+      delivery: MessageDelivery.values.firstWhere(
+        (value) => value.name == json['delivery'],
+        orElse: () => MessageDelivery.delivered,
+      ),
     );
   }
 

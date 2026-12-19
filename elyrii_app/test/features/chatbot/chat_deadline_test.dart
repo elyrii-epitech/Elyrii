@@ -2,13 +2,27 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:elyrii_app/core/localization/app_dates.dart';
+import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/network/chat/chat_connection.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/features/chatbot/data/entities/chat_message.dart';
+import 'package:elyrii_app/features/chatbot/data/entities/chat_session.dart';
 import 'package:elyrii_app/features/chatbot/data/repositories/chat_history_service.dart';
+import 'package:elyrii_app/features/chatbot/data/repositories/connected_chat_history.dart';
 import 'package:elyrii_app/features/chatbot/presentation/providers/chatbot_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _Storage extends SecureStorageService {
+  static const owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  @override
+  Future<String?> getUserId() async => owner;
+  @override
+  Future<String?> getAccessToken() async => 'fixture';
+}
 
 class _Connection implements ChatConnection {
   final input = StreamController<Object?>.broadcast(sync: true);
@@ -32,6 +46,111 @@ class _Connection implements ChatConnection {
 }
 
 void main() {
+  test('an interrupted message is retryable after a cold start', () async {
+    final history = ChatHistoryService();
+    final session = ChatSession.create();
+    final message = ChatMessage.user('Interrupted');
+    await history.append(_Storage.owner, session, message);
+    final chat = ChatbotProvider(
+      storage: _Storage(),
+      initialOwner: _Storage.owner,
+      history: history,
+    );
+    addTearDown(() async {
+      chat.dispose();
+      await history.close();
+    });
+    await chat.ready;
+    expect(await chat.loadSession(session.id), isTrue);
+    expect(chat.messages.single.id, message.id);
+    expect(chat.messages.single.delivery, MessageDelivery.failed);
+    expect(chat.isTyping, isFalse);
+  });
+
+  test(
+    'history preserves live attempts and retries after a socket error',
+    () async {
+      final connection = _Connection();
+      final storage = _Storage();
+      var status = 'pending';
+      final api = ApiClient(
+        storage: storage,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/conversations')) {
+            return http.Response('[]', 200);
+          }
+          final source = connection.sent.first;
+          return http.Response(
+            jsonEncode([
+              {
+                'id': source['messageId'],
+                'conversationId': source['conversationId'],
+                'userId': _Storage.owner,
+                'role': 'user',
+                'message': source['message'],
+                'createdAt': '2026-09-18T12:00:00Z',
+                'delivery': status,
+              },
+            ]),
+            200,
+          );
+        }),
+      );
+      final history = ConnectedChatHistory(client: api);
+      final chat = ChatbotProvider(
+        storage: storage,
+        initialOwner: _Storage.owner,
+        history: history,
+        connector: (uri, {token}) async => connection,
+      );
+      addTearDown(() async {
+        chat.dispose();
+        await chat.flushed;
+        await history.close();
+        api.dispose();
+      });
+      await chat.ready;
+      await chat.sendMessage('Fixture');
+      final source = connection.sent.single;
+      final id = chat.messages.single.id;
+      final session = chat.activeSessionId!;
+      Future<void> reopen() async {
+        await chat.startNewConversation();
+        expect(await chat.loadSession(session), isTrue);
+      }
+
+      await reopen();
+      expect(chat.messages.single.delivery, MessageDelivery.pending);
+      expect(
+        (await history.messages(_Storage.owner, session)).single.delivery,
+        MessageDelivery.pending,
+      );
+      await chat.retryMessage(id);
+      expect(connection.sent, hasLength(1));
+      connection.input.add(jsonEncode({...source, 'type': 'error'}));
+      await chat.flushed;
+      expect(chat.messages.single.delivery, MessageDelivery.failed);
+      await reopen();
+      expect(chat.messages.single.delivery, MessageDelivery.failed);
+      expect(
+        (await history.messages(_Storage.owner, session)).single.delivery,
+        MessageDelivery.failed,
+      );
+      await chat.retryMessage(id);
+      expect(connection.sent, hasLength(2));
+      expect(connection.sent.last['messageId'], id);
+      expect(connection.sent.last['requestId'], isNot(source['requestId']));
+      await reopen();
+      expect(chat.messages.single.delivery, MessageDelivery.pending);
+      connection.input.add(
+        jsonEncode({...connection.sent.last, 'type': 'error'}),
+      );
+      status = 'delivered';
+      await reopen();
+      expect(chat.messages.single.delivery, MessageDelivery.delivered);
+    },
+  );
+
   test('chat compares local calendar dates across the spring clock change', () {
     final today = DateTime(2026, 3, 30, 0, 5);
     final yesterday = DateTime(2026, 3, 29, 23, 55);
