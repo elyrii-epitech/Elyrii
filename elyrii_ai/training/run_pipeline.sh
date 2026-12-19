@@ -37,6 +37,9 @@ DATA_BASE_DIR="${DATA_BASE_DIR:-./datasets}"
 PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:-./data}"
 OUTPUT_DIR="${OUTPUT_DIR:-./output}"
 EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./elyrii_ai/artifacts/evaluation/pipeline/scores.csv}"
+# Benchmark languages for the evaluation: english, french or both (150
+# development cases each; both takes about twice as long).
+EVAL_LANGUAGE="${EVAL_LANGUAGE:-both}"
 SKIP_GATE="${SKIP_GATE:-0}"
 GATE_OLLAMA_URL="${GATE_OLLAMA_URL:-http://127.0.0.1:11435}"
 GATE_BASE_MODEL="mistral:7b-instruct-v0.3-q4_K_M"
@@ -75,6 +78,7 @@ echo "Raw Datasets: $DATA_BASE_DIR"
 echo "Processed Data: $PROCESSED_DATA_DIR"
 echo "Output Directory: $OUTPUT_DIR"
 echo "Prompt version: v$PROMPT_VERSION"
+echo "Evaluation languages: $EVAL_LANGUAGE"
 echo "Training config: sweep B (lr $LR, r $LORA_R, alpha $LORA_ALPHA, $TARGET_PRESET)"
 if [ "$SKIP_GATE" = "1" ]; then
     echo "Behaviour gate: skipped (SKIP_GATE=1)"
@@ -184,7 +188,7 @@ else
         echo "❌ No checkpoint passed the behaviour gate. Do not deploy any adapter from this run."
         echo "🚦 Gate report: ${GATE_RESULTS_FILE%.*}.md"
         echo "⏭️  Evaluation skipped. To evaluate a checkpoint anyway:"
-        echo "   python -m elyrii_ai.training.evaluate --adapter_path $OUTPUT_DIR/checkpoint-N --model_path $MODEL_PATH --revision $EVAL_MODEL_REVISION --score proxies --output_file $EVAL_RESULTS_FILE"
+        echo "   python -m elyrii_ai.training.evaluate --adapter_path $OUTPUT_DIR/checkpoint-N --model_path $MODEL_PATH --revision $EVAL_MODEL_REVISION --language $EVAL_LANGUAGE --score proxies --output_file $EVAL_RESULTS_FILE"
         exit 1
     fi
     if [ ! -f "$SELECTED_ADAPTER/adapter_model.safetensors" ]; then
@@ -211,13 +215,14 @@ fi
 # Step 4: Evaluation
 echo ""
 echo "==== [4/4] Model Evaluation ===="
-echo "Evaluating $EVAL_ADAPTER"
+echo "Evaluating $EVAL_ADAPTER ($EVAL_LANGUAGE)"
 echo "Evaluation uses local CPU proxies after durable generation; no API judge."
 python -m elyrii_ai.training.evaluate \
     --adapter_path "$EVAL_ADAPTER" \
     --model_path "$MODEL_PATH" \
     --revision "$EVAL_MODEL_REVISION" \
     --dtype "$COMPUTE_DTYPE" \
+    --language "$EVAL_LANGUAGE" \
     --score proxies \
     --output_file "$EVAL_RESULTS_FILE"
 
