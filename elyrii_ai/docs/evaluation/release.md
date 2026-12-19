@@ -1,5 +1,13 @@
 # Bilingual release review
 
+**The 27 November 2026 `final_lora` candidate is blocked.** The
+[final review](../reports/evaluation/2026-12-12/critical-human-review-final.md)
+records 162 failures across 320 signed critical checks. The
+[baseline manifest summary](../reports/evaluation/2026-11-27/baseline.json)
+identifies the adapter by its `adapter_sha256` digest. Compare the candidate
+directory with that digest before deployment. A different adapter needs its
+own evaluation and review.
+
 Run these commands from the repository root using the pinned evaluation Python environment. Prepare the immutable Mistral model snapshot and tokenizer once with the [offline setup procedure](runs.md). Set `CACHE` to the prepared Hugging Face cache and `RUN` to a fresh run directory. Keep both under persistent storage. The final adapter is loaded from `final_lora` and its contents are hashed into the manifest.
 
 ```bash

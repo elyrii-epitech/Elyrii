@@ -1,0 +1,27 @@
+{
+  "splits": {
+    "train": {
+      "examples": 18500,
+      "tasks": {
+        "conversation": 17944,
+        "ea_action": 186,
+        "eu_emotion": 185,
+        "eu_cause": 185
+      },
+      "all_have_supervised_tokens": true
+    },
+    "val": {
+      "examples": 2051,
+      "tasks": {
+        "conversation": 2007,
+        "ea_action": 14,
+        "eu_emotion": 15,
+        "eu_cause": 15
+      },
+      "all_have_supervised_tokens": true
+    }
+  },
+  "source_groups_disjoint": true,
+  "source_and_code_hashes_verified": true,
+  "training_performed": false
+}
