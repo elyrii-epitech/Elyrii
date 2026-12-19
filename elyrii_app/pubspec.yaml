@@ -16,14 +16,14 @@ dependencies:
   material_symbols_icons: ^4.2960.0
 
   # Network and content encryption
-  http: ^1.6.0
+  http: ^1.7.0
   cross_file: ^0.3.5+2
   cryptography: ^2.9.0
-  http_parser: ^4.1.2
+  http_parser: ^4.1.3
 
   # State and navigation
-  provider: ^6.1.5+1
-  go_router: ^18.0.1
+  provider: ^6.1.6
+  go_router: ^18.2.1
 
   # Account storage
   shared_preferences: ^2.5.5
@@ -38,7 +38,7 @@ dependencies:
   flutter_3d_controller: 2.3.0 # MascotModelSurface uses this renderer.
   visibility_detector: ^0.4.0+2
   liquid_glass_widgets: ^1.4.3
-  uuid: ^4.5.3
+  uuid: ^4.7.0
 
   # Native media, sharing and app information
   image_picker: ^1.1.2
@@ -49,7 +49,7 @@ dependencies:
   path_provider: ^2.1.6
 
 dev_dependencies:
-  sqflite_common_ffi: ^2.3.6
+  sqflite_common_ffi: ^2.4.8
   integration_test:
     sdk: flutter
   flutter_test:
