@@ -1,7 +1,7 @@
 name: elyrii_app
 description: "Elyrii wellness companion."
 publish_to: 'none'
-version: 3.0.0+1
+version: 4.0.0+2
 
 environment:
   sdk: ">=3.13.3 <4.0.0"
