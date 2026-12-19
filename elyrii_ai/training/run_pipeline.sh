@@ -1,6 +1,6 @@
 #!/bin/bash
 # Elyrii Full Training Pipeline
-# This script runs the data preparation, training, evaluation and behaviour gate
+# This script runs the data preparation, training, behaviour gate and evaluation
 # steps in sequence.
 #
 # The behaviour gate serves every checkpoint on a separate Ollama (never the
@@ -9,8 +9,11 @@
 #       -p 127.0.0.1:11435:11434 -v elyrii_gate_ollama:/root/.ollama ollama/ollama
 #   curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral:7b-instruct-v0.3-q4_K_M"}'
 # Set GATE_OLLAMA_URL to use another server, or SKIP_GATE=1 to leave it out.
-# The pipeline fails when no checkpoint passes the gate; the adapter and the
-# report are still written.
+# The gate picks the best checkpoint that passes; it is copied (adapter and
+# tokenizer files, no optimizer state) to $OUTPUT_DIR/gated_lora, which is then
+# evaluated and is the adapter to deploy. final_lora stays the best-eval-loss
+# checkpoint and may have failed the gate. When no checkpoint passes, the
+# pipeline stops after the gate with exit 1 and skips the evaluation.
 
 set -e # Exit immediately if a command exits with a non-zero status
 
@@ -38,6 +41,7 @@ SKIP_GATE="${SKIP_GATE:-0}"
 GATE_OLLAMA_URL="${GATE_OLLAMA_URL:-http://127.0.0.1:11435}"
 GATE_BASE_MODEL="mistral:7b-instruct-v0.3-q4_K_M"
 GATE_RESULTS_FILE="${GATE_RESULTS_FILE:-$OUTPUT_DIR/gate/gate_results.csv}"
+GATED_ADAPTER="$OUTPUT_DIR/gated_lora"
 # Prompt the adapter is prepared, trained and evaluated with (v2 adds the
 # per-message language hint). Production must switch PROMPT_VERSION together
 # with the adapter.
@@ -155,31 +159,13 @@ fi
 echo "✅ Model training successful!"
 
 
-# Step 3: Evaluation
+# Step 3: Behaviour Gate
 echo ""
-echo "==== [3/4] Model Evaluation ===="
-echo "Evaluation uses local CPU proxies after durable generation; no API judge."
-python -m elyrii_ai.training.evaluate \
-    --adapter_path "$ADAPTER_PATH" \
-    --model_path "$MODEL_PATH" \
-    --revision "$EVAL_MODEL_REVISION" \
-    --dtype "$COMPUTE_DTYPE" \
-    --score proxies \
-    --output_file "$EVAL_RESULTS_FILE"
-
-if [ ! -f "$EVAL_RESULTS_FILE" ]; then
-    echo "❌ Error: Evaluation failed to produce results file '$EVAL_RESULTS_FILE'"
-    exit 1
-fi
-
-
-
-# Step 4: Behaviour Gate
-echo ""
-echo "==== [4/4] Behaviour Gate ===="
+echo "==== [3/4] Behaviour Gate ===="
 if [ "$SKIP_GATE" = "1" ]; then
-    echo "⏭️  SKIP_GATE=1: not gating. Later:"
+    echo "⏭️  SKIP_GATE=1: not gating, so the evaluation uses final_lora. Gate it later with:"
     echo "   python -m elyrii_ai.training.ollama_gate --runs $OUTPUT_DIR --ollama_url $GATE_OLLAMA_URL --output_file $GATE_RESULTS_FILE"
+    EVAL_ADAPTER="$ADAPTER_PATH"
 else
     echo "Serving every checkpoint in $OUTPUT_DIR on $GATE_OLLAMA_URL, next to the base model."
     python -m elyrii_ai.training.ollama_gate \
@@ -195,20 +181,60 @@ else
     SELECTED_ADAPTER="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["selected_adapter"] or "")' "$GATE_SUMMARY")"
     if [ -z "$SELECTED_ADAPTER" ]; then
         echo ""
-        echo "❌ No checkpoint passed the behaviour gate. Do not deploy this adapter."
-        echo "💾 LoRA Adapter (failed the gate): $ADAPTER_PATH"
-        echo "📊 Evaluation results: $EVAL_RESULTS_FILE"
+        echo "❌ No checkpoint passed the behaviour gate. Do not deploy any adapter from this run."
         echo "🚦 Gate report: ${GATE_RESULTS_FILE%.*}.md"
+        echo "⏭️  Evaluation skipped. To evaluate a checkpoint anyway:"
+        echo "   python -m elyrii_ai.training.evaluate --adapter_path $OUTPUT_DIR/checkpoint-N --model_path $MODEL_PATH --revision $EVAL_MODEL_REVISION --score proxies --output_file $EVAL_RESULTS_FILE"
         exit 1
     fi
+    if [ ! -f "$SELECTED_ADAPTER/adapter_model.safetensors" ]; then
+        echo "❌ Error: the gate selected '$SELECTED_ADAPTER', which has no adapter_model.safetensors"
+        exit 1
+    fi
+
+    # Copy the selected checkpoint without its optimizer state to a fixed path,
+    # so deployment and evaluation never pick up final_lora by mistake.
+    rm -rf "$GATED_ADAPTER"
+    mkdir -p "$GATED_ADAPTER"
+    for f in "$SELECTED_ADAPTER"/*; do
+        case "$(basename "$f")" in
+            optimizer.pt|scheduler.pt|scaler.pt|rng_state*.pth) ;;
+            *) cp -r "$f" "$GATED_ADAPTER/" ;;
+        esac
+    done
+    echo "$SELECTED_ADAPTER" > "$GATED_ADAPTER/GATED_FROM"
+    echo "✅ $SELECTED_ADAPTER passed the gate; copied to $GATED_ADAPTER"
+    EVAL_ADAPTER="$GATED_ADAPTER"
+fi
+
+
+# Step 4: Evaluation
+echo ""
+echo "==== [4/4] Model Evaluation ===="
+echo "Evaluating $EVAL_ADAPTER"
+echo "Evaluation uses local CPU proxies after durable generation; no API judge."
+python -m elyrii_ai.training.evaluate \
+    --adapter_path "$EVAL_ADAPTER" \
+    --model_path "$MODEL_PATH" \
+    --revision "$EVAL_MODEL_REVISION" \
+    --dtype "$COMPUTE_DTYPE" \
+    --score proxies \
+    --output_file "$EVAL_RESULTS_FILE"
+
+if [ ! -f "$EVAL_RESULTS_FILE" ]; then
+    echo "❌ Error: Evaluation failed to produce results file '$EVAL_RESULTS_FILE'"
+    exit 1
 fi
 
 echo ""
 echo "🎉 Pipeline Completed Successfully!"
-echo "💾 Final LoRA Adapter is saved at: $ADAPTER_PATH"
-echo "📊 Evaluation results are saved at: $EVAL_RESULTS_FILE"
-if [ "$SKIP_GATE" != "1" ]; then
-    echo "🚦 Best checkpoint that passed the gate: $SELECTED_ADAPTER"
+if [ "$SKIP_GATE" = "1" ]; then
+    echo "💾 LoRA Adapter (best eval loss, NOT gated, do not deploy before gating): $ADAPTER_PATH"
+else
+    echo "💾 Adapter to deploy (passed the gate): $GATED_ADAPTER"
+    echo "   copied from $SELECTED_ADAPTER"
+    echo "   (final_lora is the best-eval-loss checkpoint and is not the gated adapter)"
     echo "🚦 Gate report: ${GATE_RESULTS_FILE%.*}.md"
 fi
+echo "📊 Evaluation results for $EVAL_ADAPTER: $EVAL_RESULTS_FILE"
 echo "========================================"
