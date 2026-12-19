@@ -2,10 +2,13 @@ import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { db } from '../config/db.config';
 import { passwordResetTable, tokenTable, userTable } from '../config/db/schema';
 import type { PasswordResetStore } from '../modules/auth/password-reset.service';
+import AuthRepository from './auth.repository';
 
 export class PasswordResetRepository implements PasswordResetStore {
+  private readonly accounts = new AuthRepository();
+
   async issue(email: string, tokenHash: string, expiresAt: Date, now: Date) {
-    const [user] = await db.select({id: userTable.id, email: userTable.email}).from(userTable).where(eq(userTable.email, email)).limit(1);
+    const { user } = await this.accounts.findLoginAccount(email);
     if (!user) return null;
     const [issued] = await db.insert(passwordResetTable).values({userId: user.id, tokenHash, expiresAt, createdAt: now}).onConflictDoUpdate({target: passwordResetTable.userId, set: {tokenHash, expiresAt, createdAt: now}, setWhere: lt(passwordResetTable.createdAt, new Date(now.getTime() - 60000))}).returning({id: passwordResetTable.userId});
     return issued ? user.email : null;

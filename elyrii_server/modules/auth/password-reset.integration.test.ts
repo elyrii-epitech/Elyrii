@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '../../config/db.config';
 import { passwordResetTable, userTable } from '../../config/db/schema';
 import { authMiddleware } from '../../middleware/auth.middleware';
+import { PasswordResetRepository } from '../../repository/password-reset.repository';
 import TokenRepository from '../../repository/token.repository';
 import { resolveWsIdentity } from '../../utils/ws-auth.utils';
 import PasswordResetController from './password-reset.controller';
@@ -13,7 +14,7 @@ import { resetHash } from './password-reset.service';
 
 const connected = Bun.env.AUTH_BACKEND_INTEGRATION === '1' ? describe : describe.skip;
 connected('password reset request, delivery and confirmation with PostgreSQL', () => {
-    const email = `reset-${crypto.randomUUID()}@example.test`;
+    const email = `Reset-${crypto.randomUUID()}@example.test`;
     const oldPassword = 'OriginalSecret123';
     let userId: string;
     let code = '';
@@ -55,13 +56,13 @@ connected('password reset request, delivery and confirmation with PostgreSQL', (
     });
     afterAll(async () => { if (userId) await db.delete(userTable).where(eq(userTable.id, userId)); });
 
-    test('unconfigured delivery returns 503; configured requests never reveal account existence', async () => {
+    test('recovery sends to the stored address for a unique case-insensitive match without revealing account existence', async () => {
         const unavailable = new Hono();
         unavailable.post('/', ...new PasswordResetController({ available: () => false, async send() { throw new Error('must not send'); } }).request);
         const response = await unavailable.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
         expect(response.status).toBe(503);
         expect(response.headers.get('Cache-Control')).toBe('no-store');
-        const known = await send('/request', { email });
+        const known = await send('/request', { email: email.toLowerCase() });
         const unknown = await send('/request', { email: 'unknown@example.test' });
         expect(known.status).toBe(202); expect(unknown.status).toBe(202);
         expect(await known.text()).toBe(await unknown.text());
@@ -71,6 +72,28 @@ connected('password reset request, delivery and confirmation with PostgreSQL', (
         await send('/request', { email });
         await Bun.sleep(50);
         expect(deliveries).toBe(1);
+    });
+    test('recovery requires an exact address when legacy accounts differ only by case', async () => {
+        const address = `Owner-${crypto.randomUUID()}@example.test`;
+        const users = await db.insert(userTable).values([address, address.toLowerCase()].map(email => ({
+            email, firstName: 'Legacy', lastName: 'Fixture', age: 18, password: 'unused',
+        }))).returning({ id: userTable.id, email: userTable.email });
+        const ids = users.map(user => user.id);
+        const repository = new PasswordResetRepository();
+        const now = new Date();
+        const expires = new Date(now.getTime() + 60000);
+        try {
+            expect(await repository.issue(address.toUpperCase(), resetHash('ambiguous'), expires, now)).toBeNull();
+            expect(await db.select().from(passwordResetTable).where(inArray(passwordResetTable.userId, ids))).toBeEmpty();
+            for (const user of users) {
+                const hash = resetHash(crypto.randomUUID());
+                expect(await repository.issue(user.email, hash, expires, now)).toBe(user.email);
+                const [row] = await db.select().from(passwordResetTable).where(eq(passwordResetTable.tokenHash, hash));
+                expect(row?.userId).toBe(user.id);
+            }
+        } finally {
+            await db.delete(userTable).where(inArray(userTable.id, ids));
+        }
     });
     test('invalid and expired codes fail; replacement code is atomic and revokes refresh sessions', async () => {
         expect((await send('/confirm', { code, password: 'short' })).status).toBe(400);

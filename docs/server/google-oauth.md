@@ -73,7 +73,7 @@ in to their existing Elyrii account, then use:
 `POST /auth/oauth/google/link` with `Authorization: Bearer <Elyrii-access-token>`
 and the same `{ "idToken": "..." }` body.
 
-Password login and activation email resend accept a case-insensitive match
+Password login, recovery and activation email resend accept a case-insensitive match
 when it identifies one user. If legacy accounts differ only by case, use the
 exact registered address. Mail always goes to the stored address.
 

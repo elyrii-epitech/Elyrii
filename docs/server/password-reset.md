@@ -7,6 +7,9 @@ All URLs below are relative to the gateway.
    Returns `202` with the same message for registered and unknown addresses. Delivery
    runs asynchronously; acceptance does not guarantee inbox delivery. Unconfigured
    or invalid mail settings return `503` before account lookup.
+   Recovery uses the same lookup as login. An exact match takes precedence.
+   A case-insensitive match must identify a single account. The code goes to the
+   stored address. Ambiguous requests receive the same `202` without sending mail.
 2. The email contains a copyable, single-use code valid for 15 minutes.
 3. `POST /auth/password-reset/confirm` with `{"code":"<emailed-code>","password":"<new-password>"}`.
    Returns `200` on success, `400` for invalid/expired/reused codes or invalid input,
