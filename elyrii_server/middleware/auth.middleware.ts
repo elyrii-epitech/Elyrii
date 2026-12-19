@@ -26,7 +26,7 @@ export const authMiddleware = createMiddleware(async (ctx, next) => {
         return ctx.json({ error: "Invalid or expired token" }, 401);
     }
 
-    if (!await tokenRepository.userExists(decodedToken.userId, decodedToken.iat)) {
+    if (!await tokenRepository.isSessionCurrent(decodedToken)) {
         return ctx.json({ error: "Session is no longer valid" }, 401);
     }
 

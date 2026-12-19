@@ -3,6 +3,8 @@ import { sign, verify } from "hono/jwt";
 export type TokenPayload = {
     userId: string;
     email: string;
+    /** Milliseconds of the last password reset, absent until the first reset. */
+    passwordVersion?: number;
     jti?: string;
     exp?: number;
     iat?: number;

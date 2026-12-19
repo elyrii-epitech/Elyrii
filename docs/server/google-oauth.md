@@ -118,6 +118,23 @@ The VM and standalone Compose files forward `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_IDS` from the deployment environment. Keep these in a protected,
 untracked env file, with an audience list belonging to the configured project.
 
+For third-party mailboxes, supply the following settings in the same backend
+env file and recreate the `server` container. Use the public HTTPS origin of
+the gateway and the activation provider's actual endpoint and secret.
+
+```dotenv
+REQUIRE_EMAIL_VERIFICATION=true
+PUBLIC_URL=https://api.example.com
+EMAIL_VERIFICATION_MAIL_WEBHOOK=https://mail.example.com/activate
+EMAIL_VERIFICATION_MAIL_SECRET=replace-with-provider-secret
+```
+
+The verification flag makes password registration send an activation link.
+Activation requires an HTTPS webhook even when password reset uses SMTP.
+If the recovery webhook also handles the `email-verification` template, omit
+both `EMAIL_VERIFICATION_MAIL_*` entries to use the recovery webhook settings.
+Keep mail secrets out of the Flutter build.
+
 Copy `elyrii_app/config/auth.example.json` to `config/auth.local.json` inside the
 Flutter app. Set `ELYRII_API_URL`, `ELYRII_GOOGLE_SERVER_ID` (web/server audience)
 and `ELYRII_GOOGLE_IOS_ID` (an iOS client registered for `com.eip.elyrii`). Then:

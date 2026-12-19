@@ -1,4 +1,4 @@
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { db } from '../config/db.config';
 import { passwordResetTable, tokenTable, userTable } from '../config/db/schema';
 import type { PasswordResetStore } from '../modules/auth/password-reset.service';
@@ -18,7 +18,11 @@ export class PasswordResetRepository implements PasswordResetStore {
     return db.transaction(async tx => {
       const [consumed] = await tx.delete(passwordResetTable).where(and(eq(passwordResetTable.tokenHash, tokenHash), gt(passwordResetTable.expiresAt, now))).returning({userId: passwordResetTable.userId});
       if (!consumed) return false;
-      await tx.update(userTable).set({password, passwordChangedAt: now}).where(eq(userTable.id, consumed.userId));
+      // This timestamp also versions sessions. Always advance it, even if a server clock repeats or moves back.
+      await tx.update(userTable).set({
+        password,
+        passwordChangedAt: sql`greatest(${now.toISOString()}::timestamptz, ${userTable.passwordChangedAt} + interval '1 millisecond')`,
+      }).where(eq(userTable.id, consumed.userId));
       await tx.delete(tokenTable).where(eq(tokenTable.userId, consumed.userId));
       return true;
     });

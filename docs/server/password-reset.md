@@ -47,11 +47,19 @@ with `Authorization: Bearer <server-secret>`.
 
 ## Persistence and validation
 
-No new migration is needed: apply the existing `0006_native_auth_recovery.sql`.
+Apply the server migrations through `0013_password_changed_at.sql`, including
+`0006_native_auth_recovery.sql`.
 Only SHA-256 code hashes reach PostgreSQL. Issuance has an atomic one-minute
 per-account cooldown, and a new code replaces the old one. Confirmation consumes
-the hash, updates the Argon2id password and deletes all refresh sessions in one
-transaction. The existing `0013_password_changed_at.sql` migration also retires access tokens issued before the reset.
+the hash, updates the Argon2id password, advances `password_changed_at` and
+deletes all refresh sessions in one transaction.
+
+After a reset, access and refresh tokens carry the new timestamp in milliseconds
+as `passwordVersion`. HTTP, WebSocket and refresh checks require an exact match
+with the account. A fresh login works immediately, even in the same second as
+the reset. On rollout, users whose accounts already have a reset timestamp
+must sign in again if their tokens lack the version. Other sessions stay valid.
+
 Delivery failure deletes only its own hash, preserving a newer concurrent reset.
 Existing request body limits and per-process IP quotas still apply; replicas need
 shared gateway/provider quotas. `PASSWORD_RESET_TRUSTED_PROXY_IPS` must contain
@@ -96,10 +104,15 @@ sudo bash scripts/configure-auth-https.sh api.example.com
 For the backend-only stack, replace `docker-compose-vm.yml` with
 `elyrii_server/docker-compose.yml`. Keep the overlay on subsequent deployments.
 It adds a dedicated Docker bridge with nginx at `172.30.246.2` and the backend at
-`172.30.246.3`. Only the nginx address is added to `PASSWORD_RESET_TRUSTED_PROXY_IPS`.
+`172.30.246.3`. The overlay prepends the nginx address to any existing
+`PASSWORD_RESET_TRUSTED_PROXY_IPS` list.
 Remove stale proxy addresses from the env files. If `172.30.246.0/29` overlaps
 another network, set `ELYRII_HTTPS_PREFIX` to an unused private prefix such as
 `10.60.80` before first deployment.
+
+Run `python3 scripts/test_auth_compose.py` from the repository root to verify
+both stacks with fixture settings. This check renders the Compose configurations
+without starting services or requesting a certificate.
 
 The helper checks the trusted address, attaches an existing managed proxy to the
 bridge if needed, and reads `PORT` from the running backend (default `3000`).

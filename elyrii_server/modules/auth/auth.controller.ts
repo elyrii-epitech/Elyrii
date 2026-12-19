@@ -2,6 +2,7 @@ import { sValidator } from '@hono/standard-validator';
 import { zValidator } from '@hono/zod-validator';
 import { describeRoute } from 'hono-openapi';
 import { createFactory } from 'hono/factory';
+import type { User } from '../../config/db/user.table';
 import { loginValidation, registerValidation } from '../../utils/zod.valid';
 import AuthRepository from '../../repository/auth.repository';
 import { JwtUtils, type TokenPayload } from '../../utils/jwt.utils';
@@ -40,8 +41,14 @@ class AuthController {
         }
     }
 
-    private async issueSession(ctx: any, payload: TokenPayload) {
+    private async issueSession(ctx: any, user: Pick<User, 'id' | 'email' | 'passwordChangedAt'>) {
         ctx.header("Cache-Control", "no-store");
+        // Bind both tokens to the same account snapshot used for authentication.
+        const payload: TokenPayload = {
+            userId: user.id,
+            email: user.email,
+            passwordVersion: user.passwordChangedAt?.getTime(),
+        };
         const [token, refreshToken] = await Promise.all([
             JwtUtils.generateAccessToken(payload),
             JwtUtils.generateRefreshToken(payload),
@@ -112,11 +119,7 @@ class AuthController {
                     }, 201);
                 }
 
-                const tokenPayload: TokenPayload = {
-                    userId: newUser.id,
-                    email: newUser.email
-                };
-                const { token, refreshToken } = await this.issueSession(ctx, tokenPayload);
+                const { token, refreshToken } = await this.issueSession(ctx, newUser);
                 return ctx.json({ message: 'User registered successfully', token, refreshToken }, 201);
             } catch (error) {
                 console.error("[auth] Registration or verification delivery unavailable");
@@ -154,11 +157,7 @@ class AuthController {
                 return ctx.json({ message: 'email verification required' }, 403);
             }
 
-            const tokenPayload: TokenPayload = {
-                userId: isUser.id,
-                email: isUser.email
-            }
-            const { token, refreshToken } = await this.issueSession(ctx, tokenPayload);
+            const { token, refreshToken } = await this.issueSession(ctx, isUser);
             return ctx.json({ message: 'Login successful', token, refreshToken });
         } catch (error) {
             console.error("Login error:", error);
@@ -174,7 +173,7 @@ class AuthController {
         try {
             const profile = await this.googleVerifier.verify(ctx.req.valid("json").idToken);
             const user = await this.googleRepository.authenticate(profile, linkUserId);
-            const { token, refreshToken } = await this.issueSession(ctx, { userId: user.id, email: user.email });
+            const { token, refreshToken } = await this.issueSession(ctx, user);
             return ctx.json({ message: linkUserId ? "Google account linked" : "OAuth login successful", token, refreshToken }, 200);
         } catch (error) {
             if (error instanceof GoogleOAuthError) return ctx.json({ error: error.message, code: error.code }, error.status);
@@ -265,8 +264,7 @@ class AuthController {
                     await this.authRepository.updateEmailVerified(user.id, true);
                 }
 
-                const tokenPayload: TokenPayload = { userId: user.id, email: user.email };
-                const { token, refreshToken } = await this.issueSession(ctx, tokenPayload);
+                const { token, refreshToken } = await this.issueSession(ctx, user);
                 return ctx.json({ message: "OAuth login successful", token, refreshToken }, 200);
             } catch (error) {
                 console.error("Apple OAuth error:", error);
@@ -325,7 +323,7 @@ class AuthController {
         }
 
         const payload = await JwtUtils.verifyRefreshToken(oldRefreshToken);
-        if (!payload?.userId || !payload.email) {
+        if (!payload?.userId || !payload.email || !await this.tokenRepository.isSessionCurrent(payload)) {
             return ctx.json({ error: "Invalid refresh token" }, 401);
         }
 
@@ -334,7 +332,9 @@ class AuthController {
             return ctx.json({ error: "Invalid refresh token" }, 401);
         }
 
-        const refreshToken = await JwtUtils.generateRefreshToken(payload);
+        const { userId, email, passwordVersion } = payload;
+        const identity = { userId, email, passwordVersion };
+        const refreshToken = await JwtUtils.generateRefreshToken(identity);
         const newSessionId = await this.tokenRepository.updateToken(
             refreshToken,
             payload.userId,
@@ -355,12 +355,7 @@ class AuthController {
             maxAge: JwtUtils.REFRESH_TOKEN_EXP
         });
 
-        const tokenPayload = {
-            userId: payload.userId,
-            email: payload.email
-        };
-
-        const token = await JwtUtils.generateAccessToken(tokenPayload);
+        const token = await JwtUtils.generateAccessToken(identity);
         return ctx.json({ message: "Refresh token successful", token, refreshToken });
     };
 
@@ -405,8 +400,7 @@ class AuthController {
                 return ctx.json({ error: "Invalid or expired verification token" }, 400);
             }
 
-            const tokenPayload: TokenPayload = { userId: user.id, email: user.email };
-            const { token: accessToken, refreshToken } = await this.issueSession(ctx, tokenPayload);
+            const { token: accessToken, refreshToken } = await this.issueSession(ctx, user);
             return ctx.json({
                 message: "Email verified successfully",
                 token: accessToken,

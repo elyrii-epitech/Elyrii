@@ -1,8 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
 import { eq } from 'drizzle-orm';
 import { db } from '../../config/db.config';
 import { passwordResetTable, userTable } from '../../config/db/schema';
+import { authMiddleware } from '../../middleware/auth.middleware';
+import TokenRepository from '../../repository/token.repository';
+import { resolveWsIdentity } from '../../utils/ws-auth.utils';
 import PasswordResetController from './password-reset.controller';
 import AuthController from './auth.controller';
 import { resetHash } from './password-reset.service';
@@ -25,6 +29,14 @@ connected('password reset request, delivery and confirmation with PostgreSQL', (
     app.post('/confirm', ...controller.confirm);
     app.post('/login', ...auth.login);
     app.post('/refresh', ...auth.refreshTokenPost);
+    app.get('/me', authMiddleware, c => c.text('ok'));
+    const checkAccess = async (token: string, expectedOwner: string | null) => {
+        const authorization = `Bearer ${token}`;
+        const response = await app.request('/me', { headers: { authorization } });
+        expect(response.status).toBe(expectedOwner ? 200 : 401);
+        const identity = await resolveWsIdentity('/chat/ws', authorization, false);
+        expect(identity?.userId ?? null).toBe(expectedOwner);
+    };
     const send = (path: string, body: unknown) => app.request(path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
@@ -83,5 +95,45 @@ connected('password reset request, delivery and confirmation with PostgreSQL', (
         expect((await send('/request', { email })).status).toBe(202);
         await waitFor(async () => deliveries === 3 && !await row());
         expect((await send('/confirm', { code, password: 'AnotherSecret123' })).status).toBe(400);
+    });
+    test('a reset invalidates HTTP, WebSocket and refresh sessions within the same second', async () => {
+        type Session = { token: string; refreshToken: string };
+        const second = Math.floor(Date.now() / 1000) * 1000;
+        const account = `same-second-${crypto.randomUUID()}@example.test`;
+        const [owner] = await db.insert(userTable).values({
+            email: account, password: await Bun.password.hash(oldPassword),
+            firstName: 'Session', lastName: 'Fixture', age: 18, emailVerified: true,
+        }).returning({ id: userTable.id });
+        const ownerId = owner!.id;
+        const reset = async (password: string) => {
+            const recoveryCode = randomBytes(32).toString('base64url');
+            await db.insert(passwordResetTable).values({
+                userId: ownerId, tokenHash: resetHash(recoveryCode), expiresAt: new Date(second + 60000),
+            });
+            expect((await send('/confirm', { code: recoveryCode, password })).status).toBe(200);
+        };
+        try {
+            setSystemTime(second + 100);
+            const before = await (await send('/login', { email: account, password: oldPassword })).json() as Session;
+            await checkAccess(before.token, ownerId);
+            setSystemTime(second + 900);
+            const password = 'SameSecondSecret123';
+            await reset(password);
+            await checkAccess(before.token, null);
+            // An in-flight login could finish storing its refresh token after the reset committed.
+            await new TokenRepository().createToken(before.refreshToken, ownerId, 'late login');
+            expect((await send('/refresh', { refreshToken: before.refreshToken })).status).toBe(401);
+            const after = await (await send('/login', { email: account, password })).json() as Session;
+            await checkAccess(after.token, ownerId);
+            const rotated = await (await send('/refresh', { refreshToken: after.refreshToken })).json() as Session;
+            await checkAccess(rotated.token, ownerId);
+            expect((await send('/refresh', { refreshToken: rotated.refreshToken })).status).toBe(200);
+            // A second reset with the same clock reading must still invalidate the rotated token.
+            await reset('AnotherSecret123');
+            await checkAccess(rotated.token, null);
+        } finally {
+            setSystemTime();
+            await db.delete(userTable).where(eq(userTable.id, ownerId));
+        }
     });
 });
