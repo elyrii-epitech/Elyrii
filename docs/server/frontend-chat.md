@@ -28,11 +28,13 @@ design. The deletion confirmation now describes account-wide deletion.
   originating socket; closing one socket cannot remove another's requests.
 - Each source can have one persisted reply. Duplicate Kafka results and retries
   return that canonical reply. Database errors leave the Kafka result
-  uncommitted for replay. A 45-second delivery deadline releases a stalled
+  uncommitted for replay. A 330-second delivery deadline releases a stalled
   attempt; a late result remains recoverable through history/retry and is never
   broadcast into a replacement conversation.
-- Missing replies remain retryable after restoring history. A server-confirmed
-  reply is distinct from an unsent local message.
+- A recent unanswered message can appear as `pending` in history even after a
+  WebSocket error. The app preserves that failure until a retry or a confirmed
+  reply. An attempt still waiting on the current socket stays pending when
+  switching conversations. After a restart, unanswered messages are retryable.
 
 ## History and deletion
 

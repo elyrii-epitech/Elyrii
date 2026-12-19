@@ -7,16 +7,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_text_styles.dart';
 
-/// Tabs open on a large title, detail pages center their title in the bar.
 enum ElyriiTitleLevel { tab, detail }
 
-/// Scrolling page under a pinned button bar, laid out like iOS.
-///
-/// A tab starts with its large title as the first row of content. Scrolling
-/// past it fades in a glass band and the same title, centered in the bar.
-/// A detail page keeps its centered title in the bar from the start. The
-/// frame also owns the bottom inset, which clears the dock on tabs because
-/// the shell reports the dock height as bottom padding.
 class ElyriiPageFrame extends StatefulWidget {
   const ElyriiPageFrame.tab({
     super.key,
@@ -40,8 +32,6 @@ class ElyriiPageFrame extends StatefulWidget {
 
   final ElyriiTitleLevel level;
   final String title;
-
-  /// Small accent line above the large title (the home date).
   final String? eyebrow;
   final Widget? leading;
   final List<Widget> actions;
@@ -79,8 +69,6 @@ class _ElyriiPageFrameState extends State<ElyriiPageFrame> {
       bottom: false,
       child: Stack(
         children: [
-          // Content shrinking under a collapsed bar moves the offset without
-          // a scroll notification.
           NotificationListener<ScrollMetricsNotification>(
             onNotification: (n) {
               _track(n.metrics, n.depth);
@@ -152,17 +140,16 @@ class _ElyriiPageFrameState extends State<ElyriiPageFrame> {
   }
 }
 
-/// Permanent top bar (chat): glass behind floating buttons and a centered
-/// title.
 class ElyriiHeaderBar extends StatelessWidget {
   const ElyriiHeaderBar({
     super.key,
+    this.showBand = true,
     required this.title,
     this.leading,
     this.actions = const [],
   });
 
-  /// Button row height below the status bar, padding included.
+  final bool showBand;
   static const rowExtent =
       AppDimensions.spacing12 +
       AppDimensions.controlSize +
@@ -179,6 +166,7 @@ class ElyriiHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: extentOf(context),
     child: _Bar(
+      showBand: showBand,
       leading: leading,
       actions: actions,
       middle: _BarTitle(title: title),
@@ -186,18 +174,16 @@ class ElyriiHeaderBar extends StatelessWidget {
   );
 }
 
-/// The pinned bar: it owns every tap inside its bounds, so content scrolled
-/// underneath never receives them.
 class _Bar extends StatelessWidget {
+  final bool showBand;
   const _Bar({
+    this.showBand = true,
     this.offset,
     this.leading,
     required this.actions,
     required this.middle,
   });
 
-  /// Scroll offset that fades the glass in over the first 12 px. Without
-  /// one, the glass is always on.
   final ValueListenable<double>? offset;
   final Widget? leading;
   final List<Widget> actions;
@@ -207,16 +193,17 @@ class _Bar extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     children: [
       const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
-      Positioned.fill(
-        child: switch (offset) {
-          final offset? => ValueListenableBuilder<double>(
-            valueListenable: offset,
-            builder: (context, pixels, _) =>
-                _GlassBand(glass: (pixels / 12).clamp(0.0, 1.0)),
-          ),
-          null => const _GlassBand(glass: 1),
-        },
-      ),
+      if (showBand)
+        Positioned.fill(
+          child: switch (offset) {
+            final offset? => ValueListenableBuilder<double>(
+              valueListenable: offset,
+              builder: (context, pixels, _) =>
+                  _GlassBand(glass: (pixels / 12).clamp(0.0, 1.0)),
+            ),
+            null => const _GlassBand(glass: 1),
+          },
+        ),
       Padding(
         padding: EdgeInsets.fromLTRB(
           AppDimensions.pageHorizontalPadding,
@@ -246,7 +233,6 @@ class _Bar extends StatelessWidget {
 
 class _GlassBand extends StatelessWidget {
   const _GlassBand({required this.glass});
-
   final double glass;
 
   @override
@@ -275,11 +261,8 @@ class _GlassBand extends StatelessWidget {
   }
 }
 
-/// Centered title in the bar. Long titles end with an ellipsis instead of
-/// shrinking, so every bar title keeps one size.
 class _BarTitle extends StatelessWidget {
   const _BarTitle({required this.title});
-
   final String title;
 
   @override
@@ -298,11 +281,8 @@ class _BarTitle extends StatelessWidget {
   );
 }
 
-/// First row of a tab: the large title, which wraps and follows the text
-/// size instead of shrinking to fit beside the buttons.
 class _LargeTitle extends StatelessWidget {
   const _LargeTitle({required this.title, this.eyebrow});
-
   final String title;
   final String? eyebrow;
 
@@ -342,8 +322,6 @@ class _LargeTitle extends StatelessWidget {
   }
 }
 
-/// Non-scrolling screens (live sessions, the mascot workshop) keep their
-/// title beside the buttons.
 class ElyriiPageHeader extends StatelessWidget {
   const ElyriiPageHeader({
     super.key,
@@ -394,8 +372,6 @@ class ElyriiPageHeader extends StatelessWidget {
   }
 }
 
-/// Fixed header above a body that manages its own scrolling. Large text or a
-/// short screen scrolls the header away instead of overflowing.
 class ElyriiFixedHeaderFrame extends StatelessWidget {
   const ElyriiFixedHeaderFrame({
     super.key,

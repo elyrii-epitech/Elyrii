@@ -2,12 +2,14 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "../config/db.config";
 import { revokedAccessTokensTable, tokenTable } from "../config/db/tokens.table";
 import { userTable } from "../config/db/user.table";
+import type { TokenPayload } from "../utils/jwt.utils";
 
 class TokenRepository {
-    public async userExists(userId: string): Promise<boolean> {
-        const [user] = await db.select({ id: userTable.id }).from(userTable)
+    /** JWT iat cannot distinguish two sessions issued within the same second. */
+    public async isSessionCurrent({ userId, passwordVersion }: TokenPayload): Promise<boolean> {
+        const [user] = await db.select({ passwordChangedAt: userTable.passwordChangedAt }).from(userTable)
             .where(eq(userTable.id, userId)).limit(1);
-        return Boolean(user);
+        return !!user && user.passwordChangedAt?.getTime() === passwordVersion;
     }
     public async createToken(token: string, userId: string, device: string): Promise<void> {
         try {

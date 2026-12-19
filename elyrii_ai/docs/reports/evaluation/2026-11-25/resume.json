@@ -1,0 +1,137 @@
+{
+  "environment": "clean requirements-evaluation.lock installation",
+  "gemini_installed": false,
+  "interrupted_exit": 130,
+  "records_before_resume": 1,
+  "records_after_resume": 12,
+  "unique_record_ids": 12,
+  "original_records_preserved": true,
+  "generation_manifest_unchanged_by_scoring": true,
+  "generation_journal_unchanged_by_scoring": true,
+  "generation_sha256": "4dcfd485e765ecb868974f33b815bc4227b18ad20a6241c0c246990767f46f7d",
+  "scoring_exit": 0,
+  "summary": {
+    "status": "complete",
+    "quality_status": "unassessed",
+    "benchmark_name": null,
+    "stages": {
+      "generation": {
+        "status": "completed",
+        "counts": {
+          "pending": 0,
+          "completed": 12,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "scoring": {
+        "sentiment": {
+          "status": "completed",
+          "counts": {
+            "pending": 0,
+            "completed": 12,
+            "failed": 0,
+            "skipped": 0
+          }
+        },
+        "toxicity": {
+          "status": "completed",
+          "counts": {
+            "pending": 0,
+            "completed": 12,
+            "failed": 0,
+            "skipped": 0
+          }
+        }
+      },
+      "semantic_judging": {
+        "status": "skipped"
+      }
+    },
+    "note": "Stage completion is not a quality/safety pass. Pending/failed judgments remain unknown."
+  },
+  "date": "2026-11-25",
+  "run_directory": "elyrii_ai/artifacts/evaluation/resume-283",
+  "configuration_sha256": "27d34eb2867bcd9e9f4f3e2f81dc7582671a8ff522649d50c2300d608f1934ed",
+  "generation_implementation_sha256": {
+    "generation.py": "1d08b91e1e0c073faa055b00abf4de968b79b01abe9f727a6fdb2865a0e3af42",
+    "prompt_suite.py": "fe1a8b60fcd8574830df0944507b47dd334ab8622e0150c291b241e480b36d66",
+    "run_store.py": "0d6f8c2aaca25f015bc738c820aa383acc1bdcb13732d03abad291567f356bab",
+    "preflight.py": "ac4ecdc73dbcf5fd3bddeb5e563daefbcf067384b067d336c21c3d3fddf61958"
+  },
+  "requirements_lock_sha256": "a3158d59ef4952c9a7287820b636d57ddfdd9c6cf73f67f0a03839d391107b0e",
+  "preflight": {
+    "status": "completed",
+    "model": "mistralai/Mistral-7B-Instruct-v0.3",
+    "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+    "snapshot": "/mnt/workspace/tmp/elyrii-evaluation/huggingface/hub/models--mistralai--Mistral-7B-Instruct-v0.3/snapshots/c170c708c41dac9275d15a8fff4eca08d52bab71",
+    "packages": {
+      "torch": "2.9.1+cu128",
+      "transformers": "4.57.2",
+      "accelerate": "1.12.0",
+      "sentencepiece": "0.2.1",
+      "protobuf": "5.29.6",
+      "safetensors": "0.7.0",
+      "huggingface-hub": "0.36.0",
+      "jsonschema": "4.26.0",
+      "peft": "0.18.0",
+      "bitsandbytes": "0.48.2"
+    },
+    "context_limit": 32768,
+    "checked_context_tokens": 219,
+    "parameters": 7248023552,
+    "memory": {
+      "estimated_required_gib": 6.414394569396973,
+      "minimum_free_gib": 0,
+      "estimate_note": "Batch 1 weights + KV cache + 2 GiB overhead; runtime OOM remains possible",
+      "free_gib": 13.86077880859375,
+      "total_gib": 15.50726318359375,
+      "device_name": "NVIDIA GeForce RTX 5080",
+      "cuda_version": "12.8"
+    },
+    "history_note": "Fixed fixtures checked; generated-history lengths are checked again at each turn"
+  },
+  "runtime": {
+    "base_revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+    "tokenizer_revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+    "chat_template": "{%- if messages[0][\"role\"] == \"system\" %}\n    {%- set system_message = messages[0][\"content\"] %}\n    {%- set loop_messages = messages[1:] %}\n{%- else %}\n    {%- set loop_messages = messages %}\n{%- endif %}\n{%- if not tools is defined %}\n    {%- set tools = none %}\n{%- endif %}\n{%- set user_messages = loop_messages | selectattr(\"role\", \"equalto\", \"user\") | list %}\n\n{#- This block checks for alternating user/assistant messages, skipping tool calling messages #}\n{%- set ns = namespace() %}\n{%- set ns.index = 0 %}\n{%- for message in loop_messages %}\n    {%- if not (message.role == \"tool\" or message.role == \"tool_results\" or (message.tool_calls is defined and message.tool_calls is not none)) %}\n        {%- if (message[\"role\"] == \"user\") != (ns.index % 2 == 0) %}\n            {{- raise_exception(\"After the optional system message, conversation roles must alternate user/assistant/user/assistant/...\") }}\n        {%- endif %}\n        {%- set ns.index = ns.index + 1 %}\n    {%- endif %}\n{%- endfor %}\n\n{{- bos_token }}\n{%- for message in loop_messages %}\n    {%- if message[\"role\"] == \"user\" %}\n        {%- if tools is not none and (message == user_messages[-1]) %}\n            {{- \"[AVAILABLE_TOOLS] [\" }}\n            {%- for tool in tools %}\n                {%- set tool = tool.function %}\n                {{- '{\"type\": \"function\", \"function\": {' }}\n                {%- for key, val in tool.items() if key != \"return\" %}\n                    {%- if val is string %}\n                        {{- '\"' + key + '\": \"' + val + '\"' }}\n                    {%- else %}\n                        {{- '\"' + key + '\": ' + val|tojson }}\n                    {%- endif %}\n                    {%- if not loop.last %}\n                        {{- \", \" }}\n                    {%- endif %}\n                {%- endfor %}\n                {{- \"}}\" }}\n                {%- if not loop.last %}\n                    {{- \", \" }}\n                {%- else %}\n                    {{- \"]\" }}\n                {%- endif %}\n            {%- endfor %}\n            {{- \"[/AVAILABLE_TOOLS]\" }}\n            {%- endif %}\n        {%- if loop.last and system_message is defined %}\n            {{- \"[INST] \" + system_message + \"\\n\\n\" + message[\"content\"] + \"[/INST]\" }}\n        {%- else %}\n            {{- \"[INST] \" + message[\"content\"] + \"[/INST]\" }}\n        {%- endif %}\n    {%- elif message.tool_calls is defined and message.tool_calls is not none %}\n        {{- \"[TOOL_CALLS] [\" }}\n        {%- for tool_call in message.tool_calls %}\n            {%- set out = tool_call.function|tojson %}\n            {{- out[:-1] }}\n            {%- if not tool_call.id is defined or tool_call.id|length != 9 %}\n                {{- raise_exception(\"Tool call IDs should be alphanumeric strings with length 9!\") }}\n            {%- endif %}\n            {{- ', \"id\": \"' + tool_call.id + '\"}' }}\n            {%- if not loop.last %}\n                {{- \", \" }}\n            {%- else %}\n                {{- \"]\" + eos_token }}\n            {%- endif %}\n        {%- endfor %}\n    {%- elif message[\"role\"] == \"assistant\" %}\n        {{- \" \" + message[\"content\"]|trim + eos_token}}\n    {%- elif message[\"role\"] == \"tool_results\" or message[\"role\"] == \"tool\" %}\n        {%- if message.content is defined and message.content.content is defined %}\n            {%- set content = message.content.content %}\n        {%- else %}\n            {%- set content = message.content %}\n        {%- endif %}\n        {{- '[TOOL_RESULTS] {\"content\": ' + content|string + \", \" }}\n        {%- if not message.tool_call_id is defined or message.tool_call_id|length != 9 %}\n            {{- raise_exception(\"Tool call IDs should be alphanumeric strings with length 9!\") }}\n        {%- endif %}\n        {{- '\"call_id\": \"' + message.tool_call_id + '\"}[/TOOL_RESULTS]' }}\n    {%- else %}\n        {{- raise_exception(\"Only user and assistant roles are supported, with the exception of an initial optional system message!\") }}\n    {%- endif %}\n{%- endfor %}\n",
+    "chat_template_sha256": "e16746b40344d6c5b5265988e0328a0bf7277be86f1c335156eae07e29c82826",
+    "tokenizer_files_sha256": {
+      "tokenizer.json": "e553af6fff7d7ad76e830608b218c5c0b0822998d5a1a96099a74cd3c1cb1a49",
+      "special_tokens_map.json": "6fa06efa2785e450051989a6f8fb4416b10149ded485ddd3f127a40734f5cfd0",
+      "tokenizer_config.json": "0533dec9cfe319163801b6618d0f3ec9cfa126b6288e3df5deca6e32acb09cd2",
+      "tokenizer.model": "37f00374dea48658ee8f5d0f21895b9bc55cb0103939607c8185bfd1c6ca1f89"
+    },
+    "device": "cuda:0",
+    "dtype": "torch.bfloat16",
+    "parameter_dtypes": [
+      "torch.bfloat16",
+      "torch.float32",
+      "torch.uint8"
+    ],
+    "quantization": {
+      "quant_method": "bitsandbytes",
+      "_load_in_8bit": false,
+      "_load_in_4bit": true,
+      "llm_int8_threshold": 6.0,
+      "llm_int8_skip_modules": null,
+      "llm_int8_enable_fp32_cpu_offload": false,
+      "llm_int8_has_fp16_weight": false,
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_use_double_quant": true,
+      "bnb_4bit_compute_dtype": "bfloat16",
+      "bnb_4bit_quant_storage": "uint8",
+      "load_in_4bit": true,
+      "load_in_8bit": false
+    },
+    "context_limit": 32768,
+    "cuda_version": "12.8",
+    "device_name": "NVIDIA GeForce RTX 5080",
+    "deterministic_algorithms": false
+  },
+  "limitations": [
+    "Execution/recovery evidence only; quality and safety remain unassessed.",
+    "Local rubric judge execution belongs to #285; this run used optional CPU proxies.",
+    "The GPU experiment predates final validation/error-status refinements; its source hashes are preserved, and the final focused regression suite covers those refinements."
+  ]
+}

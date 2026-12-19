@@ -6,6 +6,7 @@ import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/section_status.dart';
 import '../../../dashboard/domain/civil_day.dart';
 import '../../../dashboard/presentation/mood_presentation.dart';
 import '../../domain/journal_feed.dart';
@@ -14,7 +15,6 @@ import '../widgets/journal_entry_card.dart';
 import '../widgets/journal_sheets.dart';
 import 'journal_entry_page.dart';
 
-/// Searches the loaded entries by words, mood and month.
 class JournalSearchPage extends StatefulWidget {
   const JournalSearchPage({super.key});
 
@@ -42,7 +42,10 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
   }
 
   Future<void> _pickMonth(List<JournalEntry> entries) async {
-    final months = groupJournalMonths(entries).map((group) => group.month);
+    final months = {
+      for (final entry in entries)
+        CivilDay.fromLocal(entry.createdAt).civilMonth,
+    };
     final picked = await showJournalSheet<(CivilMonth?,)>(
       context,
       title: 'Quel mois ?',
@@ -78,8 +81,11 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
     );
     final count = results.length;
     final safe = MediaQuery.paddingOf(context);
+    final compact =
+        MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
     return Scaffold(
-      backgroundColor: dark ? AppColors.scaffoldDark : AppColors.scaffoldLight,
+      backgroundColor: AppColors.sectionBody(dark),
       body: Stack(
         children: [
           Center(
@@ -87,138 +93,21 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
               constraints: const BoxConstraints(
                 maxWidth: AppDimensions.maxContentWidth,
               ),
-              child: ListView(
+              child: ListView.builder(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(
                   AppDimensions.pageHorizontalPadding,
                   safe.top +
-                      AppDimensions.accueilBarHeight +
+                      JournalBar.heightOf(context) +
                       AppDimensions.spacing12,
                   AppDimensions.pageHorizontalPadding,
                   safe.bottom + AppDimensions.spacing48,
                 ),
-                children: [
-                  Row(
-                    spacing: AppDimensions.spacing8,
-                    children: [
-                      for (final mood in MoodType.values)
-                        _moodFilter(mood, dark),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Material(
-                            color: dark
-                                ? AppColors.cardDark
-                                : AppColors.surfaceLight,
-                            shape: StadiumBorder(
-                              side: BorderSide(
-                                color: dark
-                                    ? AppColors.borderDark
-                                    : AppColors.borderLight,
-                              ),
-                            ),
-                            child: InkWell(
-                              customBorder: const StadiumBorder(),
-                              onTap: () => _pickMonth(provider.entries),
-                              child: Container(
-                                height: AppDimensions.journalTool,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppDimensions.spacing12,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        _month == null
-                                            ? 'Tous les mois'
-                                            : _monthName(_month!),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyles.pillLabel(
-                                          color: context.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      Symbols.expand_more_rounded,
-                                      size: AppDimensions.iconSm,
-                                      color: context.textSecondary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppDimensions.spacing20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.spacing4,
-                    ),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        [
-                          '$count ${count == 1 ? 'note' : 'notes'}${query.isEmpty ? '' : ' pour « $query »'}',
-                          if (provider.hasMore)
-                            'Parmi les ${provider.entries.length} notes chargées.',
-                        ].join('\n'),
-                        style: AppTextStyles.bodySmall(
-                          color: context.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.spacing12),
-                  if (results.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacing4,
-                        vertical: AppDimensions.spacing20,
-                      ),
-                      child: Text(
-                        'Aucune note avec ces mots.\nEssaie un autre mot ou enlève un filtre.',
-                        style: AppTextStyles.journalLine(
-                          color: context.textSecondary,
-                        ),
-                      ),
-                    )
-                  else
-                    for (final entry in results)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppDimensions.spacing12,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: AppDimensions.spacing4,
-                                bottom: AppDimensions.spacing8,
-                              ),
-                              child: Text(
-                                AppDates.format(
-                                  entry.createdAt.toLocal(),
-                                  'd MMMM yyyy',
-                                ),
-                                style: AppTextStyles.bodySmall(
-                                  color: context.textTertiary,
-                                ),
-                              ),
-                            ),
-                            JournalEntryCard(
-                              entry: entry,
-                              highlight: query,
-                              onTap: () => openJournalEntry(context, entry),
-                            ),
-                          ],
-                        ),
-                      ),
-                ],
+                itemCount: 1 + count,
+                itemBuilder: (context, index) => index == 0
+                    ? _filters(provider, dark, query, count, compact)
+                    : _result(results[index - 1], query),
               ),
             ),
           ),
@@ -228,49 +117,227 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
               children: [
                 Expanded(
                   child: SizedBox(
-                    height: AppDimensions.journalSearchField,
+                    height:
+                        JournalBar.heightOf(context) - AppDimensions.spacing6,
                     child: Semantics(
                       label: 'Rechercher une note',
                       child: TextField(
                         controller: _query,
-                        autofocus: true,
+                        autofocus: provider.entries.isNotEmpty,
                         onChanged: (_) => setState(() {}),
                         textInputAction: TextInputAction.search,
+                        textAlignVertical: TextAlignVertical.center,
                         style: AppTextStyles.bodyLarge(
                           color: context.textPrimary,
                         ),
                         cursorColor: AppColors.primaryText(dark),
                         decoration: InputDecoration(
-                          hintText: 'Rechercher dans le journal',
+                          hintText:
+                              MediaQuery.textScalerOf(context).scale(16) > 32
+                              ? 'Mot clé'
+                              : 'Rechercher',
+                          hintMaxLines: 1,
+                          suffixIcon: _query.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Effacer la recherche',
+                                  onPressed: () => setState(_query.clear),
+                                  icon: const Icon(
+                                    Icons.cancel_rounded,
+                                    size: AppDimensions.iconSm,
+                                  ),
+                                ),
                           hintStyle: AppTextStyles.bodyLarge(
                             color: context.textTertiary,
                           ),
-                          prefixIcon: Icon(
-                            Symbols.search_rounded,
-                            size: AppDimensions.iconSm,
-                            color: context.textTertiary,
-                          ),
+                          prefixIcon: compact
+                              ? null
+                              : Icon(
+                                  Symbols.search_rounded,
+                                  size: AppDimensions.iconSm,
+                                  color: context.textTertiary,
+                                ),
                           filled: true,
                           fillColor: AppColors.track(dark),
-                          contentPadding: EdgeInsets.zero,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppDimensions.spacing12,
+                          ),
+                          isDense: true,
                           border: _searchBorder,
                           enabledBorder: _searchBorder,
-                          focusedBorder: _searchBorder,
+                          focusedBorder: _searchBorder.copyWith(
+                            borderSide: BorderSide(
+                              color: AppColors.journalAccent(dark),
+                              width: AppDimensions.borderWidthMedium,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primaryText(dark),
-                    backgroundColor: Colors.transparent,
-                    textStyle: AppTextStyles.journalLine(),
+                if (compact)
+                  IconButton(
+                    tooltip: 'Annuler',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  )
+                else
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primaryText(dark),
+                      backgroundColor: Colors.transparent,
+                      textStyle: AppTextStyles.journalLine(),
+                    ),
+                    child: const Text('Annuler'),
                   ),
-                  child: const Text('Annuler'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _monthFilter(List<JournalEntry> entries, bool dark) => Material(
+    color: _month != null
+        ? AppColors.journalPrompt(dark)
+        : dark
+        ? AppColors.cardDark
+        : AppColors.surfaceLight,
+    shape: StadiumBorder(
+      side: BorderSide(
+        color: dark ? AppColors.borderDark : AppColors.borderLight,
+      ),
+    ),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: () => _pickMonth(entries),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: AppDimensions.controlSize),
+        padding: const EdgeInsets.symmetric(horizontal: AppDimensions.spacing8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                _month == null ? 'Tous les mois' : _monthName(_month!),
+                style: AppTextStyles.pillLabel(color: context.textPrimary),
+              ),
+            ),
+            Icon(
+              Symbols.expand_more_rounded,
+              size: AppDimensions.iconSm,
+              color: context.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _filters(
+    JournalProvider provider,
+    bool dark,
+    String query,
+    int count,
+    bool compact,
+  ) {
+    final resultCount = Semantics(
+      liveRegion: true,
+      child: Text(
+        [
+          '$count ${count == 1 ? 'note' : 'notes'}${query.isEmpty ? '' : ' pour « $query »'}',
+          if (provider.hasMore)
+            'Parmi les ${provider.entries.length} notes chargées.',
+        ].join('\n'),
+        style: AppTextStyles.bodySmall(color: context.textTertiary),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (provider.entries.isNotEmpty || _mood != null || _month != null)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              for (final mood in MoodType.values) _moodFilter(mood, dark),
+            ],
+          ),
+        const SizedBox(height: AppDimensions.spacing8),
+        if (provider.entries.isNotEmpty || provider.hasMore || _month != null)
+          Flex(
+            direction: compact ? Axis.vertical : Axis.horizontal,
+            crossAxisAlignment: compact
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              if (compact) ...[
+                _monthFilter(provider.entries, dark),
+                const SizedBox(height: AppDimensions.spacing8),
+                resultCount,
+              ] else ...[
+                Expanded(child: resultCount),
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _monthFilter(provider.entries, dark),
+                  ),
                 ),
               ],
+            ],
+          ),
+        const SizedBox(height: AppDimensions.spacing12),
+        if (count == 0)
+          if (provider.isLoading)
+            const SectionStatus.loading('Chargement des notes…')
+          else if (provider.error case final error?)
+            SectionStatus.retry(error, onRetry: provider.loadEntries)
+          else if (provider.entries.isEmpty)
+            const SectionStatus.empty(
+              'Ton journal est encore vide',
+              detail: 'Tu pourras retrouver tes notes ici dès que tu auras écrit la première.',
+              icon: Symbols.menu_book_rounded,
+            )
+          else
+            SectionStatus.empty(
+              query.isEmpty
+                  ? 'Aucune note avec ces filtres.'
+                  : 'Aucune note avec ces mots.',
+              detail: _month != null || _mood != null
+                  ? 'Essaie un autre mois ou retire un filtre.'
+                  : 'Essaie un autre mot ou une expression plus courte.',
+              icon: Symbols.search_rounded,
+            ),
+      ],
+    );
+  }
+
+  Widget _result(JournalEntry entry, String query) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimensions.spacing12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppDimensions.spacing4,
+              bottom: AppDimensions.spacing8,
+            ),
+            child: Text(
+              AppDates.format(entry.createdAt.toLocal(), 'd MMMM yyyy'),
+              style: AppTextStyles.bodySmall(color: context.textTertiary),
+            ),
+          ),
+          JournalEntryCard(
+            entry: entry,
+            highlight: query,
+            onTap: () => openJournalEntry(context, entry),
+            onMore: () => showJournalEntryActions(
+              context,
+              provider: context.read<JournalProvider>(),
+              entry: entry,
             ),
           ),
         ],
@@ -280,30 +347,43 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
 
   Widget _moodFilter(MoodType mood, bool dark) {
     final on = _mood == mood;
+    final tint = mood.colorFor(Theme.of(context).brightness);
+    final ink = AppColors.readableAccent(tint, isDark: dark);
+    void toggle() => setState(() => _mood = on ? null : mood);
     return Semantics(
       button: true,
       selected: on,
       label: 'Filtrer les notes ${mood.label.toLowerCase()}',
       excludeSemantics: true,
+      onTap: toggle,
       child: InkWell(
-        onTap: () => setState(() => _mood = on ? null : mood),
+        onTap: toggle,
         customBorder: const CircleBorder(),
         child: Container(
-          width: AppDimensions.journalTool,
-          height: AppDimensions.journalTool,
+          width: AppDimensions.controlSize,
+          height: AppDimensions.controlSize,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: on
-                ? AppColors.tintSoft(dark)
-                : (dark ? AppColors.surfaceDark : AppColors.surfaceLight),
-            border: Border.all(
-              color: on
-                  ? AppColors.primaryText(dark)
-                  : (dark ? AppColors.borderDark : AppColors.borderLight),
+          child: Container(
+            width: AppDimensions.journalTool,
+            height: AppDimensions.journalTool,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tint.withValues(alpha: on ? .24 : .1),
+              border: Border.all(
+                width: on
+                    ? AppDimensions.borderWidthMedium
+                    : AppDimensions.borderWidthThin,
+                color: on ? ink : Colors.transparent,
+              ),
+            ),
+            child: Icon(
+              mood.icon,
+              color: ink,
+              fill: on ? 1 : 0,
+              size: AppDimensions.iconMd,
             ),
           ),
-          child: JournalMoodDot(mood, size: AppDimensions.journalFilterDot),
         ),
       ),
     );

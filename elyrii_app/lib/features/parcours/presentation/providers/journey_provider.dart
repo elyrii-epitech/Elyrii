@@ -263,10 +263,12 @@ class JourneyProvider extends ChangeNotifier {
     return _repository.exportOwner(owner);
   }
 
-  Future<void> deleteOwner(String owner) {
-    _deletedOwners.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _deletedOwners.add(owner);
     if (_state.owner == owner) resetSession();
-    final deletion = _writes.then((_) => _repository.deleteOwner(owner));
+    final deletion = _writes.then(
+      (_) => _repository.deleteOwner(owner, permanent: permanent),
+    );
     _writes = deletion.then<void>(
       (_) {},
       onError: (Object error, StackTrace stack) {},

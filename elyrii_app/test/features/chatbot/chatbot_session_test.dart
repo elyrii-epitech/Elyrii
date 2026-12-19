@@ -9,18 +9,33 @@ import 'package:elyrii_app/core/config/api_config.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/features/chatbot/data/repositories/chat_history_service.dart';
 import 'package:elyrii_app/features/chatbot/data/entities/chat_message.dart';
+import 'package:elyrii_app/features/chatbot/data/entities/chat_session.dart';
 import 'package:elyrii_app/features/chatbot/presentation/providers/chatbot_provider.dart';
 
 class _Storage extends SecureStorageService {
   String owner = 'account-a';
+  Completer<String?>? pendingOwner;
   @override
-  Future<String?> getUserId() async => owner;
+  Future<String?> getUserId() async =>
+      pendingOwner == null ? owner : await pendingOwner!.future;
   @override
   Future<String?> getAccessToken() async => 'fixture-only';
 }
 
 class _History extends ChatHistoryService {
   _History() : super(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+  Completer<void>? sessionsGate;
+  final requestedOwners = <String>[];
+  @override
+  Future<List<ChatSession>> sessions(
+    String owner, {
+    ChatSession? before,
+  }) async {
+    requestedOwners.add(owner);
+    await sessionsGate?.future;
+    return super.sessions(owner, before: before);
+  }
+
   Completer<void>? readGate;
   final readStarted = Completer<void>();
   @override
@@ -43,6 +58,79 @@ class _History extends ChatHistoryService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
+  test('a late owner lookup cannot override the restored account or finish its binding early', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = _Storage()..pendingOwner = Completer<String?>();
+    final history = _History()..sessionsGate = Completer<void>();
+    final previous = ChatSession.create();
+    await history.append('restored', previous, ChatMessage.ai('Bienvenue'));
+    final provider = ChatbotProvider(storage: storage, history: history);
+    addTearDown(() async {
+      provider.dispose();
+      await history.close();
+    });
+    final lookup = provider.ready;
+    final restored = provider.onUserChanged('restored', openLatest: false);
+    expect(provider.onUserChanged('restored'), same(restored));
+    storage.pendingOwner!.complete('stale-owner');
+    await Future<void>.delayed(Duration.zero);
+    history.sessionsGate!.complete();
+    await Future.wait([restored, lookup]);
+    expect(history.requestedOwners, ['restored']);
+    expect(provider.messages, isEmpty);
+    expect(provider.conversations.single.id, previous.id);
+  });
+
+  test(
+    'first send and repeated history opens share an unfinished initial read',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final history = _History()..sessionsGate = Completer<void>();
+      final previous = ChatSession.create();
+      await history.append(
+        'account-a',
+        previous,
+        ChatMessage.ai('Ancienne réponse'),
+      );
+      final provider = ChatbotProvider(
+        storage: _Storage(),
+        history: history,
+        initialOwner: 'account-a',
+        connector: (uri, {token}) async => throw StateError('offline'),
+      );
+      addTearDown(() async {
+        provider.dispose();
+        await provider.flushed;
+        await history.close();
+      });
+      final firstOpen = provider.refreshHistory();
+      final secondOpen = provider.refreshHistory();
+      final newId = provider.activeSessionId;
+
+      expect(
+        await provider
+            .sendMessage('Nouvelle question')
+            .timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      expect(provider.loadingHistory, isTrue);
+      expect(provider.messages.single.content, 'Nouvelle question');
+      expect(provider.messages.single.delivery, MessageDelivery.failed);
+      expect(provider.messages.single.deliveryError, isNotNull);
+      expect(history.requestedOwners, ['account-a']);
+
+      history.sessionsGate!.complete();
+      await Future.wait([firstOpen, secondOpen, provider.ready]);
+      expect(history.requestedOwners, ['account-a']);
+      expect(provider.activeSessionId, newId);
+      expect(provider.conversations.map((session) => session.id), [
+        newId,
+        previous.id,
+      ]);
+      expect(provider.loadingHistory, isFalse);
+    },
+  );
+
   test('late reply stays in its originating session; switching accounts clears memory', () async {
     SharedPreferences.setMockInitialValues({});
     final previousUrl = ApiConfig.baseUrl;
@@ -131,5 +219,18 @@ void main() {
     storage.owner = 'account-a';
     await provider.synchronizeAccount();
     expect(provider.messages, hasLength(4));
+
+    final reopened = ChatbotProvider(
+      storage: storage,
+      history: history,
+      initialOwner: 'local-guest',
+    );
+    addTearDown(reopened.dispose);
+    await reopened.onUserChanged(storage.owner, openLatest: false);
+    expect(reopened.messages, isEmpty);
+    expect(reopened.activeSessionId, isNot(original));
+    expect(reopened.conversations.single.id, original);
+    expect(await reopened.loadSession(original), isTrue);
+    expect(reopened.messages, hasLength(4));
   });
 }

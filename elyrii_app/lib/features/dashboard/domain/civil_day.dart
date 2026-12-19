@@ -1,7 +1,3 @@
-/// Civil day: a calendar date without time or timezone, used as the key for
-/// Home history and the activity store. Comparisons and arithmetic use UTC
-/// dates constructed from components, never `Duration(days: 1)` added to a
-/// local time, so daylight-saving changes cannot shift a day.
 class CivilDay implements Comparable<CivilDay> {
   static const List<int> _monthLengths = [
     31,
@@ -26,8 +22,6 @@ class CivilDay implements Comparable<CivilDay> {
   static bool _isLeapYear(int year) =>
       (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 
-  /// Like [parse], but returns null instead of throwing, for tolerant parsing
-  /// of local documents.
   static CivilDay? tryParse(String isoDate) {
     try {
       return CivilDay.parse(isoDate);
@@ -36,8 +30,6 @@ class CivilDay implements Comparable<CivilDay> {
     }
   }
 
-  /// Parses a server `YYYY-MM-DD` date without converting it to an instant;
-  /// components remain unchanged. Malformed values are contract errors.
   factory CivilDay.parse(String isoDate) {
     final match = _isoDay.firstMatch(isoDate);
     if (match == null) {
@@ -50,7 +42,6 @@ class CivilDay implements Comparable<CivilDay> {
     );
   }
 
-  /// Extracts an instant's civil day in the device's local timezone.
   factory CivilDay.fromLocal(DateTime instant) {
     final local = instant.toLocal();
     return CivilDay(local.year, local.month, local.day);
@@ -71,11 +62,9 @@ class CivilDay implements Comparable<CivilDay> {
 
   DateTime get _utcDate => DateTime.utc(year, month, day);
 
-  /// The same date in the server's `YYYY-MM-DD` format.
   String get isoDate =>
       '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
 
-  /// Monday is 1 and Sunday is 7, matching `DateTime.weekday`.
   int get weekday => _utcDate.weekday;
 
   CivilMonth get civilMonth => CivilMonth(year, month);
@@ -85,7 +74,6 @@ class CivilDay implements Comparable<CivilDay> {
     return CivilDay(shifted.year, shifted.month, shifted.day);
   }
 
-  /// Days until [other], positive when [other] is later.
   int daysUntil(CivilDay other) => other._utcDate.difference(_utcDate).inDays;
 
   @override
@@ -109,7 +97,6 @@ class CivilDay implements Comparable<CivilDay> {
   String toString() => isoDate;
 }
 
-/// A complete civil month, from its first to last day.
 class CivilMonth {
   CivilMonth(this.year, this.month) {
     if (month < 1 || month > 12) {
@@ -128,7 +115,6 @@ class CivilMonth {
   CivilDay get lastDay =>
       CivilDay(year, month, CivilDay._daysInMonth(year, month));
 
-  /// The month shifted forward or backward by [months].
   CivilMonth shifted(int months) {
     final zeroBased = year * 12 + (month - 1) + months;
     return CivilMonth(zeroBased ~/ 12, zeroBased % 12 + 1);
@@ -148,20 +134,14 @@ class CivilMonth {
   String toString() => '$year-${month.toString().padLeft(2, '0')}';
 }
 
-/// Day range actually covered by loaded history. A day outside the range is
-/// unknown, never absent.
 class CalendarCoverage {
   const CalendarCoverage({required this.firstDay, required this.throughDay});
-
   final CivilDay firstDay;
   final CivilDay throughDay;
 
   bool contains(CivilDay day) =>
       !day.isBefore(firstDay) && !day.isAfter(throughDay);
 
-  /// A month is usable when its entire elapsed portion is covered: all of a
-  /// past month, or through today for the current month. Future months are
-  /// never covered.
   bool containsMonth(CivilMonth month, CivilDay today) {
     if (month.firstDay.isAfter(today)) return false;
     final lastElapsedDay = month.lastDay.isAfter(today) ? today : month.lastDay;

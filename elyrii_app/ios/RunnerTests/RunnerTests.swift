@@ -1,12 +1,10 @@
-import Flutter
 import UIKit
 import XCTest
 
-class RunnerTests: XCTestCase {
-
-  func testExample() {
-    // If you add code to the Runner application, consider adding tests here.
-    // See https://developer.apple.com/documentation/xctest for more information about using XCTest.
+final class RunnerTests: XCTestCase {
+  func testLaunchArtworkMatchesFlutterSize() throws {
+    let image = try XCTUnwrap(UIImage(named: "LaunchImage"))
+    XCTAssertEqual(image.size, CGSize(width: 288, height: 288))
+    XCTAssertNotNil(UIImage(named: "LaunchBackground"))
   }
-
 }

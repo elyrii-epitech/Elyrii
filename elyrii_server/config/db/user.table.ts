@@ -9,6 +9,8 @@ export const userTable = pgTable("users", {
     firstName: text("first_name").notNull(),
     email: text("email").notNull(),
     password: text("password").notNull(),
+    // Access and refresh tokens carry this value as their password version.
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
     age: integer("age").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     pfp: text("pfp"),

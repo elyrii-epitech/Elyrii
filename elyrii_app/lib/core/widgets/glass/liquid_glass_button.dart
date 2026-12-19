@@ -15,7 +15,6 @@ class LiquidGlassButton extends StatelessWidget {
   final LiquidGlassButtonStyle style;
   final bool isExpanded;
   final bool isLoading;
-
   const LiquidGlassButton({
     super.key,
     required this.label,
@@ -59,7 +58,6 @@ class LiquidGlassButton extends StatelessWidget {
       onPressed: isLoading ? null : onPressed,
       borderRadius: radius,
       child: ElyriiGlassSurface(
-        // A shader tint cannot guarantee the contrast of white button text.
         lightweight: style == LiquidGlassButtonStyle.filled,
         role: GlassRole.floatingControl,
         borderRadius: radius,
@@ -118,7 +116,6 @@ class LiquidGlassIconButton extends StatelessWidget {
   final Color? color;
   final Color? backgroundColor;
   final String tooltip;
-
   const LiquidGlassIconButton({
     super.key,
     required this.icon,

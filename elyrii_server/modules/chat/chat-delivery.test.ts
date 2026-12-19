@@ -30,6 +30,24 @@ describe("originating chat delivery", () => {
         expect(a.frames).toBeEmpty();
         expect(b.frames).toHaveLength(1);
     });
+    test("per-event contexts of one Bun socket share the pending limit, close and live state", () => {
+        // Hono's Bun adapter wraps the same raw socket in a new WSContext for every event.
+        const frames: any[] = [];
+        const raw: {readyState: number} = {readyState: WebSocket.OPEN};
+        const context = () => ({raw, readyState: WebSocket.OPEN,
+            send: (frame: string) => frames.push(JSON.parse(frame))}) as unknown as WSContext;
+        const delivery = new ChatDelivery();
+        for (let i = 0; i < 8; i++) {
+            delivery.register(`k${i}`, {userId: "owner", conversationId: "c", sourceMessageId: `s${i}`, requestId: `r${i}`, socket: context()});
+        }
+        expect(() => delivery.register("k8", {userId: "owner", conversationId: "c", sourceMessageId: "s8", requestId: "r8", socket: context()}))
+            .toThrow("Too many pending messages");
+        raw.readyState = WebSocket.CLOSED;
+        expect(delivery.finish("k0", "owner", "c", "reply", "after close")).toBe(true);
+        expect(frames).toBeEmpty();
+        delivery.cancelSocket(context());
+        expect(delivery.finish("k1", "owner", "c", "reply", "cancelled")).toBe(false);
+    });
     test("a deadline produces one correlated failure and releases the request", async () => {
         const delivery = new ChatDelivery(10), a = peer();
         delivery.register("key", {userId: "owner", conversationId: "one", sourceMessageId: "source", requestId: "client", socket: a.socket});

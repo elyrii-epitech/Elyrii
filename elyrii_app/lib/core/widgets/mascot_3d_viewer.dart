@@ -14,48 +14,20 @@ import 'mascot_look.dart';
 import 'mascot_poster.dart';
 import '../../features/mascot/data/models/mascot_appearance.dart';
 
-/// Displays the 3D mascot with a poster during loading/errors and releases
-/// native rendering after a prolonged absence.
 class Mascot3DViewer extends StatefulWidget {
-  /// 3D viewer configuration: camera, rotation, and interaction.
   final Mascot3DConfig config;
-
-  /// Viewer width.
   final double width;
-
-  /// Viewer height.
   final double height;
-
-  /// Optional external controller for the 3D model. An internal controller is
-  /// created automatically when omitted.
   final MascotModelController? controller;
-
-  /// Animation to play now; null uses [Mascot3DConfig.initialAnimation].
-  /// One-shot clips automatically return to idle on completion.
-  /// [MascotAnimations.holdPose] freezes the current pose through
-  /// pauseAnimation.
   final MascotAnimation? animation;
-
-  /// Increment to replay the same gesture after a new interaction.
   final int animationTrigger;
-
-  /// Breathing progress from 0 to 1, shared with the guidance circle.
   final ValueListenable<double>? breathProgress;
-
-  /// False for static accessories without native clips.
   final bool animated;
-
-  /// Accessory variant inside the shared rigged wardrobe GLB. Null removes it.
   final String? accessoryVariant;
   final MascotAppearance appearance;
   final String posterScope;
-
-  /// Callback when the model loads successfully.
   final VoidCallback? onModelLoaded;
-
-  /// Callback on a loading error.
   final ValueChanged<String>? onError;
-
   const Mascot3DViewer({
     super.key,
     required this.config,
@@ -251,7 +223,6 @@ class _Mascot3DViewerState extends State<Mascot3DViewer>
     final progress = widget.breathProgress?.value;
     if (progress == null) return;
     final now = _seekClock.elapsedMilliseconds;
-    // Au plus 30 messages/s vers WebKit. Les extrémités restent exactes.
     if (now - _lastSeek < 33 && progress > 0 && progress < 1) return;
     _lastSeek = now;
     _controller.seekBreath(progress);
@@ -336,8 +307,6 @@ class _Mascot3DViewerState extends State<Mascot3DViewer>
     );
   }
 
-  /// Keep rapid tab switches warm, but release native/WebGL resources when
-  /// a mascot stays offscreen. Pausing alone does not release its memory.
   void _updateRetention() {
     if (_isWidgetTest) return;
     if (_active && _tickerEnabled && _visible) {
@@ -365,7 +334,6 @@ class _Mascot3DViewerState extends State<Mascot3DViewer>
     return Stack(
       alignment: Alignment.center,
       children: [
-        // WebKit must remain visible to produce the frame behind this poster.
         MascotModelSurface(
           key: ValueKey((widget.config.assetPath, _controller)),
           controller: _controller,

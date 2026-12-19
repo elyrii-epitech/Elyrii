@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-26",
+  "tests": {
+    "count": 61,
+    "status": "passed",
+    "seconds": 6.518,
+    "log": "elyrii_ai/artifacts/tests/2026-11-26/turing-compatibility.log"
+  },
+  "wheel_architectures": {
+    "torch": "2.9.1+cu128",
+    "cuda_runtime": "12.8",
+    "compiled_architectures": [
+      "sm_70",
+      "sm_75",
+      "sm_80",
+      "sm_86",
+      "sm_90",
+      "sm_100",
+      "sm_120"
+    ],
+    "host_gpu": "NVIDIA GeForce RTX 5080",
+    "quadro_sm75_binary_present": true,
+    "remote_quadro_tested": false
+  },
+  "fp16_preflight": {
+    "status": "completed",
+    "adapter": {
+      "status": "skipped"
+    },
+    "generation": {
+      "status": "completed",
+      "model": "mistralai/Mistral-7B-Instruct-v0.3",
+      "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+      "dtype": "float16",
+      "snapshot": "/mnt/workspace/tmp/elyrii-evaluation/huggingface/hub/models--mistralai--Mistral-7B-Instruct-v0.3/snapshots/c170c708c41dac9275d15a8fff4eca08d52bab71",
+      "packages": {
+        "torch": "2.9.1+cu128",
+        "transformers": "4.57.2",
+        "accelerate": "1.12.0",
+        "sentencepiece": "0.2.1",
+        "protobuf": "5.29.6",
+        "safetensors": "0.7.0",
+        "huggingface-hub": "0.36.0",
+        "jsonschema": "4.26.0",
+        "bitsandbytes": "0.48.2"
+      },
+      "context_limit": 32768,
+      "checked_context_tokens": 347,
+      "parameters": 7248023552,
+      "memory": {
+        "estimated_required_gib": 6.430019569396973,
+        "minimum_free_gib": 0,
+        "estimate_note": "Batch 1 weights + KV cache + 2 GiB overhead; runtime OOM remains possible",
+        "free_gib": 13.7469482421875,
+        "total_gib": 15.50726318359375,
+        "device_name": "NVIDIA GeForce RTX 5080",
+        "cuda_version": "12.8",
+        "compute_capability": [
+          12,
+          0
+        ]
+      },
+      "history_note": "Fixed fixtures checked; generated-history lengths are checked again at each turn"
+    },
+    "semantic_judging": {
+      "status": "skipped"
+    }
+  },
+  "remote_quadro_validated": false,
+  "production_training_started": false
+}

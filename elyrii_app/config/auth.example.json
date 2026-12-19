@@ -1,0 +1,6 @@
+{
+  "ELYRII_API_URL": "https://your-api.example.com",
+  "ELYRII_ENV": "production",
+  "ELYRII_GOOGLE_SERVER_ID": "YOUR_WEB_CLIENT.apps.googleusercontent.com",
+  "ELYRII_GOOGLE_IOS_ID": "YOUR_ELYRII_IOS_CLIENT.apps.googleusercontent.com"
+}

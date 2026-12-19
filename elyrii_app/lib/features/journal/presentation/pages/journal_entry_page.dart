@@ -1,12 +1,13 @@
-import 'dart:async';
-
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/glass/elyrii_glass_surface.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../dashboard/presentation/mood_presentation.dart';
@@ -14,78 +15,25 @@ import '../../domain/journal_feed.dart';
 import '../providers/journal_provider.dart';
 import '../widgets/journal_sheets.dart';
 
-/// Pushes a Journal page above the shell, without the dock. The board swaps
-/// these screens instantly.
 Future<void> pushJournalPage(BuildContext context, Widget page) =>
     Navigator.of(context, rootNavigator: true).push<void>(
-      PageRouteBuilder(
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => page,
-      ),
+      MediaQuery.disableAnimationsOf(context)
+          ? PageRouteBuilder<void>(
+              transitionDuration: AppMotion.modalFade,
+              reverseTransitionDuration: AppMotion.modalFade,
+              pageBuilder: (_, _, _) => page,
+              transitionsBuilder: (_, animation, _, child) =>
+                  FadeTransition(opacity: animation, child: child),
+            )
+          : CupertinoPageRoute<void>(builder: (_) => page),
     );
 
 Future<void> openJournalEntry(BuildContext context, JournalEntry entry) =>
     pushJournalPage(context, JournalEntryPage(entry: entry));
 
-/// Reading one entry: its mood and hour, the full text, and its actions.
 class JournalEntryPage extends StatelessWidget {
   final JournalEntry entry;
   const JournalEntryPage({super.key, required this.entry});
-
-  Future<void> _delete(BuildContext context, JournalProvider provider) async {
-    if (!await confirmJournalDelete(context) || !context.mounted) return;
-    final deleted = await provider.deleteEntry(entry.id);
-    if (!context.mounted) return;
-    if (!deleted) {
-      showJournalToast(context, 'La suppression a échoué. Réessaie.');
-      return;
-    }
-    showJournalToast(context, 'Note supprimée de ton journal.');
-    Navigator.of(context).pop();
-    // A leftover draft of a deleted entry is harmless; cleanup is best effort.
-    unawaited(provider.deleteDraft(entry.id).catchError((Object _) {}));
-  }
-
-  void _more(
-    BuildContext context,
-    JournalProvider provider,
-    JournalEntry shown,
-  ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    showJournalSheet<void>(
-      context,
-      title: 'Cette note',
-      child: Builder(
-        builder: (sheet) => JournalRowGroup(
-          children: [
-            JournalRow(
-              label: 'Modifier',
-              leading: JournalSquare(
-                Symbols.edit_rounded,
-                color: AppColors.journalPaper(dark),
-              ),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                showJournalEditor(context, provider: provider, entry: shown);
-              },
-            ),
-            JournalRow(
-              label: 'Confidentialité',
-              leading: JournalSquare(
-                Symbols.lock_rounded,
-                color: AppColors.journalPaper(dark),
-              ),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                showJournalPrivacy(context, provider);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +49,7 @@ class JournalEntryPage extends StatelessWidget {
         .where((p) => p.trim().isNotEmpty);
     final safe = MediaQuery.paddingOf(context);
     return Scaffold(
-      backgroundColor: dark ? AppColors.scaffoldDark : AppColors.scaffoldLight,
+      backgroundColor: AppColors.sectionBody(dark),
       body: Stack(
         children: [
           Center(
@@ -113,7 +61,7 @@ class JournalEntryPage extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(
                   AppDimensions.pageHorizontalPadding,
                   safe.top +
-                      AppDimensions.accueilBarHeight +
+                      JournalBar.heightOf(context) +
                       AppDimensions.spacing12,
                   AppDimensions.pageHorizontalPadding,
                   safe.bottom + AppDimensions.spacing48,
@@ -122,7 +70,9 @@ class JournalEntryPage extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
-                      height: AppDimensions.journalPill,
+                      constraints: const BoxConstraints(
+                        minHeight: AppDimensions.journalPill,
+                      ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppDimensions.spacing8,
                       ),
@@ -137,13 +87,15 @@ class JournalEntryPage extends StatelessWidget {
                         spacing: AppDimensions.spacing4,
                         children: [
                           if (mood != null) JournalMoodDot(mood),
-                          Text(
-                            [
-                              ?mood?.label,
-                              AppDates.format(created, 'HH:mm'),
-                            ].join(' · '),
-                            style: AppTextStyles.pillLabel(
-                              color: context.textSecondary,
+                          Flexible(
+                            child: Text(
+                              [
+                                ?mood?.label,
+                                AppDates.format(created, 'HH:mm'),
+                              ].join(' · '),
+                              style: AppTextStyles.pillLabel(
+                                color: context.textSecondary,
+                              ),
                             ),
                           ),
                         ],
@@ -176,20 +128,6 @@ class JournalEntryPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppDimensions.spacing20),
-                  JournalRowGroup(
-                    children: [
-                      JournalRow(
-                        label: 'Supprimer',
-                        labelColor: AppColors.rose(dark),
-                        leading: JournalSquare(
-                          Symbols.delete_rounded,
-                          color: AppColors.journalPaper(dark),
-                        ),
-                        onTap: () => _delete(context, provider),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -204,7 +142,15 @@ class JournalEntryPage extends StatelessWidget {
             trailing: GlassBarButton(
               icon: Symbols.more_horiz_rounded,
               tooltip: 'Actions de la note',
-              onPressed: () => _more(context, provider, shown),
+              onPressed: () => showJournalEntryActions(
+                context,
+                provider: provider,
+                entry: shown,
+                includePrivacy: true,
+                onDeleted: () {
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
             ),
           ),
         ],
@@ -213,8 +159,15 @@ class JournalEntryPage extends StatelessWidget {
   }
 }
 
-/// The glass bar of the pushed Journal pages, always visible.
 class JournalBar extends StatelessWidget {
+  static double heightOf(BuildContext context) {
+    final line = MediaQuery.textScalerOf(context).scale(16) * 1.5;
+    return (line + AppDimensions.spacing16).clamp(
+      AppDimensions.accueilBarHeight,
+      double.infinity,
+    );
+  }
+
   final String? title;
   final Widget? leading;
   final Widget? trailing;
@@ -229,19 +182,18 @@ class JournalBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: ColoredBox(
-        color: dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
+      child: ElyriiGlassSurface(
+        role: GlassRole.navigation,
+        borderRadius: BorderRadius.zero,
+        border: const Border(),
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: AppDimensions.accueilBarHeight,
+            height: heightOf(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimensions.spacing12,
@@ -257,16 +209,16 @@ class JournalBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           title ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTextStyles.navTitle(
                             color: context.textPrimary,
                           ),
                         ),
                       ),
-                      SizedBox(
-                        width: AppDimensions.controlSize,
-                        child: trailing,
-                      ),
+                      trailing ??
+                          const SizedBox(width: AppDimensions.controlSize),
                     ],
                   ),
             ),

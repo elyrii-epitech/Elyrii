@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
+import '../../../../core/widgets/elyrii_page_header.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../providers/chatbot_provider.dart';
+import '../widgets/chat_composer.dart';
 import '../widgets/chat_history_sheet.dart';
 import '../widgets/chat_message_bubble.dart';
+import '../widgets/chat_scene.dart';
 import '../widgets/conversation_suggestions.dart';
 import '../widgets/crisis_detection_banner.dart';
 import '../widgets/ai_report_sheet.dart';
@@ -27,10 +31,15 @@ class _ChatbotPageState extends State<ChatbotPage> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   final _focusNode = FocusNode();
+  String? _editingSessionId;
+  String _previousText = '';
   bool _hasText = false;
-  bool _submitting = false;
+  final _submitting = <String?>{};
+  int _draftRevision = 0;
+  ({String? previous, String session, TextEditingValue draft})? _undo;
   bool _showCrisisBanner = false;
   bool _keyboardWasOpen = false;
+  double _restingBottomInset = 0;
   int _lastMessageCount = 0;
   String? _lastSessionId;
   bool _loadingOlderMessages = false;
@@ -39,10 +48,15 @@ class _ChatbotPageState extends State<ChatbotPage> {
   void initState() {
     super.initState();
     _textController.addListener(_handleTextChanged);
+    _focusNode.addListener(_handleFocusChanged);
   }
 
   void _handleTextChanged() {
     final text = _textController.text;
+    if (text == _previousText) return;
+    _previousText = text;
+    _draftRevision++;
+    _undo = null;
     final hasText = text.trim().isNotEmpty;
     final showCrisisBanner = _showCrisisBanner || containsCrisisKeyword(text);
     if (_hasText != hasText || _showCrisisBanner != showCrisisBanner) {
@@ -53,37 +67,68 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
   }
 
+  void _dismissKeyboard() {
+    if (_focusNode.hasFocus) {
+      _focusNode.unfocus();
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _handleFocusChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_focusNode.hasFocus) {
+        _editingSessionId = context.read<ChatbotProvider>().activeSessionId;
+      }
+    });
+  }
+
   @override
   void dispose() {
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
     _scrollController.dispose();
-    _focusNode.dispose();
+    _focusNode
+      ..removeListener(_handleFocusChanged)
+      ..dispose();
     super.dispose();
   }
 
   Future<void> _sendMessage() async {
     final text = _textController.text.trim();
     final provider = context.read<ChatbotProvider>();
-    if (text.isEmpty || _submitting || provider.loadingSession) return;
+    final sessionId = provider.activeSessionId;
+    if (text.isEmpty ||
+        _submitting.contains(sessionId) ||
+        provider.loadingSession) {
+      return;
+    }
+    final draftRevision = _draftRevision;
     ElyriiHaptics.selection();
-    setState(() => _submitting = true);
+    setState(() => _submitting.add(sessionId));
     try {
       final accepted = await provider.sendMessage(text);
-      if (!mounted) return;
-      if (accepted && _textController.text.trim() == text) {
+      if (!mounted || !accepted || provider.activeSessionId != sessionId) {
+        return;
+      }
+      if (_draftRevision == draftRevision) {
         _textController.clear();
       }
-      if (accepted) _scrollToLatestMessage();
+      _scrollToLatestMessage();
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _submitting.remove(sessionId));
     }
   }
 
   void _scrollToLatestMessage() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients || !mounted) return;
+      if (_scrollController.offset == 0) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(0);
+        return;
+      }
       _scrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 250),
@@ -93,50 +138,68 @@ class _ChatbotPageState extends State<ChatbotPage> {
   }
 
   void _useSuggestion(String text) {
-    _textController.text = text;
-    _textController.selection = TextSelection.collapsed(offset: text.length);
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
     _focusNode.requestFocus();
   }
 
-  void _showActions() {
+  Future<void> _startNewConversation() async {
     _focusNode.unfocus();
     final provider = context.read<ChatbotProvider>();
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppSheetRoute<void>(
-        reduced: MediaQuery.disableAnimationsOf(context),
-        builder: (sheetContext) => AppSheetPanel(
-          title: 'Conversation',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_square),
-                title: const Text('Nouvelle conversation'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _textController.clear();
-                  provider.startNewConversation();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: const Text('Historique des conversations'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  ChatHistorySheet.show(context);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final previous = provider.activeSessionId;
+    final hasHistory = provider.messages.isNotEmpty;
+    final draft = _textController.value;
+    final revision = _draftRevision;
+    await provider.startNewConversation();
+    if (!mounted ||
+        previous == provider.activeSessionId ||
+        revision != _draftRevision) {
+      return;
+    }
+    final session = provider.activeSessionId;
+    _textController.clear();
+    setState(() {
+      _showCrisisBanner = false;
+      _undo = session != null && draft.text.trim().isNotEmpty
+          ? (
+              previous: hasHistory ? previous : null,
+              session: session,
+              draft: draft,
+            )
+          : null;
+    });
+  }
+
+  Future<void> _undoNewConversation() async {
+    final undo = _undo;
+    final provider = context.read<ChatbotProvider>();
+    if (undo == null || provider.activeSessionId != undo.session) return;
+    if (undo.previous case final previous?) {
+      await provider.loadSession(previous);
+      if (!mounted ||
+          _undo != undo ||
+          provider != context.read<ChatbotProvider>() ||
+          (provider.activeSessionId != previous &&
+              provider.activeSessionId != undo.session)) {
+        return;
+      }
+    }
+    _textController.value = undo.draft;
+    _focusNode.requestFocus();
+  }
+
+  void _showHistory() {
+    _focusNode.unfocus();
+    ChatHistorySheet.show(context, onNewConversation: _startNewConversation);
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = keyboardHeight > 0;
     if (keyboardOpen != _keyboardWasOpen) {
       _keyboardWasOpen = keyboardOpen;
       if (!_scrollController.hasClients ||
@@ -144,162 +207,293 @@ class _ChatbotPageState extends State<ChatbotPage> {
         _scrollToLatestMessage();
       }
     }
-    // With extendBody, the shell supplies the actual navbar height here.
-    // Standalone, this is simply the device's home-indicator safe area.
-    final bottomClearance = MediaQuery.paddingOf(context).bottom;
+    final empty = context.select<ChatbotProvider, bool>(
+      (provider) => provider.messages.isEmpty,
+    );
+    final loadingSession = context.select<ChatbotProvider, bool>(
+      (provider) => provider.loadingSession,
+    );
+    final sessionId = context.select<ChatbotProvider, String?>(
+      (provider) => provider.activeSessionId,
+    );
+    final showWelcomeScene =
+        empty &&
+        !_hasText &&
+        !_focusNode.hasFocus &&
+        !keyboardOpen &&
+        (sessionId == null || _editingSessionId != sessionId);
+    if (!keyboardOpen) {
+      _restingBottomInset = MediaQuery.paddingOf(context).bottom;
+    }
+    final composerClearance =
+        (_restingBottomInset + AppDimensions.spacing12 - keyboardHeight).clamp(
+          AppDimensions.spacing8,
+          double.infinity,
+        );
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.capsuleCompact;
+    final barHeight = ElyriiHeaderBar.extentOf(context);
+    final minBodyHeight = ChatComposer.minimumHeight(
+      context,
+      bottomClearance: composerClearance,
+    );
+
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: isDark
-          ? const Color(0xFF141416)
-          : const Color(0xFFFAFAFA),
+      backgroundColor: AppColors.sectionBody(isDark),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                Expanded(
-                  child: Consumer<ChatbotProvider>(
-                    builder: (context, provider, _) => provider.messages.isEmpty
-                        ? _buildWelcomeState(isDark, keyboardOpen)
-                        : _buildConversation(provider, isDark),
-                  ),
-                ),
-                Selector<ChatbotProvider, String?>(
-                  selector: (_, provider) => provider.error,
-                  builder: (_, error, _) => error == null
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimensions.spacing20,
-                            vertical: AppDimensions.spacing8,
-                          ),
-                          child: Text(
-                            error,
-                            style: AppTextStyles.bodySmall(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                ),
-                Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: 780,
-                      maxHeight:
-                          (MediaQuery.sizeOf(context).height -
-                              MediaQuery.viewInsetsOf(context).bottom) *
-                          0.25,
-                    ),
-                    child: SingleChildScrollView(
-                      child: CrisisDetectionBanner(
-                        visible: _showCrisisBanner,
-                        onDismiss: () =>
-                            setState(() => _showCrisisBanner = false),
-                      ),
-                    ),
-                  ),
-                ),
-                _buildComposer(
-                  isDark,
-                  keyboardOpen
-                      ? AppDimensions.spacing8
-                      : bottomClearance + AppDimensions.spacing12,
-                ),
-              ],
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: ElyriiHeaderBar(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 780),
+            child: ChatScene(
+              showUndo: _undo != null && _undo!.session == sessionId,
+              showWelcomeScene: showWelcomeScene,
+              keyboardHeight: keyboardHeight,
+              restingBottomInset: _restingBottomInset,
+              barHeight: barHeight,
+              minBodyHeight: minBodyHeight,
+              motion: motion,
+              header: ElyriiHeaderBar(
+                showBand: !showWelcomeScene,
                 title: 'Elyrii',
                 leading: LiquidGlassIconButton(
                   tooltip: 'Historique des conversations',
                   icon: Icons.menu_rounded,
-                  size: 48,
-                  onPressed: () {
-                    _focusNode.unfocus();
-                    ChatHistorySheet.show(context);
-                  },
+                  onPressed: _showHistory,
                 ),
-                actions: const [EmergencyResourcesButton(compact: true)],
+                actions: [
+                  if (keyboardOpen || _focusNode.hasFocus)
+                    LiquidGlassIconButton(
+                      tooltip: 'Fermer le clavier',
+                      icon: Icons.keyboard_hide_rounded,
+                      onPressed: _dismissKeyboard,
+                    ),
+                  LiquidGlassIconButton(
+                    tooltip: 'Nouvelle conversation',
+                    icon: Icons.edit_square,
+                    onPressed: _startNewConversation,
+                  ),
+                  const EmergencyResourcesButton(compact: true),
+                ],
+              ),
+              child: _buildChatBody(
+                composerClearance: composerClearance,
+                sessionId: sessionId,
+                loadingSession: loadingSession,
+                showWelcomeScene: showWelcomeScene,
+                keyboardOpen: keyboardOpen,
+                motion: motion,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildWelcomeState(bool isDark, bool keyboardOpen) {
-    final topPadding =
-        ElyriiHeaderBar.extentOf(context) + AppDimensions.spacing16;
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.fromLTRB(
-          AppDimensions.spacing24,
-          topPadding,
-          AppDimensions.spacing24,
-          AppDimensions.spacing16,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight:
-                (constraints.maxHeight - topPadding - AppDimensions.spacing16)
-                    .clamp(0, double.infinity),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+  Widget _buildChatBody({
+    required double composerClearance,
+    required String? sessionId,
+    required bool loadingSession,
+    required bool showWelcomeScene,
+    required bool keyboardOpen,
+    required Duration motion,
+  }) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.translucent,
+            onTap: keyboardOpen || _focusNode.hasFocus
+                ? _dismissKeyboard
+                : null,
+            child: LayoutBuilder(
+              builder: (context, threadConstraints) => Column(
                 children: [
-                  ImageIcon(
-                    const AssetImage('assets/brand/navbar_app_icon.png'),
-                    size: keyboardOpen ? 40 : 52,
-                    color: isDark ? AppColors.primaryDark : AppColors.primary,
-                  ),
-                  const SizedBox(height: AppDimensions.spacing20),
-                  Text(
-                    'Discuter avec Elyrii',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.headlineSmall(
-                      color: context.textPrimary,
+                  Expanded(
+                    child: Consumer<ChatbotProvider>(
+                      builder: (context, provider, _) =>
+                          provider.messages.isEmpty
+                          ? AnimatedSwitcher(
+                              duration: motion,
+                              switchInCurve: Curves.easeOut,
+                              switchOutCurve: Curves.easeIn,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  for (final child in previous)
+                                    ExcludeSemantics(
+                                      child: IgnorePointer(child: child),
+                                    ),
+                                  ?current,
+                                ],
+                              ),
+                              child: showWelcomeScene
+                                  ? _buildWelcomeState()
+                                  : _buildEmptyThread(),
+                            )
+                          : _buildConversation(provider),
                     ),
                   ),
-                  const SizedBox(height: AppDimensions.spacing8),
-                  Text(
-                    'De quoi veux-tu parler ?',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.bodyLarge(
-                      color: context.textSecondary,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: threadConstraints.maxHeight * .5,
                     ),
-                  ),
-                  if (!keyboardOpen) ...[
-                    const SizedBox(height: AppDimensions.spacing24),
-                    ConversationSuggestions(onSuggestionTap: _useSuggestion),
-                    const SizedBox(height: AppDimensions.spacing24),
-                    Text(
-                      'Elyrii est une IA et ne remplace pas un professionnel de santé.',
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.bodyMedium(
-                        color: context.textTertiary,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Selector<ChatbotProvider, String?>(
+                            selector: (_, provider) => provider.error,
+                            builder: (_, error, _) => error == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppDimensions.spacing20,
+                                      vertical: AppDimensions.spacing8,
+                                    ),
+                                    child: Text(
+                                      error,
+                                      style: AppTextStyles.bodySmall(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          if (_undo != null && _undo!.session == sessionId)
+                            Semantics(
+                              liveRegion: true,
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Nouvelle conversation ouverte.',
+                                    style: AppTextStyles.bodySmall(
+                                      color: context.textSecondary,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: loadingSession
+                                        ? null
+                                        : _undoNewConversation,
+                                    child: const Text('Annuler'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          CrisisDetectionBanner(
+                            visible: _showCrisisBanner,
+                            onDismiss: () =>
+                                setState(() => _showCrisisBanner = false),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
+        ChatComposer(
+          controller: _textController,
+          focusNode: _focusNode,
+          onSend:
+              _hasText && !_submitting.contains(sessionId) && !loadingSession
+              ? _sendMessage
+              : null,
+          bottomClearance: composerClearance,
+          availableHeight: constraints.maxHeight,
+          keyboardOpen: keyboardOpen,
+        ),
+      ],
+    ),
+  );
 
-  Widget _buildConversation(ChatbotProvider provider, bool isDark) {
+  static const _aiNotice =
+      'Elyrii est une IA et ne remplace pas un professionnel de santé.';
+
+  Widget _buildEmptyThread() => Center(
+    child: SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.all(AppDimensions.pageHorizontalPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ChatMascotAvatar(),
+          const SizedBox(height: AppDimensions.spacing12),
+          Text(
+            'De quoi veux-tu parler ?',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.titleLarge(color: context.textPrimary),
+          ),
+          const SizedBox(height: AppDimensions.spacing8),
+          Text(
+            _aiNotice,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall(color: context.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildWelcomeState() => LayoutBuilder(
+    builder: (context, constraints) {
+      const padding = EdgeInsets.fromLTRB(
+        AppDimensions.pageHorizontalPadding,
+        AppDimensions.accueilSectionGap,
+        AppDimensions.pageHorizontalPadding,
+        AppDimensions.spacing12,
+      );
+      return SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - padding.vertical).clamp(
+              0.0,
+              double.infinity,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Discuter avec Elyrii',
+                  style: AppTextStyles.pageTitle(color: context.textPrimary),
+                ),
+              ),
+              const SizedBox(height: AppDimensions.spacing4),
+              Text(
+                'De quoi veux-tu parler ?',
+                style: AppTextStyles.bodyLarge(color: context.textSecondary),
+              ),
+              const SizedBox(height: AppDimensions.spacing20),
+              ConversationSuggestions(onSuggestionTap: _useSuggestion),
+              const SizedBox(height: AppDimensions.spacing16),
+              Text(
+                _aiNotice,
+                style: AppTextStyles.bodySmall(color: context.textTertiary),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _buildConversation(ChatbotProvider provider) {
     final messages = provider.messages;
     final olderOffset = provider.hasMoreMessages ? 1 : 0;
     final typingOffset = provider.isTyping ? 1 : 0;
@@ -316,14 +510,9 @@ class _ChatbotPageState extends State<ChatbotPage> {
     }
     return ListView.builder(
       controller: _scrollController,
-      // Zero is the newest message. Opening a long conversation now lays out
-      // only the visible tail, and older pages extend the far end of the list.
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.only(
-        top: ElyriiHeaderBar.extentOf(context) + AppDimensions.spacing16,
-        bottom: AppDimensions.spacing12,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing12),
       itemCount: itemCount,
       findChildIndexCallback: (key) {
         if (key == const ValueKey('chat-typing')) {
@@ -333,8 +522,10 @@ class _ChatbotPageState extends State<ChatbotPage> {
           return olderOffset == 1 ? itemCount - 1 : null;
         }
         if (key is! ValueKey<String>) return null;
-        final index = messages.indexWhere((message) => message.id == key.value);
-        return index < 0 ? null : messages.length - 1 - index + typingOffset;
+        final index = provider.messageIndex(key.value);
+        return index == null
+            ? null
+            : messages.length - 1 - index + typingOffset;
       },
       itemBuilder: (context, index) {
         if (typingOffset == 1 && index == 0) {
@@ -353,16 +544,17 @@ class _ChatbotPageState extends State<ChatbotPage> {
         }
         final messageIndex = messages.length - 1 - index + typingOffset;
         final message = messages[messageIndex];
+        final localDate = message.timestamp.toLocal();
         final showDate =
             messageIndex == 0 ||
             !DateUtils.isSameDay(
-              message.timestamp,
-              messages[messageIndex - 1].timestamp,
+              localDate,
+              messages[messageIndex - 1].timestamp.toLocal(),
             );
         return Column(
           key: ValueKey(message.id),
           children: [
-            if (showDate) _buildDateLabel(message.timestamp),
+            if (showDate) _buildDateLabel(localDate),
             ChatMessageBubble(
               key: ValueKey(message.id),
               delivery: message.delivery,
@@ -383,7 +575,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
                   context.read<ChatbotProvider>().retryMessage(message.id),
               message: message.content,
               isUser: message.isUser,
-              timestamp: message.timestamp,
+              deliveryError: message.deliveryError,
             ),
           ],
         );
@@ -397,135 +589,17 @@ class _ChatbotPageState extends State<ChatbotPage> {
     await provider.loadOlderMessages();
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Existing reversed-list indices and offsets stay stable when older
-      // messages arrive. An estimated maxScrollExtent must not move the reader.
       _loadingOlderMessages = false;
     });
   }
 
   Widget _buildDateLabel(DateTime date) {
-    final difference = DateUtils.dateOnly(DateTime.now())
-        .difference(DateUtils.dateOnly(date))
-        .inDays;
-    final label = difference == 0
-        ? 'Aujourd’hui'
-        : difference == 1
-        ? 'Hier'
-        : '${date.day}/${date.month}/${date.year}';
+    final label = AppDates.chatDay(date, DateTime.now());
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing20),
       child: Text(
         label,
         style: AppTextStyles.bodySmall(color: context.textTertiary),
-      ),
-    );
-  }
-
-  Widget _buildComposer(bool isDark, double bottomClearance) {
-    final loadingSession = context.select<ChatbotProvider, bool>(
-      (p) => p.loadingSession,
-    );
-    final foreground = context.textPrimary;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppDimensions.spacing12,
-            AppDimensions.spacing8,
-            AppDimensions.spacing12,
-            bottomClearance,
-          ),
-          child: Container(
-            key: const ValueKey('chat-composer'),
-            padding: const EdgeInsets.all(AppDimensions.spacing4),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF252527) : const Color(0xFFF0F0F2),
-              borderRadius: BorderRadius.circular(AppDimensions.radius28),
-              border: Border.all(
-                color: isDark
-                    ? const Color(0xFF39393C)
-                    : const Color(0xFFE2E2E6),
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                IconButton(
-                  onPressed: _showActions,
-                  tooltip: 'Actions de conversation',
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    foregroundColor: foreground,
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 28),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    focusNode: _focusNode,
-                    minLines: 1,
-                    maxLines:
-                        MediaQuery.sizeOf(context).height -
-                                MediaQuery.viewInsetsOf(context).bottom <
-                            400
-                        ? 3
-                        : 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.newline,
-                    cursorColor: isDark
-                        ? AppColors.primaryDark
-                        : AppColors.primary,
-                    style: AppTextStyles.bodyLarge(color: foreground),
-                    decoration: InputDecoration(
-                      labelText: 'Message à l’assistant IA',
-                      hintText: 'Message à Elyrii',
-                      hintMaxLines: 1,
-                      hintStyle: AppTextStyles.bodyLarge(
-                        color: isDark
-                            ? const Color(0xFFAAA9AF)
-                            : const Color(0xFF77767D),
-                      ),
-                      // Override all form defaults: the pill is the only
-                      // surface and border, including while focused.
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacing8,
-                        vertical: AppDimensions.spacing16,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppDimensions.spacing8),
-                IconButton.filled(
-                  onPressed: _hasText && !_submitting && !loadingSession
-                      ? _sendMessage
-                      : null,
-                  tooltip: 'Envoyer le message',
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    backgroundColor: foreground,
-                    foregroundColor: isDark
-                        ? const Color(0xFF242426)
-                        : Colors.white,
-                    disabledBackgroundColor: isDark
-                        ? const Color(0xFF353537)
-                        : const Color(0xFFE1E1E5),
-                    disabledForegroundColor: isDark
-                        ? const Color(0xFF77777D)
-                        : const Color(0xFF99989F),
-                  ),
-                  icon: const Icon(Icons.arrow_upward_rounded, size: 23),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

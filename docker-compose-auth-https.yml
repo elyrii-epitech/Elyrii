@@ -1,0 +1,16 @@
+# Optional overlay for scripts/configure-auth-https.sh. Reserve .2 for nginx.
+services:
+  server:
+    environment:
+      PASSWORD_RESET_TRUSTED_PROXY_IPS: "${ELYRII_HTTPS_PREFIX:-172.30.246}.2${PASSWORD_RESET_TRUSTED_PROXY_IPS:+,${PASSWORD_RESET_TRUSTED_PROXY_IPS}}"
+    networks:
+      auth_https:
+        ipv4_address: "${ELYRII_HTTPS_PREFIX:-172.30.246}.3"
+
+networks:
+  auth_https:
+    name: elyrii_auth_https
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${ELYRII_HTTPS_PREFIX:-172.30.246}.0/29"

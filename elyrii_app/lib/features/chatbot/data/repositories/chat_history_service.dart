@@ -10,7 +10,6 @@ import '../../../../core/services/secure_storage_service.dart';
 import '../entities/chat_message.dart';
 import '../entities/chat_session.dart';
 
-/// Incremental, account-scoped storage; no full-history JSON rewrites.
 class ChatHistoryService {
   ChatHistoryService({
     DatabaseFactory? factory,
@@ -40,8 +39,6 @@ class ChatHistoryService {
 
   Future<void> _migrateOwnerRows(String owner) async {
     final db = await _db;
-    // Persist completion across process launches. Pagination must not first
-    // transfer an account's entire encrypted history into Dart on every boot.
     if ((await db.query(
       'content_migrations',
       columns: ['owner'],
@@ -102,8 +99,6 @@ class ChatHistoryService {
           whereArgs: [owner, item.key],
         );
       }
-      // Only mark complete in the same successful transaction as encryption.
-      // Failed secure-storage or database operations remain retryable.
       await txn.insert('content_migrations', {
         'owner': owner,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
@@ -137,8 +132,6 @@ class ChatHistoryService {
         singleInstance: false,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
-          // This PRAGMA returns a row, even when assigning its value. The
-          // native Android/iOS drivers require the query API for such SQL.
           await db.rawQuery('PRAGMA secure_delete = ON');
         },
         onUpgrade: (db, oldVersion, newVersion) async {
@@ -351,8 +344,6 @@ class ChatHistoryService {
         session.updatedAt.toUtc().toIso8601String(),
       ],
     );
-    // Both statements run inside the caller's transaction. Avoid UPSERT
-    // (SQLite 3.24+) and REPLACE (which would cascade-delete the messages).
     await db.rawUpdate(
       'UPDATE sessions SET title = ?, updatedAt = ? WHERE owner = ? AND id = ?',
       [title, session.updatedAt.toUtc().toIso8601String(), owner, session.id],
@@ -381,7 +372,6 @@ class ChatHistoryService {
         where: 'owner = ? AND id = ?',
         whereArgs: [owner, sessionId],
       );
-      // A reply acknowledges only this exchange, never imported history.
       if (messageIds.isNotEmpty) {
         await tx.update(
           'messages',
@@ -394,8 +384,6 @@ class ChatHistoryService {
     });
   }
 
-  /// Reconcile only the server's complete metadata page, retaining unvisited
-  /// history and local-only failed conversations. Never uploads legacy text.
   Future<void> cacheRemoteSessions(
     String owner,
     List<ChatSession> page, {
@@ -461,8 +449,25 @@ class ChatHistoryService {
     ];
     await (await _db).transaction((tx) async {
       _ensureOwner(owner);
+      // The server infers pending from age. Keep explicit socket failures
+      // across page replacement until a retry or a confirmed reply.
+      final pendingIds = [
+        for (final message in page)
+          if (message.delivery == MessageDelivery.pending) message.id,
+      ];
+      final failed = <String>{};
+      if (pendingIds.isNotEmpty) {
+        final rows = await tx.query(
+          'messages',
+          columns: ['id'],
+          where:
+              "owner = ? AND sessionId = ? AND delivery = 'failed' "
+              "AND id IN (${List.filled(pendingIds.length, '?').join(',')})",
+          whereArgs: [owner, sessionId, ...pendingIds],
+        );
+        failed.addAll(rows.map((row) => row['id'] as String));
+      }
       if (!older) {
-        // Remove stale acknowledged rows only in the range this page covers.
         await tx.delete(
           'messages',
           where:
@@ -478,6 +483,9 @@ class ChatHistoryService {
       final batch = tx.batch();
       for (var i = 0; i < page.length; i++) {
         final message = page[i];
+        final delivery = failed.contains(message.id)
+            ? MessageDelivery.failed
+            : message.delivery;
         batch.rawInsert(
           'INSERT OR IGNORE INTO messages(owner,sessionId,id,content,isUser,timestamp,delivery) VALUES(?,?,?,?,?,?,?)',
           [
@@ -487,7 +495,7 @@ class ChatHistoryService {
             encrypted[i],
             message.isUser ? 1 : 0,
             message.timestamp.toUtc().toIso8601String(),
-            message.delivery.name,
+            delivery.name,
           ],
         );
         batch.rawUpdate(
@@ -495,7 +503,7 @@ class ChatHistoryService {
           [
             encrypted[i],
             message.timestamp.toUtc().toIso8601String(),
-            message.delivery.name,
+            delivery.name,
             owner,
             sessionId,
             message.id,
@@ -506,27 +514,9 @@ class ChatHistoryService {
     });
   }
 
-  Future<void> clearMessages(String owner, ChatSession session) async {
-    _ensureOwner(owner);
-    await (await _db).transaction((txn) async {
-      await txn.delete(
-        'messages',
-        where: 'owner = ? AND sessionId = ?',
-        whereArgs: [owner, session.id],
-      );
-      await _upsert(txn, owner, session);
-      await txn.rawUpdate(
-        'UPDATE sessions SET messageCount = 0 WHERE owner = ? AND id = ?',
-        [owner, session.id],
-      );
-    });
-  }
-
   Future<bool> hasLegacyHistory() async =>
       (await SharedPreferences.getInstance()).containsKey('chat_history_v1');
 
-  /// Old JSON has no account identifier. Import requires explicit consent;
-  /// never silently assign another user's history to the next signed-in user.
   Future<void> importLegacy(String owner) async {
     _ensureOwner(owner);
     final prefs = await SharedPreferences.getInstance();
@@ -565,7 +555,6 @@ class ChatHistoryService {
         );
       }
     });
-    // Transaction first; corrupted data remains available for recovery.
     await prefs.remove('chat_history_v1');
   }
 
@@ -577,11 +566,12 @@ class ChatHistoryService {
           )
           .toList();
 
-  Future<void> deleteOwner(String owner) async {
-    _removed.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) async {
+    if (permanent) _removed.add(owner);
     try {
       await _migrations[owner];
     } catch (_) {}
+    if (!permanent) _migrations.remove(owner);
     await (await _db).transaction((txn) async {
       await txn.delete('sessions', where: 'owner = ?', whereArgs: [owner]);
       await txn.delete(
@@ -590,7 +580,6 @@ class ChatHistoryService {
         whereArgs: [owner],
       );
     });
-    // Compact deleted plaintext pages from old databases as well.
     await (await _db).rawQuery('PRAGMA secure_delete = ON');
     await (await _db).execute('VACUUM');
   }

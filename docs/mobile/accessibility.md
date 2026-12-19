@@ -26,13 +26,14 @@ Poppins Regular/Medium/SemiBold/Bold and icon fonts are actually loaded.
 Screenshots use French fixtures and a demo session; the 3D WebView and native
 plugins are replaced with test adapters.
 
-The 15 screens are login, registration, password recovery, dashboard, challenges,
-journal, chat, journeys, meditation, mascot, settings, review, profile setup,
+The 16 screens are login, registration, password recovery, dashboard, challenges,
+journal, journal search, chat, journeys, meditation, profile, settings, review, profile setup,
 profile editing, and avatar selection.
 
 | Configuration | Logical-point size | Text scale | Theme |
 | --- | --- | --- | --- |
 | Mobile | 390 × 844 | 100% | Light |
+| Mobile | 390 × 844 | 100% | Dark |
 | Small screen / very large text | 320 × 568 | 300% | Light |
 | Landscape | 568 × 320 | 200% | Light |
 | Very narrow | 280 × 568 | 200% | Light |
@@ -40,22 +41,21 @@ profile editing, and avatar selection.
 | Dark / large text | 390 × 844 | 200% | Dark |
 | Landscape tablet | 1024 × 768 | 100% | Light |
 
-**105 renders** are recorded; every Flutter exception fails the test. No overflow
+The suite records **128 renders** after loading visible images. Every Flutter exception fails the test. No overflow
 is ignored to obtain a passing result. Linear text scaling does not replace
 nonlinear OS settings; large text with the software keyboard open still needs
 device testing. A successful render alone does not establish that every control
 is reachable; interaction tests and manual flows complement it.
 
-The semantics matrix covers **60 states**: 15 screens × two themes × top/bottom
-after scrolling. Each state checks touch-target names, Android 48 × 48 size,
-iOS 44 × 44 size, and rendered text contrast, producing **240 results**.
+The semantics matrix covers **64 states** across 16 screens, two themes and two scroll positions. Each state checks touch-target names, Android 48 × 48 size,
+iOS 44 × 44 size, and rendered text contrast, producing **256 results**.
 Shared action surfaces are at least 48 × 48 on both systems. WCAG 2.5.8's
 threshold, exceptions, and native geometry still require contextual evaluation.
 
 Flutter 3.47's size helper compares some transformed child bounds against the
 scrolling parent's local rectangle. A SafeArea translation can misclassify a
-partially clipped target as fully visible and undersized. The 30 top states use
-standard helpers. For the 30 bottom states, only exclusion of targets clipped
+partially clipped target as fully visible and undersized. The 32 top states use
+standard helpers. For the 32 bottom states, only exclusion of targets clipped
 at scroll boundaries is corrected into the parent's coordinate space; fully
 visible target sizing remains the SDK's calculation. A negative test with a
 **fully visible 44 × 44 target** under SafeArea proves that Android checks still
@@ -73,7 +73,7 @@ Sources: [render matrix](https://github.com/elyrii-epitech/Elyrii/blob/frontend/
 | Actions | Names, roles, enabled/selected/loading states exposed; Enter/Space activate; disabled actions inert; card metadata/sub-actions retained. | Keyboard and semantics tests, including a reporting sub-action. |
 | Focus | Two contrasting rings expose focus on custom cards/buttons. | Style inspection and keyboard activation; contrast on all native surfaces still needs manual checks. |
 | Contrast | Theme-aware status text, identifiable borders, opaque filled buttons, no reduced text opacity during press. | Raster contrast in visible states and palette ratios ≥ 4.5:1 on page/card backgrounds in both themes; non-text boundaries normally require ≥ 3:1. |
-| Enlargement | Titles/text retain requested scale, columns reflow, headers scroll, dialog actions remain reachable, mascot editing stays accessible. | 105 renders; long dialog, chart alternatives, and AI reporting at 300%. |
+| Enlargement | Titles/text retain requested scale, columns reflow, headers scroll, dialog actions remain reachable, mascot editing stays accessible. | 128 renders plus long dialog, chart alternatives, and AI reporting at 300%. |
 | Navigation | Named targets and selection; native menu provides all six destinations at narrow widths or enlarged text. | Touch access to six destinations at 300%, keyboard opening/Escape dismissal, normal-size navigation tests. |
 | Page titles | One semantic tab heading during large-title/bar transition; fixed chat title stays accessible. | Targeted tests at 320 points and 150% text at rest, around the transition, after scrolling, and on return; heading role and full label checked. |
 | Charts | Mood data has an expandable text alternative; distribution/activity expose values and context. | Nonempty chart test, exact date/count reading, opening at 300% without errors; independent of color alone. |
@@ -122,7 +122,7 @@ the shipped content rather than assumed.
 | 2.4.3 / 2.4.6 Order/headings/labels | Explicit headings, native labels, named destinations. | Actual keyboard/screen reader order and arrival on new routes. |
 | 2.4.7 / 2.4.11 Focus visibility/obscuration | Rings, scrolling header, safe areas. | Focus not hidden by dock, keyboard, banners, or sheets in each real flow. |
 | 2.5.1 / 2.5.7 Gestures/dragging | Primary actions available through named controls. | Alternatives for 3D gestures, sliders, cropping, and native drag-and-drop where applicable. |
-| 2.5.3 / 2.5.8 Names/target size | Consistent labels, shared targets ≥ 48, SDK checks across 60 states. | Voice commands using visible text, spacing, native geometry. |
+| 2.5.3 / 2.5.8 Names/target size | Consistent labels, shared targets ≥ 48, SDK checks across 64 states. | Voice commands using visible text, spacing, native geometry. |
 | 3.1.1 Language | French alone declared in Flutter; French dates/text. | Language actually passed to screen readers/system components under phone language settings. |
 | 3.2.1 / 3.2.2 Predictability | Focus without implicit activation; explicit actions. | Selection-related context changes and device back navigation. |
 | 3.3.1 / 3.3.2 Errors/instructions | Associated errors, persistent labels, accurate save status. | Automatic error reading, focus on affected fields, lossless retry. |
@@ -174,5 +174,5 @@ flutter test --no-pub test/core/widgets/elyrii_page_header_test.dart
 ```
 
 The frontend workflow runs the full suite and retains JSON/PNG results for
-30 days. Dated screenshots and validated results intended for the project
+15 days. Dated screenshots and validated results intended for the project
 presentation must be archived beyond that retention period.

@@ -11,9 +11,10 @@ Future<void> pumpLibrary(
   WidgetTester tester,
   MeditationController controller, {
   double textScale = 1,
+  double width = 390,
   VoidCallback? onDock,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -64,6 +65,45 @@ void main() {
     await tester.pump();
     expect(dockTaps, 0);
     expect(find.byType(MeditationPracticePreview), findsOneWidget);
+  });
+
+  testWidgets('les durées sur deux lignes défilent avec la bibliothèque', (
+    tester,
+  ) async {
+    final controller = MeditationController();
+    addTearDown(controller.dispose);
+    await pumpLibrary(tester, controller, textScale: 1.3, width: 350);
+    final capsule = find.byType(MeditationDurationCapsule);
+    expect(
+      tester.getTopLeft(find.text('15 min')).dy,
+      greaterThan(tester.getTopLeft(find.text('3 min')).dy),
+    );
+    expect(
+      find.ancestor(
+        of: capsule,
+        matching: find.byKey(const Key('meditation-library-scroll')),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('15 min'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MeditationDurationCapsule>(capsule).selected, 15);
+  });
+
+  testWidgets('lecture directe avec la durée choisie sans ouvrir la fiche', (
+    tester,
+  ) async {
+    final controller = MeditationController();
+    addTearDown(controller.dispose);
+    await pumpLibrary(tester, controller);
+    await tester.tap(
+      find.byTooltip('Démarrer Cohérence cardiaque · 5 min').first,
+    );
+    await tester.pump();
+    expect(controller.isRunning, isTrue);
+    expect(controller.selectedDuration, const Duration(minutes: 5));
+    expect(find.byType(MeditationPracticePreview), findsNothing);
+    controller.pauseSession();
   });
 
   testWidgets('la durée filtre les pratiques et la mise en avant', (

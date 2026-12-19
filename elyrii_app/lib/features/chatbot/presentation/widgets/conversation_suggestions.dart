@@ -12,7 +12,6 @@ class ConversationSuggestions extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Wrap(
-      alignment: WrapAlignment.center,
       spacing: AppDimensions.spacing8,
       runSpacing: AppDimensions.spacing8,
       children: [
@@ -34,6 +33,9 @@ class ConversationSuggestions extends StatelessWidget {
             label: Text(suggestion.label),
             style: OutlinedButton.styleFrom(
               foregroundColor: context.textSecondary,
+              backgroundColor: AppColors.primary.withValues(
+                alpha: isDark ? .22 : .08,
+              ),
               side: BorderSide(
                 color: isDark
                     ? const Color(0xFF373739)
@@ -44,7 +46,7 @@ class ConversationSuggestions extends StatelessWidget {
                 horizontal: AppDimensions.spacing16,
                 vertical: AppDimensions.spacing12,
               ),
-              minimumSize: const Size(0, 44),
+              minimumSize: const Size(0, AppDimensions.controlSize),
               textStyle: AppTextStyles.labelMedium(),
             ),
           ),

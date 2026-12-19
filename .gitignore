@@ -80,3 +80,15 @@ tmp/
 /export-elyrii-redesign/
 /export-elyrii-redesign.zip
 
+
+# Local AI inputs, checkpoints and full run outputs (curated evidence lives in docs).
+/datasets/
+/final_lora/
+/elyrii_lora/
+/elyrii_ai/artifacts/
+/evaluation_results/
+/elyrii_ai/docs/api/
+
+# Local auth provider/build configuration
+/elyrii_app/config/auth.local.json
+/elyrii_app/ios/Flutter/GoogleSignIn.xcconfig

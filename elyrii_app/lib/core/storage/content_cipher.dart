@@ -1,22 +1,20 @@
 import 'dart:convert';
-
-import 'package:cryptography/cryptography.dart';
+import 'dart:typed_data';
 
 import '../services/secure_storage_service.dart';
+import 'content_crypto.dart';
 
-/// Authenticated encryption for private local content. Keys live in platform
-/// secure storage, separately from the database and its backups.
 class ContentCipher {
   final SecureStorageService storage;
-  final AesGcm _algorithm = AesGcm.with256bits();
-  final Map<String, Future<SecretKey>> _keys = {};
+  final ContentCrypto _algorithm = ContentCrypto();
+  final Map<String, Future<Uint8List>> _keys = {};
   final Set<String> _revoked = {};
   static final _instances = Expando<ContentCipher>();
   factory ContentCipher(SecureStorageService storage) =>
       _instances[storage] ??= ContentCipher._(storage);
   ContentCipher._(this.storage);
 
-  Future<SecretKey> _key(String owner) async {
+  Future<Uint8List> _key(String owner) async {
     final existing = _keys[owner];
     if (existing != null) return existing;
     final request = _readOrCreateKey(owner);
@@ -29,21 +27,22 @@ class ContentCipher {
     }
   }
 
-  Future<SecretKey> _readOrCreateKey(String owner) async {
+  Future<Uint8List> _readOrCreateKey(String owner) async {
     if (_revoked.contains(owner)) {
       throw StateError('Account content was removed');
     }
     final name = 'content_key_${Uri.encodeComponent(owner)}';
     final saved = await storage.read(key: name);
-    if (saved != null) return SecretKey(base64Decode(saved));
-    final key = await _algorithm.newSecretKey();
+    if (saved != null) {
+      final key = base64Decode(saved);
+      if (key.length != 32) throw const FormatException('Invalid content key');
+      return key;
+    }
+    final key = await _algorithm.newKey();
     if (_revoked.contains(owner)) {
       throw StateError('Account content was removed');
     }
-    await storage.write(
-      key: name,
-      value: base64Encode(await key.extractBytes()),
-    );
+    await storage.write(key: name, value: base64Encode(key));
     return key;
   }
 
@@ -55,12 +54,12 @@ class ContentCipher {
     if (_revoked.contains(owner)) {
       throw StateError('Account content was removed');
     }
-    final box = await _algorithm.encrypt(
-      utf8.encode(value),
-      secretKey: await _key(owner),
-      aad: utf8.encode('$owner:$purpose'),
+    final box = await _algorithm.seal(
+      Uint8List.fromList(utf8.encode(value)),
+      await _key(owner),
+      Uint8List.fromList(utf8.encode('$owner:$purpose')),
     );
-    return 'aesgcm1:${base64Encode(box.concatenation())}';
+    return 'aesgcm1:${base64Encode(box)}';
   }
 
   Future<String> open(
@@ -71,23 +70,25 @@ class ContentCipher {
     if (!value.startsWith('aesgcm1:')) {
       throw const FormatException('Unencrypted content requires migration');
     }
-    final box = SecretBox.fromConcatenation(
-      base64Decode(value.substring(8)),
-      nonceLength: 12,
-      macLength: 16,
-    );
     return utf8.decode(
-      await _algorithm.decrypt(
-        box,
-        secretKey: await _key(owner),
-        aad: utf8.encode('$owner:$purpose'),
+      await _algorithm.open(
+        base64Decode(value.substring(8)),
+        await _key(owner),
+        Uint8List.fromList(utf8.encode('$owner:$purpose')),
       ),
     );
   }
 
-  Future<void> deleteOwner(String owner) async {
-    _revoked.add(owner);
-    // Finish a key creation that may already have entered platform storage.
+  Future<void> deleteOwner(String owner) =>
+      _deleteOwner(owner, permanent: true);
+
+  /// Clears stored encryption keys for [owner] without permanently revoking
+  /// future writes (used when resetting the reusable local demo scope).
+  static Future<void> resetOwner(ContentCipher cipher, String owner) =>
+      cipher._deleteOwner(owner, permanent: false);
+
+  Future<void> _deleteOwner(String owner, {required bool permanent}) async {
+    if (permanent) _revoked.add(owner);
     try {
       await _keys[owner];
     } catch (_) {}

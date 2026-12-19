@@ -10,6 +10,7 @@ class ChatMessage {
   final bool isUser;
   final DateTime timestamp;
   final MessageDelivery delivery;
+  final String? deliveryError;
 
   ChatMessage({
     required this.id,
@@ -17,6 +18,7 @@ class ChatMessage {
     required this.isUser,
     required this.timestamp,
     this.delivery = MessageDelivery.delivered,
+    this.deliveryError,
   });
 
   factory ChatMessage.user(String content) {
@@ -44,22 +46,22 @@ class ChatMessage {
       content: json['content'] as String,
       isUser: json['isUser'] as bool,
       timestamp: DateTime.parse(json['timestamp'] as String),
-      delivery: json['delivery'] == 'pending'
-          ? MessageDelivery.failed
-          : MessageDelivery.values.firstWhere(
-              (value) => value.name == json['delivery'],
-              orElse: () => MessageDelivery.delivered,
-            ),
+      delivery: MessageDelivery.values.firstWhere(
+        (value) => value.name == json['delivery'],
+        orElse: () => MessageDelivery.delivered,
+      ),
     );
   }
 
-  ChatMessage withDelivery(MessageDelivery value) => ChatMessage(
-    id: id,
-    content: content,
-    isUser: isUser,
-    timestamp: timestamp,
-    delivery: value,
-  );
+  ChatMessage withDelivery(MessageDelivery value, {String? error}) =>
+      ChatMessage(
+        id: id,
+        content: content,
+        isUser: isUser,
+        timestamp: timestamp,
+        delivery: value,
+        deliveryError: error,
+      );
 
   Map<String, dynamic> toJson() => {
     'id': id,

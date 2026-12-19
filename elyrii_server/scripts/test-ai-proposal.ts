@@ -1,51 +1,32 @@
-import { Kafka, CompressionTypes } from "kafkajs";
-
-const KAFKA_BROKER = process.env.KAFKA_BROKER || "localhost:9092";
+import {Kafka} from "kafkajs";
+import QuestRepository from "../repository/quest.repository";
+import {generationResultSchema, proposalTopic} from "../modules/quest/quest.contracts";
 
 async function run() {
-    const kafka = new Kafka({
-        clientId: "test-ai-proposer",
-        brokers: [KAFKA_BROKER],
-    });
+    const [userId, requestId] = process.argv.slice(2);
+    if (!userId) throw new Error("Usage: bun scripts/test-ai-proposal.ts <fixture-user-uuid> [request-uuid]");
 
+    const request = await new QuestRepository().registerGenerationRequest(userId, requestId);
+    const result = generationResultSchema.parse({
+        ...request,
+        proposal: {
+            title: "Mindful Moments",
+            description: "Log your mood 3 times this week to build mindfulness.",
+            conditions: [{type: "mood_count", target: 3, period: "week"}],
+        },
+    });
+    const kafka = new Kafka({clientId: "test-ai-proposer", brokers: [process.env.KAFKA_BROKER || "localhost:9092"]});
     const producer = kafka.producer();
     await producer.connect();
-
-    const userId = "00000000-0000-0000-0000-000000000001"; // Mock user ID
-
-    console.log("Sending AI response and quest proposal...");
-
-    // 1. Simulate the text response
-    await producer.send({
-        topic: "elyrii.ai.responses",
-        messages: [{
-            value: JSON.stringify({
-                userId,
-                response: "I've noticed you've been feeling a bit overwhelmed lately. How about we try a small challenge to help you stay mindful?",
-                conversationId: "default",
-                requestId: "test-request-id"
-            })
-        }]
-    });
-
-    // 2. Simulate the quest proposal (normally sent by the bridge)
-    await producer.send({
-        topic: "elyrii.ai.quest-proposals",
-        messages: [{
-            value: JSON.stringify({
-                userId,
-                title: "Mindful Moments",
-                description: "Log your mood 3 times this week to build mindfulness.",
-                conditions: [
-                    { type: "mood_count", target: 3, period: "week" }
-                ],
-                aggregator: "ALL"
-            })
-        }]
-    });
-
-    console.log("Done. Check the database and pending proposals API.");
-    await producer.disconnect();
+    try {
+        await producer.send({
+            topic: proposalTopic,
+            messages: [{key: request.requestId, value: JSON.stringify(result)}],
+        });
+        console.info(`Sent quest proposal requestId=${request.requestId}`);
+    } finally {
+        await producer.disconnect();
+    }
 }
 
-run().catch(console.error);
+await run();

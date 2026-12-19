@@ -94,9 +94,6 @@ void main() {
                   materialByVariant[index as int] = mapping['material'] as int;
                 }
               }
-              // The bundled renderer retains the previous material when an
-              // outfit has no mapping. Cover every outfit, including those
-              // that must remove a previously selected piece.
               expect(materialByVariant, hasLength(variants.length));
               for (var index = 0; index < variants.length; index++) {
                 final equipped = (variants[index]['name'] as String)

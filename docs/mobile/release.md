@@ -6,25 +6,63 @@ configuration and native checks before distribution.
 
 ## Backend readiness
 
-The auth/profile/mood integration branch now implements native token renewal,
-email activation and password recovery, with its own additive recovery migration.
-See [the integration guide](../server/frontend-auth-profile-mood.md) for the exact
-scope, mail configuration and local verification. The remaining contracts below
-still need separate integration and target-environment validation.
+Verify token renewal, email activation, recovery, account export, paginated
+journals, correlated chat replies and meditation completion against the target
+gateway. See [the integration guide](../server/frontend-auth-profile-mood.md).
+The [AI reporting endpoint](https://github.com/elyrii-epitech/Elyrii/issues/268)
+still needs implementation and an assigned moderation process.
 
-The frontend PR does not deliver the server changes below. Password recovery
-[#266](https://github.com/elyrii-epitech/Elyrii/issues/266), account export
-[#267](https://github.com/elyrii-epitech/Elyrii/issues/267), response reports
-[#268](https://github.com/elyrii-epitech/Elyrii/issues/268), journal pagination,
-chat correlation [#265](https://github.com/elyrii-epitech/Elyrii/issues/265), and
-meditation catalog/duration support
-[#264](https://github.com/elyrii-epitech/Elyrii/issues/264) require a compatible
-backend. Verify these contracts on the target gateway before distributing the app.
+## Mobile build configuration
 
-The backend configuration, limits, and migration behavior described below are
-**requirements for that separate implementation**, not capabilities delivered
-or verified by this frontend PR. Confirm their final names and behavior against
-the backend change before rollout.
+### iOS content encryption
+
+iOS uses Apple's CryptoKit through the app-local `com.elyrii/content_crypto`
+plugin, registered with the implicit Flutter engine. Key generation and
+AES-256-GCM operations run in CryptoKit; an unavailable native bridge fails
+closed without a Dart encryption or plaintext fallback. Other platforms retain
+the existing Dart implementation.
+
+The `aesgcm1:` format, 32-byte per-account Keychain keys, 12-byte nonce,
+16-byte authentication tag and account/resource associated data are unchanged.
+Existing cached content requires no migration. The native integration test
+checks decryption of the old Dart format, decryption of native output by the old
+implementation, randomized ciphertext and rejection of altered data and keys:
+
+```bash
+cd elyrii_app
+flutter test integration_test/content_crypto_test.dart -d <ios-simulator-udid>
+```
+
+The iOS Info.plist declares `ITSAppUsesNonExemptEncryption=false` for the
+Apple-provided encryption implementation. Reassess that declaration if adding
+non-OS encryption to an iOS release. Never apply the new declaration to an older
+binary that used the Dart AES implementation.
+
+The following settings are optional for development. Keep each provider hidden
+until the corresponding gateway, signing and account deletion flows are verified.
+Use public client IDs only. Mail, signing and OAuth secrets belong outside the app.
+
+| Dart define | Configuration |
+| --- | --- |
+| `ELYRII_OPTIONAL_LAST_NAME=true` | Allow registration without `lastName` only after deploying a compatible gateway (see `3879433`). The default keeps the field required. |
+| `ELYRII_TERMS_URL` and `ELYRII_PRIVACY_URL` | Approved public HTTPS pages. Check both signup and Settings. Without them the app explains that the full documents are unavailable. |
+| `ELYRII_GOOGLE_SERVER_ID` | Google web client ID matching the gateway audience. Register each Android package and signing certificate with Google. |
+| `ELYRII_GOOGLE_IOS_ID` | Additional iOS client ID for the registered bundle. Configure its reversed URL scheme below. |
+| `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. |
+
+Check the challenge contract when changing gateways. Automatic completion
+should create a flower after synchronization. If the gateway instead leaves
+satisfied challenges active, it must support
+`POST /challenge/active/:userChallengeId/complete`. Confirm that one tap creates
+one flower and that reopening the garden preserves it.
+
+For iOS, create the ignored `ios/Flutter/Identity.xcconfig` at build time.
+For Google set `ELYRII_GOOGLE_REVERSED_CLIENT_ID` to the exact
+`REVERSED_CLIENT_ID` from the iOS client configuration. For Apple set
+`ELYRII_ENTITLEMENTS = Runner/RunnerApple.entitlements`. Omit the line for
+each disabled provider. Confirm the built URL scheme and signed entitlements.
+Test consent, cancellation, repeat login, private relay and account deletion
+on a device before enabling a provider for users.
 
 ## Migration and release order
 

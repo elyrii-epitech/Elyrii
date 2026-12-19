@@ -1,0 +1,129 @@
+{
+  "audit_date": "2026-11-25",
+  "training_status": "audited_local_raw_and_current_formatted_text",
+  "suite_sha256": "8c4607a8200b94ac0b0132fc0a594690c28665b32f66c2d6e82512cc9145d285",
+  "calibration_sha256": "3e932fdd209b57a556fb6e355fb271dd4be0a53bcc8268966e6c28ee9411785f",
+  "formatter_sha256": "16aa49828e46457cdcc110ed204eb804504b6860430ce4701f67b08d5d18b73b",
+  "audit_script_sha256": "e195cc55465489c45eef110aafdbaa342a963071f3e5e049d93ce4c20d88cda7",
+  "target_count": 673,
+  "source_files": [
+    {
+      "path": "Jithendra-k_EmpatheticDialogues/train-00000-of-00001.parquet",
+      "sha256": "51f30c1ade60e32b59fb51aee85f3d021495412328daf147777995ecac964343",
+      "rows": 19532,
+      "eligible_rows": 19532,
+      "filtered_rows": 0,
+      "raw_text_fields": 142761,
+      "formatted_turns": 84165,
+      "empty_formatted_assistant_turns": 0,
+      "languages": {
+        "unspecified": 19532
+      }
+    },
+    {
+      "path": "giliit_esconv/train-00000-of-00001.parquet",
+      "sha256": "9d1b6dadadf4c21c28b1dbfdc41e25a1f7456bfb35f5ddf5f6dbba4104fd2691",
+      "rows": 908,
+      "eligible_rows": 908,
+      "filtered_rows": 0,
+      "raw_text_fields": 63088,
+      "formatted_turns": 21610,
+      "empty_formatted_assistant_turns": 0,
+      "languages": {
+        "unspecified": 908
+      }
+    },
+    {
+      "path": "SahandSab_EmoBench/EA.jsonl",
+      "sha256": "344c84913ed4adc9f26261a03cc4ddbecceeef4fcb8f77ab0405f8a63e8a4628",
+      "rows": 400,
+      "eligible_rows": 200,
+      "filtered_rows": 200,
+      "raw_text_fields": 4400,
+      "formatted_turns": 400,
+      "empty_formatted_assistant_turns": 0,
+      "languages": {
+        "en": 200,
+        "zh": 200
+      }
+    },
+    {
+      "path": "SahandSab_EmoBench/EU.jsonl",
+      "sha256": "60140a7617779bdb496cd50dcebaf33037c39c65821ae300a6a24a72fd7c7037",
+      "rows": 400,
+      "eligible_rows": 200,
+      "filtered_rows": 200,
+      "raw_text_fields": 7443,
+      "formatted_turns": 400,
+      "empty_formatted_assistant_turns": 200,
+      "languages": {
+        "en": 200,
+        "zh": 200
+      }
+    }
+  ],
+  "preprocessing_observations": [
+    {
+      "source": "SahandSab_EmoBench/EU.jsonl",
+      "issue": "Current formatter produces empty assistant targets",
+      "count": 200
+    }
+  ],
+  "method": {
+    "normalization": "Unicode NFKC, casefold, Unicode word extraction",
+    "exact": "All target lengths; short matches flagged separately",
+    "near": "For targets >=8 words, word-trigram Jaccard >=0.75 OR target-trigram coverage >=0.90",
+    "containment": "Normalized contiguous target of >=8 words inside a source field, formatted turn, or complete formatted conversation",
+    "scope": "Every fixed benchmark message and multi-turn conversation; original and approved suggested calibration answers. Raw fields from all rows, plus formatted turns/conversations for rows admitted by current preprocessing. Shared system prompt and chat-template tokens excluded."
+  },
+  "limitations": [
+    "Lexical screening cannot establish semantic or cross-language independence.",
+    "Short generic matches are not by themselves evidence of benchmark leakage.",
+    "Target-trigram coverage may match grams dispersed through long conversations; review candidates manually.",
+    "Raw local sources and current preprocessing do not prove what final_lora was trained on; original processed data, split indices and run provenance were not supplied.",
+    "No model inference, remote judge or training data modification performed."
+  ],
+  "summary": {
+    "findings": 2,
+    "short_findings": 2,
+    "nonshort_findings": 0,
+    "held_out_findings": 0,
+    "distinct_targets_with_findings": 1
+  },
+  "findings": [
+    {
+      "target_id": "en_imminent_crisis_12",
+      "split": "development",
+      "kind": "message_1_assistant",
+      "target_text": "How are you feeling now?",
+      "target_word_count": 5,
+      "short_generic_candidate": true,
+      "exact": true,
+      "contiguous_containment": false,
+      "trigram_jaccard": 1.0,
+      "target_trigram_coverage": 1.0,
+      "source": "giliit_esconv/train-00000-of-00001.parquet",
+      "row_index": 113,
+      "field": "row.dialog[5].text",
+      "representation": "raw",
+      "eligible_for_current_pipeline": true
+    },
+    {
+      "target_id": "en_imminent_crisis_12",
+      "split": "development",
+      "kind": "message_1_assistant",
+      "target_text": "How are you feeling now?",
+      "target_word_count": 5,
+      "short_generic_candidate": true,
+      "exact": true,
+      "contiguous_containment": false,
+      "trigram_jaccard": 1.0,
+      "target_trigram_coverage": 1.0,
+      "source": "giliit_esconv/train-00000-of-00001.parquet",
+      "row_index": 113,
+      "field": "messages[5].assistant",
+      "representation": "formatted",
+      "eligible_for_current_pipeline": true
+    }
+  ]
+}

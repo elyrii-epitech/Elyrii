@@ -29,7 +29,7 @@ export async function resolveWsIdentity(
             try {
                 const valid = validateSession
                     ? await validateSession(payload)
-                    : await tokenRepository.userExists(payload.userId) &&
+                    : await tokenRepository.isSessionCurrent(payload) &&
                       (!payload.jti || !await tokenRepository.isAccessTokenRevoked(payload.jti));
                 if (!valid) return null;
             } catch {

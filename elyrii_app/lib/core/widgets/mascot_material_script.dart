@@ -1,5 +1,3 @@
-/// Public model-viewer APIs preserve the authored face while recoloring its
-/// atlas. Three reusable canvas textures keep scrubbing memory bounded.
 const mascotMaterialScript = r'''
 if(!m.model)return;
 m.elyriiDefaults=m.elyriiDefaults||new WeakMap();
@@ -15,8 +13,7 @@ async function tinted(original,part,hex){
         context.translate(0,1024);context.scale(1,-1);
         context.drawImage(image,0,0);
         var data=context.getImageData(0,0,1024,1024);
-        // Thumbnail render targets contain linear RGB; canvas textures are
-        // sRGB. Convert once, before classifying the authored palette.
+
         for(var i=0;i<data.data.length;i+=4){
           for(var channel=0;channel<3;channel++){
             var v=data.data[i+channel]/255;

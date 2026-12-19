@@ -30,6 +30,18 @@ class _History extends EmptyChatHistory {
   );
   Completer<void>? gate;
   bool fail = false;
+  final changedOwners = <String>[];
+
+  @override
+  Future<void> importLegacy(String owner) async {
+    changedOwners.add(owner);
+  }
+
+  @override
+  Future<void> delete(String owner, String sessionId) async {
+    changedOwners.add(owner);
+  }
+
   @override
   Future<List<ChatSession>> sessions(
     String owner, {
@@ -50,6 +62,57 @@ class _History extends EmptyChatHistory {
 }
 
 void main() {
+  test(
+    'pending history actions do not transfer to a different account',
+    () async {
+      final history = _History();
+      final provider = ChatbotProvider(
+        storage: _Storage(),
+        history: history,
+        initialOwner: 'alice',
+      );
+      addTearDown(provider.dispose);
+      await provider.ready;
+      final removal = provider.deleteSession(history.first.id);
+      final migration = provider.importLegacyHistory();
+      await provider.onUserChanged('bob', openLatest: false);
+      await Future.wait([removal, migration]);
+      expect(history.changedOwners, isEmpty);
+      expect(provider.conversations, hasLength(2));
+    },
+  );
+
+  for (final switchAccount in [false, true]) {
+    test(
+      'a superseded chat read cannot report errors in the new chat (switchAccount=$switchAccount)',
+      () async {
+        final history = _History();
+        final provider = ChatbotProvider(
+          storage: _Storage(),
+          history: history,
+          initialOwner: 'alice',
+        );
+        addTearDown(provider.dispose);
+        await provider.ready;
+        history.gate = Completer<void>();
+        final loading = provider.loadSession(history.first.id);
+        await Future<void>.delayed(Duration.zero);
+        expect(provider.loadingSession, isTrue);
+        if (switchAccount) {
+          await provider.onUserChanged('bob', openLatest: false);
+        } else {
+          await provider.startNewConversation();
+        }
+        final fresh = provider.activeSessionId;
+        history.fail = true;
+        history.gate!.complete();
+        expect(await loading, isFalse);
+        expect(provider.activeSessionId, fresh);
+        expect(provider.error, isNull);
+        expect(provider.loadingSession, isFalse);
+      },
+    );
+  }
   for (final fail in [false, true]) {
     testWidgets(
       'history stays open while loading and preserves the draft (${fail ? 'failure' : 'success'})',
@@ -68,10 +131,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final freshSession = provider.activeSessionId;
+        expect(provider.messages, isEmpty);
+        expect(provider.conversations.map((session) => session.id), [
+          history.first.id,
+          history.second.id,
+        ]);
+        expect(freshSession, isNot(anyOf(history.first.id, history.second.id)));
         await tester.enterText(find.byType(TextField), 'Brouillon conservé');
-        await tester.tap(find.byTooltip('Actions de conversation'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Historique des conversations'));
+        await tester.tap(find.byTooltip('Historique des conversations'));
         await tester.pumpAndSettle();
         history.gate = Completer<void>();
         history.fail = fail;
@@ -79,7 +147,7 @@ void main() {
         await tester.pump();
         expect(find.byType(ChatHistorySheet), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsOneWidget);
-        expect(provider.activeSessionId, history.first.id);
+        expect(provider.activeSessionId, freshSession);
         expect(provider.loadingSession, isTrue);
         history.gate!.complete();
         await tester.pumpAndSettle();
@@ -90,10 +158,9 @@ void main() {
             find.text('Impossible de charger cette conversation.'),
             findsWidgets,
           );
-          // Dismiss manually after the failure; the draft must still be there.
           Navigator.of(tester.element(find.byType(ChatHistorySheet))).pop();
           await tester.pumpAndSettle();
-          expect(provider.activeSessionId, history.first.id);
+          expect(provider.activeSessionId, freshSession);
         } else {
           expect(find.byType(ChatHistorySheet), findsNothing);
           expect(find.text('Message B'), findsOneWidget);
@@ -103,6 +170,18 @@ void main() {
           tester.widget<TextField>(find.byType(TextField)).controller!.text,
           'Brouillon conservé',
         );
+        if (!fail) {
+          await tester.tap(find.byTooltip('Historique des conversations'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Nouvelle conversation'));
+          await tester.pumpAndSettle();
+          expect(provider.messages, isEmpty);
+          expect(provider.activeSessionId, isNot(history.second.id));
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

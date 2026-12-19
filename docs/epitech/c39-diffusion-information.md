@@ -186,7 +186,7 @@ plus de temps de reprendre les informations apres la reunion.
 - `docs/mobile/ci-cd.md` : detail des workflows Flutter, commandes locales et
   artefacts.
 - `docs/mobile/architecture.md` : stockage securise, points de securite et tests.
-- `docs/ai/index.md` : considerations de confidentialite et limitation de
+- `elyrii_ai/docs/index.md` : considerations de confidentialite et limitation de
   conservation des conversations.
 - `mkdocs.yml` : publication d'une documentation structuree et lien vers le repo
   GitHub.

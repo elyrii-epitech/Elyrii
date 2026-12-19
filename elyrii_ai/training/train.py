@@ -35,6 +35,7 @@ from peft import (
 )
 from datasets import load_from_disk
 from dotenv import load_dotenv
+from elyrii_ai.training.hardware import resolve_dtype, validate_sequence_lengths, tokenizer_source
 
 torch.serialization.add_safe_globals([
     np._core.multiarray._reconstruct,
@@ -69,10 +70,8 @@ LORA_TARGET_PRESETS = {
 }
 
 
-def preferred_compute_dtype() -> torch.dtype:
-    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
-        return torch.bfloat16
-    return torch.float16
+def preferred_compute_dtype(requested='auto') -> torch.dtype:
+    return getattr(torch, resolve_dtype(requested, 'cuda', torch))
 
 
 def _find_subsequence(sequence: Sequence[int], pattern: Sequence[int], start: int = 0) -> int:
@@ -310,18 +309,34 @@ def parse_args() -> argparse.Namespace:
         help="Path to a specific checkpoint to resume from (e.g., ./output/checkpoint-3000) or 'True' to find the latest.",
     )
 
+    parser.add_argument('--dtype', choices=['auto', 'float16', 'bfloat16', 'float32'], default='auto')
+    parser.add_argument('--max_seq_length', type=int, help='Reject longer prepared rows; does not truncate them')
+    parser.add_argument('--optim', choices=['paged_adamw_8bit', 'adamw_torch'], default='paged_adamw_8bit')
+    parser.add_argument('--max_steps', type=int, default=-1, help='Optional bounded training smoke run')
+    parser.add_argument('--revision', help='Pinned base/tokenizer revision, shared with evaluation')
+    parser.add_argument('--local_files_only', action='store_true')
     return parser.parse_args()
 
 def main():
     """Main training execution flow."""
     args = parse_args()
+    compute_dtype = preferred_compute_dtype(args.dtype)
+    if args.batch < 1 or args.grad_acc < 1 or args.lora_r < 1:
+        raise ValueError('Batch size, gradient accumulation and LoRA rank must be positive')
+    if args.max_steps == 0 or args.max_steps < -1:
+        raise ValueError('max_steps must be -1 or positive')
+    if args.max_seq_length is not None and args.max_seq_length <= 1:
+        raise ValueError('max_seq_length must be greater than one')
+    source_kwargs = {'revision': args.revision, 'local_files_only': args.local_files_only}
 
     logger.info(f"Initializing training for model: {args.model_id}")
     logger.info(f"Data directory: {args.data_dir}")
     logger.info(f"Output directory: {args.output_dir}")
 
     # Use AutoTokenizer for better compatibility
-    tokenizer = AutoTokenizer.from_pretrained(args.model_id, use_fast=False)
+    tokenizer = AutoTokenizer.from_pretrained(
+        tokenizer_source(args.model_id, args.revision, args.local_files_only),
+        use_fast=False, local_files_only=True)
 
     # Mistral/Llama tokenizers often lack a pad token.
     # Setting it to eos_token is a standard workaround.
@@ -336,6 +351,9 @@ def main():
         logger.error("   Make sure you ran 'prepare_data.py' first.")
         exit(1)
 
+    validate_sequence_lengths(train_ds, args.max_seq_length, "train")
+    validate_sequence_lengths(val_ds, args.max_seq_length, "val")
+
     collator = AssistantOnlyDataCollator(
         tokenizer=tokenizer,
         train_on_inputs=args.train_on_inputs,
@@ -345,7 +363,6 @@ def main():
     val_ds = filter_supervised_examples(val_ds, collator, "val")
 
     # QLoRA configuration using 4-bit quantization
-    compute_dtype = preferred_compute_dtype()
     use_bf16 = compute_dtype == torch.bfloat16
     logger.info(f"QLoRA compute dtype: {compute_dtype}")
 
@@ -359,14 +376,20 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(
         args.model_id,
         quantization_config=quantization_config,
-        device_map="auto",
+        device_map={"": 0},
+        dtype=compute_dtype,
+        low_cpu_mem_usage=True,
+        attn_implementation="sdpa",
+        **source_kwargs,
     )
 
     # Avoid use_cache warnings and unnecessary memory during gradient checkpointed training.
     model.config.use_cache = False
 
     # Prepare model for k-bit training (casts layer norms and head to float32 for stability)
-    model = prepare_model_for_kbit_training(model)
+    model = prepare_model_for_kbit_training(
+        model, use_gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False})
 
     if args.target_modules:
         target_modules = [
@@ -390,6 +413,7 @@ def main():
         target_modules=target_modules,
         lora_dropout=args.lora_dropout,
         bias="none",
+        revision=args.revision,
         task_type=TaskType.CAUSAL_LM
     )
     model = get_peft_model(model, lora_cfg)
@@ -403,8 +427,16 @@ def main():
         gradient_accumulation_steps=args.grad_acc,
         learning_rate=args.lr,
         num_train_epochs=args.epochs,
-        fp16=not use_bf16,
+        fp16=compute_dtype == torch.float16,
         bf16=use_bf16,
+        tf32=False,
+        gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+        optim=args.optim,
+        prediction_loss_only=True,
+        dataloader_num_workers=0,
+        dataloader_pin_memory=False,
+        max_steps=args.max_steps,
         eval_strategy="steps", # Use the correct argument name
         eval_steps=500,
         save_steps=500,

@@ -1,2 +1,7 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+ELYRII_GOOGLE_REVERSED_CLIENT_ID = $(PRODUCT_BUNDLE_IDENTIFIER).signin
+ELYRII_ENTITLEMENTS = Runner/Runner.entitlements
+#include? "Identity.xcconfig"
+
+#include? "GoogleSignIn.xcconfig"

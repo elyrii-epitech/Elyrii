@@ -91,14 +91,16 @@ class AiBridge:
             return
 
         started = time.monotonic()
-        async def publish(text):
+        async def publish(text, outcome="reply"):
+            # "error" is delivered to the socket but never saved as the message's reply,
+            # so a retry generates again instead of returning the failure text.
             await self.producer.send_and_wait(AI_RESPONSES_TOPIC, {"userId": user_id, "response": text,
-                "conversationId": conversation_id, "requestId": request_id,
+                "conversationId": conversation_id, "requestId": request_id, "outcome": outcome,
                 "sourceMessageId": data.get("sourceMessageId"), "sourceHash": hashlib.sha256(message.encode()).hexdigest()})
         try:
             if self.context_enabled:
                 if self.budget is None:
-                    await publish("Le service est temporairement indisponible. Réessayez dans un instant.")
+                    await publish("Le service est temporairement indisponible. Réessayez dans un instant.", "error")
                     metric("generation", started, "configuration_failure")
                     return
                 sections = None
@@ -117,7 +119,7 @@ class AiBridge:
                     except Exception:
                         # Never use stale Kafka sections/history when validation fails.
                         metric("refresh", refresh_started, "unavailable")
-                        await publish("Ce message n’est plus disponible ou n’a pas pu être vérifié. Envoyez un nouveau message.")
+                        await publish("Ce message n’est plus disponible ou n’a pas pu être vérifié. Envoyez un nouveau message.", "error")
                         return
                 composition_started = time.monotonic()
                 body, counts = self.budget.compose(self.system_prompt, message, sections)
@@ -148,7 +150,7 @@ class AiBridge:
             await publish("Votre message est trop long pour être traité en entier. Raccourcissez-le ou envoyez-le en plusieurs parties.")
         except Exception:
             metric("generation", started, "failure")
-            await publish("Une erreur temporaire empêche la réponse. Réessayez dans un instant.")
+            await publish("Une erreur temporaire empêche la réponse. Réessayez dans un instant.", "error")
 
 if __name__ == "__main__":
     bridge = AiBridge()

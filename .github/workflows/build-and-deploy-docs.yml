@@ -99,8 +99,6 @@ jobs:
           mkdir -p docs/ai/api
           if [ -d "_artifacts/ai" ] && [ "$(ls -A _artifacts/ai || true)" ]; then
             cp -r _artifacts/ai/* docs/ai/api/
-          elif [ -d "elyrii_ai/docs" ]; then
-            cp -r elyrii_ai/docs/* docs/ai/api/ || true
           fi
           
           # Ensure index.md exists for MkDocs build

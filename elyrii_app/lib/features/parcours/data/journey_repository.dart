@@ -11,13 +11,11 @@ import 'journey_parser.dart';
 final class JourneyMutation {
   final JourneyEnrollment current;
   final bool changed;
-
   const JourneyMutation({required this.current, required this.changed});
 }
 
 final class JourneyCommandException implements Exception {
   final String message;
-
   const JourneyCommandException(this.message);
 }
 
@@ -40,7 +38,6 @@ class JourneyRepository {
   bool canWriteFor(String owner) => true;
   String? loadWarning(String owner) => null;
 
-  /// Cache an acknowledged server snapshot using the existing encrypted format.
   Future<void> cacheConfirmedProgress(
     String owner,
     JourneyEnrollment current,
@@ -239,8 +236,8 @@ class JourneyRepository {
     return write;
   }
 
-  Future<void> deleteOwner(String owner) {
-    _deletedOwners.add(owner);
+  Future<void> deleteOwner(String owner, {bool permanent = true}) {
+    if (permanent) _deletedOwners.add(owner);
     final deletion = _writes.then((_) async {
       final prefs = await _prefs;
       if (!await prefs.remove(_key(owner))) {

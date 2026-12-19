@@ -12,19 +12,15 @@ import '../../../../core/diagnostics/app_diagnostics.dart';
 import '../domain/civil_day.dart';
 import '../presentation/mood_presentation.dart';
 
-/// Rituals shared by Home and Garden.
+part 'accueil_activity_codec.dart';
+
 enum AccueilRitual { breathe, gratitude, walk, reachOut, water, music }
 
-/// Typed follow-up response; the first confirmed answer is retained.
 enum ThreadReply { ratherGood, notGreat }
 
-/// Home scene background, synchronized independently of the mascot look.
 enum MascotDecor { arches, hills, waves, clearing }
 
-/// Scene unlock rules shared by the dressing room and store.
 abstract final class MascotDecorRules {
-  /// Clearing unlocks after ten completed challenges, represented by Garden
-  /// flowers.
   static const clearingChallenges = 10;
 
   static int requiredChallenges(MascotDecor decor) =>
@@ -32,9 +28,15 @@ abstract final class MascotDecorRules {
 
   static bool isUnlocked(MascotDecor decor, int completedChallenges) =>
       completedChallenges >= requiredChallenges(decor);
+
+  static String labelOf(MascotDecor decor) => switch (decor) {
+    MascotDecor.arches => 'Arches',
+    MascotDecor.hills => 'Collines',
+    MascotDecor.waves => 'Vagues',
+    MascotDecor.clearing => 'Clairière',
+  };
 }
 
-/// Rituals completed on a given day, with each completion time.
 class RitualDay {
   final CivilDay day;
   final Map<AccueilRitual, DateTime> completedAt;
@@ -44,7 +46,6 @@ class RitualDay {
   bool isDone(AccueilRitual ritual) => completedAt.containsKey(ritual);
 }
 
-/// Social steps for an ISO week, anchored to its actual Monday.
 class SocialWeek {
   final CivilDay monday;
   final int ideaIndex;
@@ -59,12 +60,10 @@ class SocialWeek {
   bool isDone(CivilDay day) => completedAt.containsKey(day);
 }
 
-/// Follow-up answer attached to a journal entry ID.
 class ThreadAnswer {
   final String entryId;
   final ThreadReply reply;
   final DateTime answeredAt;
-
   const ThreadAnswer({
     required this.entryId,
     required this.reply,
@@ -72,15 +71,12 @@ class ThreadAnswer {
   });
 }
 
-/// The Journal question explicitly selected by the user.
 class JournalQuestionPick {
   final CivilDay day;
   final int index;
   const JournalQuestionPick({required this.day, required this.index});
 }
 
-/// Frozen snapshot of Home facts. Missing reads stay `isLoading` or carry
-/// an error rather than substituting zero.
 class AccueilActivitySnapshot {
   final Map<CivilDay, RitualDay> rituals;
   final Map<CivilDay, SocialWeek> socialWeeks;
@@ -110,8 +106,6 @@ class AccueilActivitySnapshot {
        threadAnswers = Map.unmodifiable(threadAnswers ?? const {}),
        moodDays = Map.unmodifiable(moodDays ?? const {});
 
-  /// The question shown on [day]: the user's pick of that day, otherwise
-  /// a rotation derived from the date.
   int journalQuestionIndex(CivilDay day, int count) {
     final pick = journalQuestion;
     if (pick != null && pick.day == day) return pick.index % count;
@@ -119,65 +113,11 @@ class AccueilActivitySnapshot {
   }
 }
 
-/// Mutable local facts copied from a snapshot before being frozen again.
-class _Facts {
-  final Map<CivilDay, RitualDay> rituals = {};
-  final Map<CivilDay, SocialWeek> socialWeeks = {};
-  final Map<String, ThreadAnswer> threadAnswers = {};
-  final Map<CivilDay, MoodType> moodDays = {};
-  MascotDecor decor = MascotDecor.arches;
-  final Set<AccueilRitual> addedRituals = {};
-  JournalQuestionPick? journalQuestion;
-
-  _Facts();
-
-  _Facts.of(AccueilActivitySnapshot snapshot) {
-    for (final entry in snapshot.rituals.entries) {
-      rituals[entry.key] = RitualDay(
-        day: entry.value.day,
-        completedAt: Map.of(entry.value.completedAt),
-      );
-    }
-    for (final entry in snapshot.socialWeeks.entries) {
-      socialWeeks[entry.key] = SocialWeek(
-        monday: entry.value.monday,
-        ideaIndex: entry.value.ideaIndex,
-        completedAt: Map.of(entry.value.completedAt),
-      );
-    }
-    threadAnswers.addAll(snapshot.threadAnswers);
-    moodDays.addAll(snapshot.moodDays);
-    decor = snapshot.decor;
-    addedRituals.addAll(snapshot.addedRituals);
-    journalQuestion = snapshot.journalQuestion;
-  }
-
-  AccueilActivitySnapshot snapshot({bool isWriting = false, String? error}) =>
-      AccueilActivitySnapshot(
-        rituals: rituals,
-        socialWeeks: socialWeeks,
-        threadAnswers: threadAnswers,
-        moodDays: moodDays,
-        decor: decor,
-        addedRituals: addedRituals,
-        journalQuestion: journalQuestion,
-        isWriting: isWriting,
-        error: error,
-      );
-}
-
-/// Account Home facts, with confirmed remote changes cached under
-/// `accueil-activities:v1`. Demo/guest facts and the separate daily mood mirror
-/// stay local. Existing device data initializes an empty server account once.
-/// Days older
-/// than 370 days are pruned and become unknown rather than zero. Writes use one
-/// queue; failures restore the confirmed snapshot and surface the error.
 class AccueilActivities extends ChangeNotifier {
   static const _documentVersion = 1;
   static const _purpose = 'accueil-activities:v1';
   static const _retentionDays = 370;
   static const _maxThreadAnswers = 50;
-
   final ContentCipher cipher;
   final SharedPreferences? preferences;
   final DateTime Function() now;
@@ -192,6 +132,7 @@ class AccueilActivities extends ChangeNotifier {
 
   String _scope = 'guest';
   int _revision = 0;
+  int _session = 0;
   bool _disposed = false;
   AccueilActivitySnapshot _snapshot = AccueilActivitySnapshot(isLoading: true);
   Future<void> _writes = Future.value();
@@ -203,7 +144,6 @@ class AccueilActivities extends ChangeNotifier {
 
   AccueilActivitySnapshot get snapshot => _snapshot;
 
-  /// All accepted writes finish, even after an account change or deletion.
   Future<void> get flushed async {
     await Future.wait(_loads.toList());
     await _writes;
@@ -219,9 +159,8 @@ class AccueilActivities extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Switches accounts: invalidates the old read before the first `await` and
-  /// starts the new snapshot in a loading state.
   void onUserChanged({String? userId, bool isDemo = false}) {
+    _session++;
     _revision++;
     _scope = isDemo ? 'demo' : userId ?? 'guest';
     _remoteOwner = client != null && !isDemo ? userId : null;
@@ -326,23 +265,6 @@ class AccueilActivities extends ChangeNotifier {
     }
   }
 
-  _Facts _parseFacts(Map<String, dynamic> document) {
-    final facts = _Facts()
-      ..rituals.addAll(_parseRituals(document['ritualDays']))
-      ..socialWeeks.addAll(_parseSocialWeeks(document['socialWeeks']))
-      ..threadAnswers.addAll(_parseThreadAnswers(document['threadAnswers']))
-      ..moodDays.addAll(_parseMoodDays(document['moodDays']))
-      ..decor = parseDecor(document['decor'])
-      ..journalQuestion = _parseJournalQuestion(document['journalQuestion']);
-    final added = document['addedRituals'];
-    if (added is List) {
-      facts.addedRituals.addAll(
-        AccueilRitual.values.where((ritual) => added.contains(ritual.name)),
-      );
-    }
-    return facts;
-  }
-
   Future<void> _ensureOwner(String owner, int generation, int revision) async {
     client!.ensureSession(generation);
     if (_disposed ||
@@ -403,100 +325,23 @@ class AccueilActivities extends ChangeNotifier {
     _notify();
   }
 
-  /// Missing or unknown scenes fall back to Arches without unlocking rewards.
   @visibleForTesting
   static MascotDecor parseDecor(dynamic raw) =>
       MascotDecor.values.where((value) => value.name == raw).firstOrNull ??
       MascotDecor.arches;
 
-  Map<CivilDay, RitualDay> _parseRituals(dynamic raw) {
-    final days = <CivilDay, RitualDay>{};
-    if (raw is! Map) return days;
-    for (final entry in raw.entries) {
-      final day = CivilDay.tryParse(entry.key as String? ?? '');
-      final value = entry.value;
-      if (day == null || value is! Map) continue;
-      final completedAt = <AccueilRitual, DateTime>{};
-      for (final done in value.entries) {
-        final ritual = AccueilRitual.values
-            .where((ritual) => ritual.name == done.key)
-            .firstOrNull;
-        final at = DateTime.tryParse(done.value as String? ?? '');
-        if (ritual != null && at != null) completedAt[ritual] = at.toUtc();
+  Future<bool> Function() completionFor(AccueilRitual ritual) {
+    final session = _session;
+    return () async {
+      final day = CivilDay.fromLocal(now());
+      await flushed;
+      if (_disposed || session != _session || _snapshot.error != null) {
+        return false;
       }
-      days[day] = RitualDay(day: day, completedAt: completedAt);
-    }
-    return days;
+      return setRitualDone(day: day, ritual: ritual, done: true);
+    };
   }
 
-  Map<CivilDay, SocialWeek> _parseSocialWeeks(dynamic raw) {
-    final weeks = <CivilDay, SocialWeek>{};
-    if (raw is! Map) return weeks;
-    for (final entry in raw.entries) {
-      final monday = CivilDay.tryParse(entry.key as String? ?? '');
-      final value = entry.value;
-      if (monday == null || value is! Map) continue;
-      final completedAt = <CivilDay, DateTime>{};
-      final rawDone = value['completedAt'];
-      if (rawDone is Map) {
-        for (final done in rawDone.entries) {
-          final day = CivilDay.tryParse(done.key as String? ?? '');
-          final at = DateTime.tryParse(done.value as String? ?? '');
-          if (day != null && at != null) completedAt[day] = at.toUtc();
-        }
-      }
-      weeks[monday] = SocialWeek(
-        monday: monday,
-        ideaIndex: value['ideaIndex'] as int? ?? 0,
-        completedAt: completedAt,
-      );
-    }
-    return weeks;
-  }
-
-  Map<String, ThreadAnswer> _parseThreadAnswers(dynamic raw) {
-    final answers = <String, ThreadAnswer>{};
-    if (raw is! Map) return answers;
-    for (final entry in raw.entries) {
-      final value = entry.value;
-      if (value is! Map) continue;
-      final reply = ThreadReply.values
-          .where((reply) => reply.name == value['reply'])
-          .firstOrNull;
-      final at = DateTime.tryParse(value['answeredAt'] as String? ?? '');
-      if (reply == null || at == null) continue;
-      answers[entry.key as String] = ThreadAnswer(
-        entryId: entry.key as String,
-        reply: reply,
-        answeredAt: at.toUtc(),
-      );
-    }
-    return answers;
-  }
-
-  Map<CivilDay, MoodType> _parseMoodDays(dynamic raw) {
-    final moods = <CivilDay, MoodType>{};
-    if (raw is! Map) return moods;
-    for (final entry in raw.entries) {
-      final day = CivilDay.tryParse(entry.key as String? ?? '');
-      final mood = MoodType.values
-          .where((mood) => mood.name == entry.value)
-          .firstOrNull;
-      if (day != null && mood != null) moods[day] = mood;
-    }
-    return moods;
-  }
-
-  JournalQuestionPick? _parseJournalQuestion(dynamic raw) {
-    if (raw is! Map) return null;
-    final day = CivilDay.tryParse(raw['day'] as String? ?? '');
-    final index = raw['index'];
-    if (day == null || index is! int || index < 0) return null;
-    return JournalQuestionPick(day: day, index: index);
-  }
-
-  /// Desired ritual state. Checking twice keeps the first time; unchecking and
-  /// checking again creates a new completion.
   Future<bool> setRitualDone({
     required CivilDay day,
     required AccueilRitual ritual,
@@ -538,7 +383,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Answers a follow-up, retaining the entry's first confirmed answer.
   Future<bool> answerThread({
     required String entryId,
     required ThreadReply reply,
@@ -557,8 +401,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// At most one social step per date; another click that day keeps the first
-  /// timestamp.
   Future<bool> completeSocialStep({required CivilDay day}) {
     final monday = mondayOf(day);
     final facts = _Facts.of(_snapshot);
@@ -579,7 +421,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Advances to the week's next social idea without changing the counter.
   Future<bool> nextSocialIdea({required CivilDay day}) {
     final monday = mondayOf(day);
     final facts = _Facts.of(_snapshot);
@@ -594,7 +435,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts, command: {'kind': 'socialIdea', 'day': day.isoDate});
   }
 
-  /// Records the day's confirmed mood; the last mood that day wins.
   Future<bool> recordMood({
     required CivilDay day,
     required MoodType mood,
@@ -609,8 +449,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts);
   }
 
-  /// Changes the scene. Locked scenes are rejected without writing; the
-  /// dressing room calls this only after saving the look.
   Future<bool> setDecor(MascotDecor decor, {required int completedChallenges}) {
     if (!MascotDecorRules.isUnlocked(decor, completedChallenges)) {
       return Future.value(false);
@@ -621,7 +459,6 @@ class AccueilActivities extends ChangeNotifier {
     return _commit(facts, command: {'kind': 'decor', 'decor': decor.name});
   }
 
-  /// Shows the next Journal question for [day], among [count] questions.
   Future<bool> nextJournalQuestion({
     required CivilDay day,
     required int count,
@@ -638,7 +475,6 @@ class AccueilActivities extends ChangeNotifier {
     );
   }
 
-  /// Monday of [day]'s ISO week, used as the social-step key.
   static CivilDay mondayOf(CivilDay day) => day.addDays(-(day.weekday - 1));
 
   void _capThreadAnswers(Map<String, ThreadAnswer> answers) {
@@ -650,50 +486,6 @@ class AccueilActivities extends ChangeNotifier {
     }
   }
 
-  Map<String, dynamic> _document(_Facts facts, String owner) {
-    return {
-      'version': _documentVersion,
-      'owner': owner,
-      'ritualDays': {
-        for (final entry in facts.rituals.entries)
-          entry.key.isoDate: {
-            for (final done in entry.value.completedAt.entries)
-              done.key.name: done.value.toIso8601String(),
-          },
-      },
-      'socialWeeks': {
-        for (final entry in facts.socialWeeks.entries)
-          entry.key.isoDate: {
-            'ideaIndex': entry.value.ideaIndex,
-            'completedAt': {
-              for (final done in entry.value.completedAt.entries)
-                done.key.isoDate: done.value.toIso8601String(),
-            },
-          },
-      },
-      'threadAnswers': {
-        for (final entry in facts.threadAnswers.entries)
-          entry.key: {
-            'reply': entry.value.reply.name,
-            'answeredAt': entry.value.answeredAt.toIso8601String(),
-          },
-      },
-      'moodDays': {
-        for (final entry in facts.moodDays.entries)
-          entry.key.isoDate: entry.value.name,
-      },
-      'decor': facts.decor.name,
-      'addedRituals': facts.addedRituals.map((ritual) => ritual.name).toList(),
-      'journalQuestion': facts.journalQuestion == null
-          ? null
-          : {
-              'day': facts.journalQuestion!.day.isoDate,
-              'index': facts.journalQuestion!.index,
-            },
-    };
-  }
-
-  /// Prunes old facts: 370-day retention and 50 answers.
   void _prune(_Facts facts) {
     final cutoff = CivilDay.fromLocal(now()).addDays(-_retentionDays);
     facts.rituals.removeWhere((day, _) => day.isBefore(cutoff));
@@ -747,8 +539,6 @@ class AccueilActivities extends ChangeNotifier {
     try {
       await write;
     } catch (_) {
-      // Le document confirmé survit à l'échec ; l'erreur est visible et la
-      // commande peut être rejouée.
       if (!_disposed && revision == _revision) {
         if (owner != null && command != null) _remoteReady = false;
         _snapshot = confirmed.snapshot(
@@ -767,7 +557,6 @@ class AccueilActivities extends ChangeNotifier {
     return revision == _revision;
   }
 
-  /// Removes a deleted account's document after pending writes finish.
   Future<void> deleteOwner(String userId) async {
     await flushed;
     final prefs = await _prefs;

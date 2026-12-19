@@ -5,10 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../config/mascot_animations.dart';
 
-/// Orchestrates Elyrii's intentions independently of the 3D player. Each
-/// intention immediately replaces the previous one. Short events are consumed
-/// once; [trigger] replays the same gesture. Pending events never resurface
-/// after interruption or backgrounding.
 class MascotMotionController extends ChangeNotifier {
   MascotMotionController({Random? random}) : _random = random ?? Random();
 
@@ -32,11 +28,7 @@ class MascotMotionController extends ChangeNotifier {
     if (_enabled) _beginRequest();
   }
 
-  /// Enable only when the model is ready, visible, and motion is allowed.
-  /// Timers do not run offscreen or with reduced motion.
   void setPlaybackEnabled(bool enabled) {
-    // Une première présentation en mouvement réduit consomme aussi l'arrivée.
-    // Le chargement, lui, n'appelle pas cette méthode avant d'être prêt.
     if (!enabled) _hasPlayed = true;
     if (_enabled == enabled) return;
     _enabled = enabled;
@@ -54,12 +46,10 @@ class MascotMotionController extends ChangeNotifier {
   void _beginRequest() {
     _timer?.cancel();
     if (_requested == MascotAnimations.thinking) {
-      // Les réponses instantanées n'engendrent pas un flash de réflexion.
       _emit(MascotAnimations.attentive);
       _timer = Timer(const Duration(milliseconds: 400), () {
         _emit(MascotAnimations.thinking);
         _timer = Timer(MascotAnimations.thinking.duration * 2, () {
-          // Une attente longue ne fait pas paraître Elyrii impatiente.
           _emit(MascotAnimations.idle);
         });
       });

@@ -18,6 +18,22 @@ services:
       - SECRET_KEY=${SECRET_KEY:-super-secret-key}
       - REFRESH_SECRET_KEY=${REFRESH_SECRET_KEY:-super-refresh-secret-key}
       - NODE_ENV=development
+      - GOOGLE_CLIENT_ID
+      - GOOGLE_CLIENT_IDS
+      - REQUIRE_EMAIL_VERIFICATION
+      - PUBLIC_URL
+      - EMAIL_VERIFICATION_MAIL_WEBHOOK
+      - EMAIL_VERIFICATION_MAIL_SECRET
+      - PASSWORD_RESET_MAIL_PROVIDER
+      - SMTP_HOST
+      - SMTP_PORT
+      - SMTP_SECURE
+      - SMTP_USER
+      - SMTP_PASSWORD
+      - SMTP_FROM
+      - PASSWORD_RESET_MAIL_WEBHOOK
+      - PASSWORD_RESET_MAIL_SECRET
+      - PASSWORD_RESET_TRUSTED_PROXY_IPS
       - ENABLE_SUMMARIES=${ENABLE_SUMMARIES:-false}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
@@ -231,6 +247,24 @@ services:
       - CONTEXT_SERVER_URL=http://server:${PORT:-3000}
     volumes:
       - ${CHAT_TOKENIZER_HOST_DIR:-./elyrii_ai/generation-tokenizer}:/generation-tokenizer:ro
+    restart: unless-stopped
+    networks:
+      - elyrii_net
+
+  quest-worker:
+    build:
+      context: ./elyrii_ai
+      dockerfile: BridgeDockerfile
+    command: ["python", "quest_worker.py"]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    environment:
+      - KAFKA_BROKER=redpanda:9092
+      - AI_BASE_URL=http://ollama:11434
+      - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
     restart: unless-stopped
     networks:
       - elyrii_net

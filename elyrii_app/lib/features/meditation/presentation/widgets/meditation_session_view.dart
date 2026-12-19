@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -7,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/glass_bar_button.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
@@ -49,8 +52,6 @@ class MeditationSessionView extends StatelessWidget {
       1,
       totalCycles == 0 ? 1 : totalCycles,
     );
-    final remaining =
-        '${controller.remainingSeconds ~/ 60}:${(controller.remainingSeconds % 60).toString().padLeft(2, '0')}';
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(
@@ -68,8 +69,8 @@ class MeditationSessionView extends StatelessWidget {
                   height: AppDimensions.accueilBarHeight,
                   child: Row(
                     children: [
-                      MeditationGlassControl(
-                        label: 'Fermer la séance',
+                      GlassBarButton(
+                        tooltip: 'Fermer la séance',
                         icon: Symbols.close_rounded,
                         onPressed: onExit,
                       ),
@@ -78,6 +79,8 @@ class MeditationSessionView extends StatelessWidget {
                         child: Text(
                           MeditationPractice.forId(exercise.id)?.title ??
                               exercise.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppTextStyles.titleSmall(
                             color: context.textPrimary,
@@ -85,8 +88,20 @@ class MeditationSessionView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
-                      MeditationGlassControl(
-                        label: controller.isFinished
+                      if (!controller.isFinished) ...[
+                        GlassBarButton(
+                          tooltip: controller.soundEnabled
+                              ? 'Couper le son'
+                              : 'Activer le son',
+                          icon: controller.soundEnabled
+                              ? Symbols.volume_up_rounded
+                              : Symbols.volume_off_rounded,
+                          onPressed: () => unawaited(controller.toggleSound()),
+                        ),
+                        const SizedBox(width: AppDimensions.spacing8),
+                      ],
+                      GlassBarButton(
+                        tooltip: controller.isFinished
                             ? 'Voir le résumé'
                             : paused
                             ? 'Reprendre'
@@ -199,7 +214,7 @@ class MeditationSessionView extends StatelessWidget {
                               ),
                               const SizedBox(height: AppDimensions.spacing12),
                               Text(
-                                '$remaining restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
+                                '${controller.formattedRemainingTime} restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
                                 style: AppTextStyles.bodySmall(
                                   color: context.textSecondary,
                                 ),
@@ -238,35 +253,6 @@ class MeditationSessionView extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class MeditationGlassControl extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  const MeditationGlassControl({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return IconButton(
-      tooltip: label,
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(AppDimensions.controlSize),
-        backgroundColor: dark
-            ? AppColors.glassBackgroundDark
-            : AppColors.glassBackgroundLight,
-        foregroundColor: context.textPrimary,
-      ),
-      icon: Icon(icon, fill: 1, size: AppDimensions.iconMd),
     );
   }
 }

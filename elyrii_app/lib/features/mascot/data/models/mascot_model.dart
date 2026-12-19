@@ -2,23 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import 'mascot_appearance.dart';
 
-/// Immutable data model representing mascot state and configuration, supporting
-/// clean architecture and predictable state management.
 @immutable
 class MascotModel {
-  /// Path to the base 3D model (.glb).
   final String baseModelPath;
-
-  /// IDs of selected visual details.
   final List<String> equippedCosmetics;
-
-  /// Current animation state, such as 'idle', 'wave', or 'jump'.
   final String animationState;
-
-  /// Applied visual theme ID, such as 'nature' or 'halloween'. See
-  /// [MascotThemes] for the full catalog.
   final String themeId;
-
   final MascotAppearance appearance;
 
   MascotModel({
@@ -29,7 +18,6 @@ class MascotModel {
     this.appearance = MascotAppearance.defaults,
   }) : equippedCosmetics = List.unmodifiable(equippedCosmetics);
 
-  /// Creates the default mascot model.
   factory MascotModel.defaultMascot() {
     return MascotModel(
       baseModelPath: 'assets/optimized/mascot.glb',
@@ -39,7 +27,6 @@ class MascotModel {
     );
   }
 
-  /// Creates a copy with updated attributes.
   MascotModel copyWith({
     String? baseModelPath,
     List<String>? equippedCosmetics,
@@ -56,7 +43,6 @@ class MascotModel {
     );
   }
 
-  /// Deserializes from a JSON map.
   factory MascotModel.fromJson(Map<String, dynamic> json) {
     return MascotModel(
       baseModelPath:
@@ -74,7 +60,6 @@ class MascotModel {
     );
   }
 
-  /// Serializes to a JSON map.
   Map<String, dynamic> toJson() {
     return {
       'baseModelPath': baseModelPath,

@@ -13,16 +13,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/router/app_shell.dart';
 import '../../../../core/config/mascot_themes.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/elyrii_mark.dart';
 import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/accueil_scene.dart';
 import '../../../../core/widgets/mascot_contact_shadow.dart';
-import '../../../../core/widgets/user_avatar.dart';
 import '../../../../core/widgets/night_painter.dart';
 import '../../../profile_setup/presentation/widgets/profile_controls.dart';
 import '../../../../routes/app_routes.dart';
@@ -33,10 +32,7 @@ import '../../../mascot/data/models/mascot_accessory.dart';
 import '../../../mascot/data/models/mascot_appearance.dart';
 import '../../../mascot/data/models/mascot_model.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
-import '../../../meditation/data/repositories/meditation_repository.dart';
-import '../../../meditation/domain/models/breath_phase.dart';
-import '../../../meditation/presentation/controllers/meditation_controller.dart';
-import '../../../settings/providers/settings_provider.dart';
+import '../../../meditation/presentation/launch_session.dart';
 import '../../data/accueil_activities.dart';
 import '../../domain/accueil_content.dart';
 import '../../domain/civil_day.dart';
@@ -45,6 +41,9 @@ import '../widgets/mascot_peek.dart';
 
 part 'accueil_frame.dart';
 part 'accueil_sections.dart';
+part 'accueil_thread.dart';
+part 'accueil_rituals.dart';
+part 'accueil_mood.dart';
 part 'accueil_overlays.dart';
 part 'accueil_dressing.dart';
 
@@ -155,22 +154,17 @@ class _DashboardPageState extends State<DashboardPage>
       case OpenChat():
         context.go(AppRoutes.chatbot);
       case Breathe(:final duration):
-        final controller =
-            MeditationController(
-                repository: MeditationRepository(
-                  client: context.read<ApiClient>(),
-                ),
-              )
-              ..setBreathingType(BreathingType.coherence)
-              ..setSessionDuration(duration);
-        unawaited(controller.startSession());
-        await context.push(AppRoutes.meditationSession, extra: controller);
-        controller.dispose();
+        await launchBreathing(context, duration);
       case WriteJournal(:final initialPrompt):
         await showJournalEditor(
           context,
           provider: context.read<JournalProvider>(),
           initialPrompt: initialPrompt,
+          draftKey: switch (initialPrompt) {
+            gratitudePrompt => 'new:gratitude',
+            positiveDayPrompt => 'new:positive',
+            _ => 'new:concern',
+          },
         );
       case ContactSomeone():
         final box = context.findRenderObject() as RenderBox?;
@@ -230,9 +224,6 @@ final class _AccueilScrollVisuals {
   double get scrolled => math.max(0, offset);
   double get parallax => -0.45 * scrolled;
 
-  /// The hero lives in the scroll content so it receives taps through the
-  /// transparent top of the scroll; this shift brings it back to the
-  /// backdrop's parallax speed.
   double get heroCounterShift => 0.55 * scrolled;
   double get heroOpacity => (1 - scrolled / 260).clamp(0, 1);
   bool get pinned =>
