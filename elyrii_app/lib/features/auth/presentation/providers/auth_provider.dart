@@ -284,8 +284,7 @@ class AuthProvider extends ChangeNotifier {
     }
     _error = switch (_errorCode) {
       'GOOGLE_ACCOUNT_LINK_REQUIRED' => 'Ce compte existe déjà. Connecte-toi avec ton mot de passe pour y associer Google.',
-      'GOOGLE_EMAIL_SIGNUP_REQUIRED' =>
-        'Crée un compte Elyrii avec cette adresse et confirme-la par email. Tu pourras ensuite associer Google.',
+      'GOOGLE_EMAIL_SIGNUP_REQUIRED' => 'Crée un compte Elyrii avec cette adresse et confirme-la par email. Tu pourras ensuite associer Google.',
       'GOOGLE_EMAIL_VERIFICATION_REQUIRED' =>
         'Confirme ton adresse email Elyrii avant de continuer avec Google.',
       'GOOGLE_EMAIL_MISMATCH' =>
@@ -350,7 +349,10 @@ class AuthProvider extends ChangeNotifier {
     return _authenticate(() async {
       final revision = _sessionRevision;
       try {
-        final session = await _repository.login(email: email, password: password);
+        final session = await _repository.login(
+          email: email,
+          password: password,
+        );
         if (google == null) return session;
         if (session.verificationRequired) {
           if (_current(revision)) _googleToLink = google;

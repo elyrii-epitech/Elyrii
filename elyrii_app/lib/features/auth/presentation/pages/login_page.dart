@@ -85,7 +85,8 @@ class _LoginPageState extends State<LoginPage> {
       if (success) {
         context.go(AppRoutes.home);
       } else {
-        if ((auth.googleLinkRequired || auth.status == AuthStatus.awaitingVerification) &&
+        if ((auth.googleLinkRequired ||
+                auth.status == AuthStatus.awaitingVerification) &&
             identity.email != null) {
           _email.text = identity.email!;
           _linkSent = false;
