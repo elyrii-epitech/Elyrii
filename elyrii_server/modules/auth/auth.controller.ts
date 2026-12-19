@@ -8,15 +8,22 @@ import { JwtUtils, type TokenPayload } from '../../utils/jwt.utils';
 import TokenRepository from '../../repository/token.repository';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { verifyAppleOAuth, verifyGoogleOAuth } from '../../utils/oauth.utils';
+import { verifyAppleOAuth } from '../../utils/oauth.utils';
+import { GoogleIdTokenVerifier, GoogleOAuthError, type GoogleTokenVerifier } from './google-oauth.service';
+import { GoogleOAuthRepository } from '../../repository/google-oauth.repository';
 import { WebhookVerificationMailer, type VerificationMailer } from './email-verification.service';
 
 class AuthController {
-    private readonly factory = createFactory();
+    private readonly factory = createFactory<{Variables: {user: TokenPayload}}>();
     private readonly authRepository = new AuthRepository();
     private readonly tokenRepository = new TokenRepository();
     
-    constructor(private readonly verificationMailer: VerificationMailer = new WebhookVerificationMailer()) { }
+    constructor(
+        private readonly verificationMailer: VerificationMailer = new WebhookVerificationMailer(),
+        private readonly googleVerifier: GoogleTokenVerifier = new GoogleIdTokenVerifier(),
+    ) { }
+
+    private readonly googleRepository = new GoogleOAuthRepository();
 
     private get requireEmailVerification() {
         return Bun.env.REQUIRE_EMAIL_VERIFICATION === "true" || Bun.env.NODE_ENV === "production";
@@ -75,10 +82,10 @@ class AuthController {
                 if (this.requireEmailVerification && !this.verificationMailer.available()) {
                     return ctx.json({message: "L’activation par email est temporairement indisponible. Réessaie plus tard."}, 503);
                 }
-                const existUser = await this.authRepository.findUserByEmail(email);
-                if (existUser) {
+                const { exists, user: existUser } = await this.authRepository.findLoginAccount(email);
+                if (exists) {
                     // A delivery failure must not strand an unverified signup.
-                    if (this.requireEmailVerification && !existUser.emailVerified && await Bun.password.verify(password, existUser.password)) {
+                    if (existUser && this.requireEmailVerification && !existUser.emailVerified && await Bun.password.verify(password, existUser.password)) {
                         await this.sendVerification(existUser);
                         return ctx.json({message: "Email verification required. Check your email to activate your account.", emailVerificationRequired: true}, 201);
                     }
@@ -135,7 +142,7 @@ class AuthController {
         }
         
         try {
-            const isUser = await this.authRepository.findUserByEmail(email);
+            const { user: isUser } = await this.authRepository.findLoginAccount(email);
             if (!isUser) {
                 return ctx.json({ message: 'invalid credentials' }, 401);
             }
@@ -159,70 +166,48 @@ class AuthController {
         }
     })
 
+    private readonly googlePayload = z.object({ idToken: z.string().min(1).max(16384) });
+
+    private async handleGoogle(ctx: any, linkUserId?: string) {
+        ctx.header("Cache-Control", "no-store");
+        if (!this.googleVerifier.available()) return ctx.json({ error: "Google sign-in is unavailable", code: "GOOGLE_NOT_CONFIGURED" }, 503);
+        try {
+            const profile = await this.googleVerifier.verify(ctx.req.valid("json").idToken);
+            const user = await this.googleRepository.authenticate(profile, linkUserId);
+            const { token, refreshToken } = await this.issueSession(ctx, { userId: user.id, email: user.email });
+            return ctx.json({ message: linkUserId ? "Google account linked" : "OAuth login successful", token, refreshToken }, 200);
+        } catch (error) {
+            if (error instanceof GoogleOAuthError) return ctx.json({ error: error.message, code: error.code }, error.status);
+            // Never log upstream errors, credential payloads or Google tokens.
+            console.error("[auth] Google sign-in storage or session unavailable");
+            return ctx.json({ error: "Google sign-in is temporarily unavailable" }, 503);
+        }
+    }
+
     public readonly googleOAuth = this.factory.createHandlers(
         describeRoute({
             summary: "Google OAuth Login",
-            description: "Authenticate with Google OAuth and create/link user account.",
+            description: "Verify a Google ID token, sign in a linked account or create a new account. Existing email accounts require authenticated linking.",
             tags: ["Auth"],
             responses: {
-                200: { description: "OAuth login successful" },
-                400: { description: "Invalid OAuth payload" },
-                500: { description: "OAuth login failed" },
-            }
+                200: { description: "OAuth login successful" }, 400: { description: "Invalid OAuth payload" },
+                401: { description: "Invalid Google identity token" }, 403: { description: "Elyrii email verification required" },
+                409: { description: "Account linking required" },
+                503: { description: "Google sign-in unavailable" },
+            },
         }),
-        zValidator("json", z.object({
-            idToken: z.string().optional(),
-            accessToken: z.string().optional(),
-            email: z.string().email().optional(),
-            providerUserId: z.string().optional(),
-            firstName: z.string().optional(),
-            lastName: z.string().optional(),
-        })),
-        async (ctx) => {
-            try {
-                const body = ctx.req.valid("json");
-                const profile = await verifyGoogleOAuth(body);
+        zValidator("json", this.googlePayload),
+        ctx => this.handleGoogle(ctx),
+    );
 
-                const linked = await this.authRepository.findOAuthAccount("google", profile.providerUserId);
-                let user = linked ? await this.authRepository.getUserById(linked.userId) : undefined;
-
-                if (!user && profile.email) {
-                    user = await this.authRepository.findUserByEmail(profile.email);
-                }
-
-                if (!user) {
-                    user = await this.authRepository.createUser({
-                        email: profile.email,
-                        password: crypto.randomUUID(),
-                        firstName: profile.firstName ?? "Google",
-                        lastName: profile.lastName ?? "User",
-                        age: 18,
-                        emailVerified: profile.emailVerified,
-                    });
-                }
-
-                if (!user) {
-                    return ctx.json({ error: "Unable to create OAuth user" }, 500);
-                }
-
-                await this.authRepository.linkOAuthAccount(
-                    user.id,
-                    "google",
-                    profile.providerUserId,
-                    profile.email,
-                );
-                if (!user.emailVerified && profile.emailVerified) {
-                    await this.authRepository.updateEmailVerified(user.id, true);
-                }
-
-                const tokenPayload: TokenPayload = { userId: user.id, email: user.email };
-                const { token, refreshToken } = await this.issueSession(ctx, tokenPayload);
-                return ctx.json({ message: "OAuth login successful", token, refreshToken }, 200);
-            } catch (error) {
-                console.error("Google OAuth error:", error);
-                return ctx.json({ error: "Google OAuth failed" }, 500);
-            }
-        }
+    // Mounted behind authMiddleware: the account owner must prove both identities.
+    public readonly linkGoogleOAuth = this.factory.createHandlers(
+        describeRoute({ summary: "Link Google account", tags: ["Auth"],
+            responses: { 200: { description: "Account linked" }, 401: { description: "Authentication required" },
+                403: { description: "Elyrii email verification required" }, 409: { description: "Identity conflict" },
+                503: { description: "Google sign-in unavailable" } } }),
+        zValidator("json", this.googlePayload),
+        ctx => this.handleGoogle(ctx, ctx.get('user').userId),
     );
 
     public readonly appleOAuth = this.factory.createHandlers(
@@ -443,7 +428,7 @@ class AuthController {
         async (ctx) => {
             const { email } = ctx.req.valid("json");
             if (!this.verificationMailer.available()) return ctx.json({message: "L’activation par email est temporairement indisponible."}, 503);
-            const user = await this.authRepository.findUserByEmail(email);
+            const { user } = await this.authRepository.findLoginAccount(email);
             if (!user || user.emailVerified) {
                 return ctx.json({ message: "If the account exists, a verification email has been sent." }, 200);
             }

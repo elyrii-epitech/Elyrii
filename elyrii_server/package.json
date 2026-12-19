@@ -24,6 +24,7 @@
     "test:home": "MOBILE_TEST_SCOPE=home bash scripts/test-auth-profile-mood.sh",
     "docs:build": "cd scripts && ./generate-docs.sh build",
     "docs:serve": "cd scripts && ./generate-docs.sh serve",
+    "test:google-oauth": "bash scripts/test-auth-backend.sh modules/auth/google-oauth.integration.test.ts",
     "test:password-reset": "bash scripts/test-auth-backend.sh modules/auth/password-reset.integration.test.ts"
   },
   "devDependencies": {
@@ -43,6 +44,7 @@
     "drizzle-orm": "^0.45.2",
     "hono": "4.13.7",
     "hono-openapi": "^1.3.0",
+    "jose": "^6.3.1",
     "kafkajs": "^2.2.4",
     "nodemailer": "^10.6.7",
     "pg": "^8.20.0",

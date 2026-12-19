@@ -49,23 +49,6 @@ function isAppleIssuer(iss?: string): boolean {
     return Boolean(iss && (iss === "https://appleid.apple.com" || iss === "appleid.apple.com"));
 }
 
-function isGoogleIssuer(iss?: string): boolean {
-    if (!iss) {
-        return false;
-    }
-
-    if (iss === "https://accounts.google.com" || iss === "accounts.google.com") {
-        return true;
-    }
-
-    try {
-        const parsed = new URL(iss);
-        return parsed.hostname === "accounts.google.com";
-    } catch {
-        return false;
-    }
-}
-
 async function getAppleJwks(): Promise<AppleJwk[]> {
     const now = Date.now();
     if (appleJwksCache && now - appleJwksCache.fetchedAt < 1000 * 60 * 60) {
@@ -136,78 +119,6 @@ async function verifyAppleIdTokenSignature(idToken: string): Promise<Record<stri
         throw new Error("Invalid Apple identity token body");
     }
     return payload;
-}
-
-export async function verifyGoogleOAuth(input: {
-    idToken?: string;
-    accessToken?: string;
-    email?: string;
-    firstName?: string;
-    lastName?: string;
-    providerUserId?: string;
-}): Promise<OAuthProfile> {
-    if (input.idToken) {
-        const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(input.idToken)}`;
-        const response = await fetch(url);
-        if (response.ok) {
-            const data = await response.json() as Record<string, unknown>;
-            const sub = toString(data.sub);
-            const email = toString(data.email);
-            const iss = toString(data.iss);
-            const aud = toString(data.aud);
-            const exp = Number(data.exp ?? 0);
-            const nowInSeconds = Math.floor(Date.now() / 1000);
-
-            if (!sub || !email || !iss || !isGoogleIssuer(iss)) {
-                throw new Error("Invalid Google token payload");
-            }
-            if (!Number.isFinite(exp) || exp <= nowInSeconds) {
-                throw new Error("Google token expired");
-            }
-
-            const expectedAud = Bun.env.GOOGLE_CLIENT_ID?.trim();
-            if (expectedAud && aud !== expectedAud) {
-                throw new Error("Google token audience mismatch");
-            }
-
-            return {
-                provider: "google",
-                providerUserId: sub,
-                email,
-                emailVerified: data.email_verified === "true" || data.email_verified === true,
-                firstName: toString(data.given_name) ?? input.firstName,
-                lastName: toString(data.family_name) ?? input.lastName,
-            };
-        }
-    }
-
-    if (input.accessToken) {
-        const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-            headers: {
-                Authorization: `Bearer ${input.accessToken}`,
-            },
-        });
-
-        if (response.ok) {
-            const data = await response.json() as Record<string, unknown>;
-            const sub = toString(data.sub);
-            const email = toString(data.email);
-            if (!sub || !email) {
-                throw new Error("Invalid Google userinfo payload");
-            }
-
-            return {
-                provider: "google",
-                providerUserId: sub,
-                email,
-                emailVerified: data.email_verified === true,
-                firstName: toString(data.given_name) ?? input.firstName,
-                lastName: toString(data.family_name) ?? input.lastName,
-            };
-        }
-    }
-
-    throw new Error("Unable to verify Google OAuth identity");
 }
 
 export async function verifyAppleOAuth(input: {

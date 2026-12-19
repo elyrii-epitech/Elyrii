@@ -14,6 +14,30 @@ still needs implementation and an assigned moderation process.
 
 ## Mobile build configuration
 
+### iOS content encryption
+
+iOS uses Apple's CryptoKit through the app-local `com.elyrii/content_crypto`
+plugin, registered with the implicit Flutter engine. Key generation and
+AES-256-GCM operations run in CryptoKit; an unavailable native bridge fails
+closed without a Dart encryption or plaintext fallback. Other platforms retain
+the existing Dart implementation.
+
+The `aesgcm1:` format, 32-byte per-account Keychain keys, 12-byte nonce,
+16-byte authentication tag and account/resource associated data are unchanged.
+Existing cached content requires no migration. The native integration test
+checks decryption of the old Dart format, decryption of native output by the old
+implementation, randomized ciphertext and rejection of altered data and keys:
+
+```bash
+cd elyrii_app
+flutter test integration_test/content_crypto_test.dart -d <ios-simulator-udid>
+```
+
+The iOS Info.plist declares `ITSAppUsesNonExemptEncryption=false` for the
+Apple-provided encryption implementation. Reassess that declaration if adding
+non-OS encryption to an iOS release. Never apply the new declaration to an older
+binary that used the Dart AES implementation.
+
 The following settings are optional for development. Keep each provider hidden
 until the corresponding gateway, signing and account deletion flows are verified.
 Use public client IDs only. Mail, signing and OAuth secrets belong outside the app.

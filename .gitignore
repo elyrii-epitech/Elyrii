@@ -88,3 +88,7 @@ tmp/
 /elyrii_ai/artifacts/
 /evaluation_results/
 /elyrii_ai/docs/api/
+
+# Local auth provider/build configuration
+/elyrii_app/config/auth.local.json
+/elyrii_app/ios/Flutter/GoogleSignIn.xcconfig

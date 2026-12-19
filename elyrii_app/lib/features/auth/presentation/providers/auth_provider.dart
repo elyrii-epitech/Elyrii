@@ -28,6 +28,8 @@ class AuthProvider extends ChangeNotifier {
   UserModel? _user;
   String? _accountId;
   String? _error;
+  String? _errorCode;
+  NativeIdentity? _googleToLink;
   int _sessionRevision = 0;
   bool _disposed = false;
   Future<void> _credentialsTail = Future.value();
@@ -44,6 +46,8 @@ class AuthProvider extends ChangeNotifier {
   String? get accountId => _accountId;
   int get sessionRevision => _sessionRevision;
   String? get error => _error;
+  bool get googleLinkRequired => _googleToLink != null;
+  String? get googleLinkEmail => _googleToLink?.email;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isLoading => _status == AuthStatus.loading;
   bool get isDemoSession => isAuthenticated && _accountId == DevSession.userId;
@@ -183,6 +187,8 @@ class AuthProvider extends ChangeNotifier {
     _accountId = null;
     _status = AuthStatus.loading;
     _error = null;
+    _errorCode = null;
+    _googleToLink = null;
     _notify();
     return revision;
   }
@@ -272,7 +278,24 @@ class AuthProvider extends ChangeNotifier {
     _user = null;
     _accountId = null;
     _status = AuthStatus.unauthenticated;
-    _error = error is ApiException ? error.message : 'Connexion impossible. Réessaie. Si le problème persiste, redémarre l’application.';
+    _errorCode = error is ApiException ? error.code : null;
+    if (_errorCode == 'GOOGLE_EMAIL_VERIFICATION_REQUIRED') {
+      _status = AuthStatus.awaitingVerification;
+    }
+    _error = switch (_errorCode) {
+      'GOOGLE_ACCOUNT_LINK_REQUIRED' => 'Ce compte existe déjà. Connecte-toi avec ton mot de passe pour y associer Google.',
+      'GOOGLE_EMAIL_SIGNUP_REQUIRED' => 'Crée un compte Elyrii avec cette adresse et confirme-la par email. Tu pourras ensuite associer Google.',
+      'GOOGLE_EMAIL_VERIFICATION_REQUIRED' =>
+        'Confirme ton adresse email Elyrii avant de continuer avec Google.',
+      'GOOGLE_EMAIL_MISMATCH' =>
+        'Utilise le compte Elyrii qui correspond à ton adresse Google.',
+      'GOOGLE_ALREADY_LINKED' =>
+        'Ce compte Google est déjà associé à un autre compte Elyrii.',
+      'GOOGLE_NOT_CONFIGURED' || 'GOOGLE_UNAVAILABLE' => 'La connexion Google est temporairement indisponible. Réessaie plus tard.',
+      'GOOGLE_INVALID_TOKEN' =>
+        'La connexion Google a expiré. Réessaie avec Google.',
+      _ => error is ApiException ? error.message : 'Connexion impossible. Réessaie. Si le problème persiste, redémarre l’application.',
+    };
     _notify();
   }
 
@@ -299,11 +322,70 @@ class AuthProvider extends ChangeNotifier {
   Future<void> resendVerification(String email) =>
       _repository.resendVerification(email);
 
-  Future<bool> signInWith(NativeIdentity identity) =>
-      _authenticate(() => _repository.signInWith(identity));
+  void cancelGoogleLink() {
+    if (isLoading) return;
+    _googleToLink = null;
+    _errorCode = null;
+    _error = null;
+    _notify();
+  }
 
-  Future<bool> login({required String email, required String password}) =>
-      _authenticate(() => _repository.login(email: email, password: password));
+  Future<bool> signInWith(NativeIdentity identity) async {
+    if (isLoading) return false;
+    final revision = _sessionRevision + 1;
+    final success = await _authenticate(() => _repository.signInWith(identity));
+    if (_current(revision) &&
+        !success &&
+        identity.provider == IdentityProvider.google &&
+        _errorCode == 'GOOGLE_ACCOUNT_LINK_REQUIRED') {
+      _googleToLink = identity;
+      _notify();
+    }
+    return success;
+  }
+
+  Future<bool> login({required String email, required String password}) {
+    final google = _googleToLink;
+    return _authenticate(() async {
+      final revision = _sessionRevision;
+      try {
+        final session = await _repository.login(
+          email: email,
+          password: password,
+        );
+        if (google == null) return session;
+        if (session.verificationRequired) {
+          if (_current(revision)) _googleToLink = google;
+          return session;
+        }
+        final AuthResult linked;
+        try {
+          if (!_current(revision)) {
+            throw const FormatException('Authentication cancelled');
+          }
+          linked = await _repository.linkGoogle(google, session.token);
+        } finally {
+          // Linking issues a separate session. Retire the password proof on every exit.
+          await _repository.logout(
+            token: session.token,
+            refreshToken: session.refreshToken,
+          );
+        }
+        if (!_current(revision)) {
+          await _repository.logout(
+            token: linked.token,
+            refreshToken: linked.refreshToken,
+          );
+          throw const FormatException('Authentication cancelled');
+        }
+        return linked;
+      } catch (_) {
+        if (_current(revision)) _googleToLink = google;
+        rethrow;
+      }
+    });
+  }
+
   Future<bool> register({
     required String email,
     required String password,
@@ -323,6 +405,8 @@ class AuthProvider extends ChangeNotifier {
     final demo = isDemoSession;
     _sessionRevision++;
     _refreshing = null;
+    _googleToLink = null;
+    _errorCode = null;
     final removal = _credentials(() async {
       final token = demo ? null : await _storage.getAccessToken();
       final refreshToken = demo ? null : await _storage.getRefreshToken();
@@ -354,6 +438,8 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> clearLocalSession() async {
+    _googleToLink = null;
+    _errorCode = null;
     final revision = ++_sessionRevision;
     _refreshing = null;
     final removal = _credentials(() => _storage.clearAuthData());
@@ -375,6 +461,7 @@ class AuthProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _googleToLink = null;
     _disposed = true;
     _sessionRevision++;
     super.dispose();
