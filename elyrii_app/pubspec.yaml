@@ -70,6 +70,7 @@ flutter:
     - assets/avatars/
     - assets/accessory_portraits/
     - assets/brand/mascot_nav.png
+    - assets/brand/mascot_head.png
     - assets/sounds/
   fonts:
     - family: Poppins
