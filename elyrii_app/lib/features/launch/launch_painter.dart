@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-const launchSceneDuration = Duration(milliseconds: 1150);
+const launchSceneDuration = Duration(milliseconds: 1300);
 
 typedef LaunchFrame = ({Duration elapsed, double reveal});
 
@@ -17,6 +17,16 @@ class LaunchPainter extends CustomPainter {
   final bool dark;
   static const _lavender = Color(0xFFB39AEF);
   static const _peach = Color(0xFFFFB799);
+  static const _bearBounds = Rect.fromLTWH(-82.25, -92.75, 167, 167);
+  static final _bearClip = Path()..addOval(_bearBounds);
+  // The PNG also has stray pixels with alpha 1–2 inside the oval. Map
+  // alpha 2..255 to 0..255 while preserving the antialiased edges.
+  static const _cleanAlpha = ColorFilter.matrix([
+    1, 0, 0, 0, 0, // Red
+    0, 1, 0, 0, 0, // Green
+    0, 0, 1, 0, 0, // Blue
+    0, 0, 0, 255 / 253, -510 / 253, // Alpha
+  ]);
   static const _water = LinearGradient(
     colors: [
       Color(0xFFA994F0),
@@ -263,14 +273,20 @@ class LaunchPainter extends CustomPainter {
     canvas.translate(0, -16 * lift - (1 - fade) * 12);
     canvas.rotate(-.048 * lift);
     canvas.scale(1 + .095 * lift);
+    // The artwork fits inside this oval. Exclude faint pixels in the PNG's
+    // corners as the white launch background gives way to the landscape.
+    canvas.save();
+    canvas.clipPath(_bearClip);
     canvas.drawImageRect(
       bear,
       Rect.fromLTWH(0, 0, bear.width.toDouble(), bear.height.toDouble()),
-      const Rect.fromLTWH(-82.25, -92.75, 167, 167),
+      _bearBounds,
       Paint()
         ..filterQuality = FilterQuality.medium
+        ..colorFilter = _cleanAlpha
         ..color = Colors.white.withValues(alpha: fade),
     );
+    canvas.restore();
     final t = ((time % 2.6 - .12) / .86).clamp(0.0, 1.0);
     if (t > 0 && t < 1) {
       final glint = Offset(-46 + 105 * t, 41 - 71 * (t - .3) * (t - .3));
