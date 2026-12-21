@@ -17,7 +17,7 @@ jobs:
       CACHE: ${{ vars.EVAL_MODEL_CACHE }}
       RUN: elyrii_ai/artifacts/evaluation/gpu-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Generate six paired cases offline
@@ -29,7 +29,7 @@ jobs:
           if test -f "$RUN/manifest.json"; then
             "$EVAL_PYTHON" -m elyrii_ai.training.release_report "$RUN"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: paired-smoke-${{ github.run_id }}-${{ github.run_attempt }}
