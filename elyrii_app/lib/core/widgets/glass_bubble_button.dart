@@ -14,8 +14,7 @@ class GlassBubbleButton extends StatelessWidget {
   final bool isDark;
   final bool isSelected;
   final String? tooltip;
-  final String? iconAsset;
-  final double iconAssetSize;
+  final Widget? child;
   const GlassBubbleButton({
     super.key,
     required this.icon,
@@ -25,8 +24,7 @@ class GlassBubbleButton extends StatelessWidget {
     this.isDark = false,
     this.isSelected = false,
     this.tooltip,
-    this.iconAsset,
-    this.iconAssetSize = 28,
+    this.child,
   });
 
   @override
@@ -38,7 +36,7 @@ class GlassBubbleButton extends StatelessWidget {
             : (isDark
                   ? AppColors.iconDefaultDark
                   : AppColors.iconDefaultLight));
-    final Widget buttonContent = ElyriiGlassSurface(
+    final buttonContent = ElyriiGlassSurface(
       role: GlassRole.navigation,
       lifted: true,
       borderRadius: BorderRadius.circular(size / 2),
@@ -47,18 +45,7 @@ class GlassBubbleButton extends StatelessWidget {
       border: isSelected
           ? Border.all(color: tint, width: AppDimensions.borderWidthMedium)
           : null,
-      child: Center(
-        child: iconAsset != null
-            ? ClipOval(
-                child: Image.asset(
-                  iconAsset!,
-                  width: iconAssetSize,
-                  height: iconAssetSize,
-                  fit: BoxFit.cover,
-                ),
-              )
-            : Icon(icon, size: 26, color: tint),
-      ),
+      child: Center(child: child ?? Icon(icon, size: 26, color: tint)),
     );
 
     final control = Pressable(

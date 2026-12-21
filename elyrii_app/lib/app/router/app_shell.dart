@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../core/design_system/haptics/elyrii_haptics.dart';
-import '../../core/widgets/elyrii_mark.dart';
 import '../../core/widgets/glass_bubble_button.dart';
 import '../../core/widgets/glass_navigation_bar.dart';
 import '../../core/theme/app_dimensions.dart';
@@ -21,6 +20,18 @@ class AppShell extends StatelessWidget {
 
   static double bottomClearanceOf(BuildContext context) =>
       MediaQuery.paddingOf(context).bottom + AppDimensions.spacing24;
+
+  static Widget _chatIcon(double size) => Transform.rotate(
+    // Level the eyes and ears of the tilted mascot artwork.
+    angle: 0.14,
+    child: Image.asset(
+      'assets/brand/mascot_head.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      excludeFromSemantics: true,
+    ),
+  );
 
   static const _navItems = <GlassNavItem>[
     GlassNavItem(icon: Symbols.home_rounded, label: 'Accueil', index: 0),
@@ -76,7 +87,7 @@ class AppShell extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (item.index == 5)
-                    const ElyriiMark(size: AppDimensions.iconSm)
+                    _chatIcon(AppDimensions.iconSm)
                   else
                     Icon(item.icon, size: AppDimensions.iconSm),
                   Text(
@@ -96,7 +107,7 @@ class AppShell extends StatelessWidget {
           style: style,
           onPressed: select,
           icon: item.index == 5
-              ? const ElyriiMark(size: AppDimensions.spacing24)
+              ? _chatIcon(AppDimensions.spacing24)
               : Icon(item.icon),
           label: Text(item.label),
         ),
@@ -177,8 +188,7 @@ class AppShell extends StatelessWidget {
                                 isDark: isDark,
                                 isSelected: currentIndex == 5,
                                 tooltip: 'Chat Elyrii',
-                                iconAsset: ElyriiMark.asset,
-                                iconAssetSize: AppDimensions.dockAvatar,
+                                child: _chatIcon(AppDimensions.dockAvatar),
                               ),
                             ],
                           ),

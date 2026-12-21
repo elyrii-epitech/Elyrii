@@ -94,6 +94,36 @@ void main() {
           ..addFont(rootBundle.load('assets/fonts/Poppins-Bold.ttf')))
         .load();
   });
+  testWidgets(
+    'the chat head stays inside a round navigation bubble when selected',
+    (tester) async {
+      await _pumpShell(tester);
+      final button = find.byType(GlassBubbleButton);
+      final bubble = find.descendant(
+        of: button,
+        matching: find.byType(ElyriiGlassSurface),
+      );
+      final surface = tester.widget<ElyriiGlassSurface>(bubble);
+      expect(surface.role, GlassRole.navigation);
+      expect(
+        surface.borderRadius,
+        BorderRadius.circular(AppDimensions.dockHeight / 2),
+      );
+      expect(
+        tester.getSize(bubble),
+        const Size.square(AppDimensions.dockHeight),
+      );
+      final icon = tester.widget<Image>(
+        find.descendant(of: button, matching: find.byType(Image)),
+      );
+      expect(icon.image, const AssetImage('assets/brand/mascot_head.png'));
+      expect(icon.fit, BoxFit.contain);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassBubbleButton>(button).isSelected, isTrue);
+      expect(bubble, findsOneWidget);
+    },
+  );
   testWidgets('the scroll clearance counts the floating dock only once', (
     tester,
   ) async {
