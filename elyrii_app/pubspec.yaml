@@ -25,7 +25,7 @@ dependencies:
 
   shared_preferences: ^2.5.5
   path: ^1.9.1
-  sqflite: ^2.4.4
+  sqflite: ^2.4.8
   sqflite_common: ^2.5.13
   flutter_secure_storage: ^11.2.0
 
@@ -40,7 +40,7 @@ dependencies:
   url_launcher: ^6.3.1
   package_info_plus: ^10.2.2
   share_plus: ^13.3.1
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   audioplayers: ^6.8.1
   flutter_local_notifications: ^23.2.0
   flutter_timezone: ^5.1.1
