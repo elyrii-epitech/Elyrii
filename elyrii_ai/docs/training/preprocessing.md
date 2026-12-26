@@ -18,7 +18,8 @@ the production composer. Both go to the training split only, and each row is rep
 - `--skip_curated_context` leaves the context rows out, for a comparison adapter.
   `--skip_curated_everyday` leaves out the 12 everyday French questions.
 - `prepare_report.json` gives rows per language, the longest row per source, the curated
-  rows per category and the length of the curated rows (`curated_row_tokens`).
+  rows per category, the length of the curated rows (`curated_row_tokens`) and the
+  tokens in each split.
 - The chat format and the vocabulary come from `--model_path`. Mistral 7B and Mistral NeMo
   are supported, and need separate datasets.
 

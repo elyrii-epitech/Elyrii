@@ -3,7 +3,8 @@
 The first classes need only the bridge requirements and run in CI. The pipeline
 class needs the optional training stack; tests with the real Mistral 7B tokenizer
 use elyrii_lora (override with ELYRII_TEST_TOKENIZER). Mistral Nemo is represented
-by a synthetic tokenizer with its file layout and chat format (nemo_like.py).
+by a synthetic tokenizer with its file layout and chat format (nemo_like.py), or by
+the real one when ELYRII_TEST_NEMO_TOKENIZER is set.
 """
 import hashlib
 import json
@@ -28,7 +29,7 @@ from elyrii_ai.chat_context import NativePromptBudget, safe_sections
 from elyrii_ai.kafka_bridge import AiBridge
 from elyrii_ai.prompt.language import reply_language
 from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
-from elyrii_ai.test.nemo_like import CHAT_TEMPLATE, write_nemo_like_tokenizer
+from elyrii_ai.test.nemo_like import nemo_tokenizer_folder
 from elyrii_ai.training.benchmark.audit_corpus import Matcher, targets, trigrams
 from elyrii_ai.training.benchmark.overlap import normalize
 from elyrii_ai.training.context_prompt import InvalidContext, compose_context_request, load_context_budget
@@ -57,7 +58,7 @@ def nemo_like_folder(test):
     """A Nemo-like tokenizer directory that lives as long as the test (or test class)."""
     folder = tempfile.TemporaryDirectory(prefix="elyrii-nemo-")
     (test.addClassCleanup if isinstance(test, type) else test.addCleanup)(folder.cleanup)
-    return write_nemo_like_tokenizer(folder.name, [json.dumps(case[1:], ensure_ascii=False) for case in CASES])
+    return nemo_tokenizer_folder(folder.name, [json.dumps(case[1:], ensure_ascii=False) for case in CASES])
 
 
 def tiny_budget():
@@ -108,7 +109,8 @@ class NemoFormatTests(unittest.TestCase):
         """What production needs: the template in its own file, and a manifest."""
         for name in ("tokenizer.json", "tokenizer_config.json"):
             (folder / name).write_bytes((self.folder / name).read_bytes())
-        (folder / "chat_template.jinja").write_text(CHAT_TEMPLATE)
+        config = json.loads((folder / "tokenizer_config.json").read_text(encoding="utf-8"))
+        (folder / "chat_template.jinja").write_text(config["chat_template"], encoding="utf-8")
         hashes = {field: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name, field in (
             ("tokenizer.json", "tokenizerSha256"), ("tokenizer_config.json", "configSha256"), ("chat_template.jinja", "templateSha256"))}
         (folder / "manifest.json").write_text(json.dumps({
@@ -400,7 +402,13 @@ class PipelineTests(unittest.TestCase):
             check(lengths[2] - 1)
 
     def test_pipeline_default_length_holds_every_curated_row(self):
-        _, tokenizer, budget = self.real_tokenizer()
+        self.assert_default_length_holds_every_curated_row(*self.real_tokenizer()[1:])
+
+    @unittest.skipUnless(os.getenv("ELYRII_TEST_NEMO_TOKENIZER"), "Lengths need the real Nemo tokenizer: set ELYRII_TEST_NEMO_TOKENIZER")
+    def test_pipeline_default_length_holds_every_curated_row_for_nemo(self):
+        self.assert_default_length_holds_every_curated_row(*self.nemo_like()[1:])
+
+    def assert_default_length_holds_every_curated_row(self, tokenizer, budget):
         limits = {int(n) for script in ("run_pipeline.sh", "run_sweep.sh")
                   for n in re.findall(r"MAX_MODEL_LEN:-(\d+)", (TRAINING / script).read_text())}
         self.assertEqual(len(limits), 1)

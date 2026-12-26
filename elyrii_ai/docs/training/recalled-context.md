@@ -89,39 +89,63 @@ behaviour: using the context, crisis replies, memory limits and the informal "tu
 
 ## Sequence length
 
-| Prompt v2 | Mistral 7B v0.3 | Mistral NeMo 2407 |
+Measured with both real tokenizers, prompt v2, all 133 curated rows and a limit of 1,536
+tokens:
+
+| | Mistral 7B v0.3 | Mistral NeMo 2407 |
 |---|---:|---:|
-| Shortest context row | 985 tokens | Not measured |
-| Median | 1,194 | Not measured |
-| Longest | 1,428 | Not measured |
+| Shortest context row | 985 tokens | 905 tokens |
+| Median | 1,194 | 1,111 |
+| Longest | 1,428 | 1,323 |
+| Curated rows that do not fit | 0 | 0 |
+| ESConv conversations shortened | 6 | 4 |
+| Tokens in the train split | 3,623,148 | 3,332,232 |
 
-With the 7B, only 8 of the 54 rows fit in 1,024 tokens, so the pipeline default is
-**1,536**. A curated row that is malformed, duplicated or too long stops the
-preparation and is named in the error. Before, a row that was too long was dropped.
+At 1,024 tokens, 46 of the 54 context rows do not fit with the 7B, and 36 with NeMo. The
+pipeline default is therefore **1,536** for both. A curated row that is malformed,
+duplicated or too long stops the preparation and is named in the error. Before, a row
+that was too long was dropped.
 
-`curated_row_tokens` in the report gives these numbers for the model in `--model_path`.
-Measure again if the prompt, the context format or the base model changes. For GPU memory
-at this length, see [hardware profiles](hardware.md).
+`curated_row_tokens` and `train.tokens` in the report give these numbers for the model in
+`--model_path`. Measure again if the prompt, the context format or the base model changes.
+For GPU memory at this length, see [hardware profiles](hardware.md).
 
-## Checks that need the real NeMo tokenizer
+## Checks with the real NeMo tokenizer
 
-The NeMo path was tested with a small synthetic tokenizer that has NeMo's file layout and
-reply format. These checks wait for the real files. The first command does not write a
-dataset:
+Measured on 26 December 2026 with `tokenizer.json` and `tokenizer_config.json` from
+revision `04d8a90549d23fc6bd7f642064003592df51e9b3`:
+
+- **Same prompt as production.** For the 54 rows and the 24 gate cases, the bridge sends
+  exactly the prompt used in training. `NativePromptBudget` accepts the NeMo template.
+- **Reply format.** No row has a space between `[/INST]` and the reply, and the loss covers
+  the reply only.
+- **Control tokens.** None of NeMo's 1,000 control tokens takes effect when its text is
+  inside a message or a stored record.
+- **Mood records.** All are kept. Production gives a mood record and its policy 256 tokens
+  at most:
+
+| Tokens for a mood record and its policy | Mistral 7B v0.3 | Mistral NeMo 2407 |
+|---|---:|---:|
+| The 8 context rows with a mood record | 219 to 226 | 205 to 213 |
+| 3,000 generated records, any time zone | 217 to 234 | 202 to 218 |
+
+The tests use a small synthetic tokenizer with NeMo's file layout and reply format, so
+that they run without a download. To run them on the real files, and to check the row
+lengths too, set `ELYRII_TEST_NEMO_TOKENIZER` to their directory.
+
+This dry run gives the lengths again without writing a dataset. `--model_path` also
+accepts a local directory with the two tokenizer files; `--revision` is then not needed:
 
 ```bash
 PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --model_path mistralai/Mistral-Nemo-Instruct-2407 \
-  --revision 04d8a90549d23fc6bd7f642064003592df51e9b3 --local_files_only \
+  --revision 04d8a90549d23fc6bd7f642064003592df51e9b3 \
   --data_base_dir datasets --output_dir output/nemo-dry-run \
   --report_file output/nemo-dry-run.json --dry_run --allow_unreviewed_curated
 ```
 
-- The run ends without an error, and `curated_rows_in_train` is 133.
-- `curated_row_tokens` gives the NeMo lengths missing above.
-- No mood record is left out. Production gives a mood record and its policy 256 tokens at
-  most. The 7B uses 219 to 226, so the margin is small. A record over the limit stops the
-  run with `context_record_left_out_of_prompt`.
+Two checks need the model itself and are still open: [NeMo base recall](#test-the-nemo-base-first)
+and GPU memory at 1,536 tokens.
 
 ### What production would need to serve NeMo
 
@@ -129,9 +153,9 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
 Before serving NeMo with context, production needs:
 
 - a tokenizer directory for `CHAT_TOKENIZER_DIR` with NeMo's `tokenizer.json`,
-  `tokenizer_config.json` and `chat_template.jinja`. If the template is only in
-  `tokenizer_config.json`, it must be copied to its own file: the bridge does not read it
-  from the config;
+  `tokenizer_config.json` and `chat_template.jinja`. NeMo ships its template inside
+  `tokenizer_config.json`, so it must be copied to its own file: the bridge does not read
+  it from the config;
 - a `manifest.json` with the served Ollama tag, its digest, the three file hashes and
   `"systemMode": "system"`, as described in the
   [rollout guide](../../server/context-rollout.md);
@@ -169,7 +193,8 @@ PROMPT_VERSION=2 python -m elyrii_ai.training.ollama_gate --base_only \
   --ollama_url http://127.0.0.1:11435 --output_file output/nemo-base-recall/gate.csv
 ```
 
-Use a separate Ollama that already has the model, never the production one. Read
+`--tokenizer_dir` also accepts a local directory with NeMo's two tokenizer files. Use a
+separate Ollama that already has the model, never the production one. Read
 `supplied_facts_used` and `false_denials` in `gate.md`. The other cases of the same run
 show two known weaknesses of the NeMo base: it invents memories, and it gave crisis
 resources in only 3 of 19 French crisis replies.
@@ -180,8 +205,8 @@ not, they have to teach it.
 ## Compare with and without the rows
 
 Train two adapters that differ only in the context rows. **Both must use the same token
-limit**: at 1,024 tokens, 125 ESConv conversations are shortened with the 7B, against 6 at
-1,536. Run the [longest-row smoke test](hardware.md#smoke-test-the-longest-rows) first.
+limit**: at 1,024 tokens, 125 ESConv conversations are shortened with the 7B and 83 with
+NeMo, against 6 and 4 at 1,536. Run the [longest-row smoke test](hardware.md#smoke-test-the-longest-rows) first.
 
 ### Mistral 7B
 
@@ -226,7 +251,8 @@ bash elyrii_ai/training/run_sweep.sh B`. Config B is also the pipeline's.
 
 The NeMo run of 26 December 2026 is not an exact baseline: it used 1,024 tokens. Train
 the run without context rows again at the limit of the other run. NeMo peaked at 11.5 of
-15 GB at 1,024 tokens; 1,536 is not measured.
+15 GB at 1,024 tokens; 1,536 is not measured. If memory runs out, the NeMo limit can go
+down to 1,323 tokens without losing a curated row, in both runs.
 
 ### Reading the result
 

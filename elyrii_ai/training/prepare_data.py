@@ -688,6 +688,7 @@ def main():
         report[split] = summarize_examples(
             [{"source": examples[i]["source"], "language": examples[i].get("language") or "en",
               "messages": tokenized[i]["messages"]} for i in splits[split]])
+        report[split]["tokens"] = sum(len(tokenized[i]["input_ids"]) for i in splits[split])
     report["val_eval_rows"] = len(splits["val_eval"])
     logger.info("Auditing the new split")
     report["after"] = audit_split(rows_for("train"), rows_for("val"), tokenizer, SYSTEM_PROMPT,

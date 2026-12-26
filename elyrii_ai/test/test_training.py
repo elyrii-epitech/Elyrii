@@ -111,14 +111,14 @@ class TrainingTests(unittest.TestCase):
 
     def test_context_rows_in_nemo_format_are_supervised_on_the_reply_only(self):
         import json
-        from elyrii_ai.test.nemo_like import write_nemo_like_tokenizer
+        from elyrii_ai.test.nemo_like import nemo_tokenizer_folder
         from elyrii_ai.training import prepare_data as prepare
         from elyrii_ai.training.context_prompt import load_context_budget
         from elyrii_ai.training.hardware import load_tokenizer
         lines = prepare.CURATED_CONTEXT_FILE.read_text(encoding="utf-8").splitlines()
         with tempfile.TemporaryDirectory(prefix="elyrii-nemo-") as folder:
-            write_nemo_like_tokenizer(folder, lines)
-            tokenizer, budget = load_tokenizer(folder), load_context_budget(folder)
+            source = nemo_tokenizer_folder(folder, lines)
+            tokenizer, budget = load_tokenizer(source), load_context_budget(source)
         tokenizer.pad_token = tokenizer.eos_token
         collator = AssistantOnlyDataCollator(tokenizer)
         for row in map(json.loads, lines):

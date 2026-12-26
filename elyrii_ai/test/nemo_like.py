@@ -3,8 +3,12 @@
 Nemo ships only a fast tokenizer.json, keeps its template in tokenizer_config.json,
 and puts no space after ``[INST]`` or ``[/INST]``. The vocabulary here is learned
 from ``texts``: token counts say nothing about the real model.
+
+Set ELYRII_TEST_NEMO_TOKENIZER to a directory with the real tokenizer.json and
+tokenizer_config.json to run the same tests on them.
 """
 import json
+import os
 from pathlib import Path
 
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
@@ -35,3 +39,9 @@ def write_nemo_like_tokenizer(folder, texts=()):
         "tokenizer_class": "PreTrainedTokenizerFast", "bos_token": "<s>", "eos_token": "</s>", "unk_token": "<unk>",
         "added_tokens_decoder": {"3": {"content": "[INST]", "special": True}}, "chat_template": CHAT_TEMPLATE}))
     return folder
+
+
+def nemo_tokenizer_folder(folder, texts=()):
+    """The real tokenizer directory if one is configured, else a synthetic one in ``folder``."""
+    real = os.getenv("ELYRII_TEST_NEMO_TOKENIZER")
+    return Path(real) if real else write_nemo_like_tokenizer(folder, texts)
