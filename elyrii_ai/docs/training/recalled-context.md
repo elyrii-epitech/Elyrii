@@ -42,8 +42,11 @@ context are prepared exactly as before. The loss covers the assistant reply only
 
 ## Review
 
-Rows marked `"reviewed": false` are left out of training with only a warning. Read
-each new row, correct it if needed, then set `reviewed` to `true`. Check that the
+The 54 context rows and the 12 everyday French questions were reviewed on
+26 December 2026.
+
+A new row starts with `"reviewed": false`, and is left out of training with only a
+warning. Read it, correct it if needed, then set `reviewed` to `true`. Check that the
 French is natural, that the reply uses only what the records say, and that the tone
 is right.
 
@@ -57,8 +60,8 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --report_file output/recall-dry-run.json --dry_run
 ```
 
-`curated_rows_in_train` must be 133 once every row is reviewed. Add `--allow_unreviewed_curated` to preview the rows
-before the review; this option only works with `--dry_run`.
+`curated_rows_in_train` must be 133. For rows added later, `--allow_unreviewed_curated`
+shows the result before their review; this option only works with `--dry_run`.
 
 | Dry run at 1,536 tokens, prompt v2, Mistral 7B | Curated rows kept | Train rows | French rows |
 |---|---:|---:|---:|
@@ -141,7 +144,7 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --model_path mistralai/Mistral-Nemo-Instruct-2407 \
   --revision 04d8a90549d23fc6bd7f642064003592df51e9b3 \
   --data_base_dir datasets --output_dir output/nemo-dry-run \
-  --report_file output/nemo-dry-run.json --dry_run --allow_unreviewed_curated
+  --report_file output/nemo-dry-run.json --dry_run
 ```
 
 Two checks need the model itself and are still open: [NeMo base recall](#test-the-nemo-base-first)
