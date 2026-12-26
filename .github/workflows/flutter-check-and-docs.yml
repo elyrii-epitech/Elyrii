@@ -55,8 +55,8 @@ jobs:
             command: flutter build apk --debug --no-pub --dart-define=ELYRII_ENV=development
             artifact: elyrii_app/build/app/outputs/flutter-apk/app-debug.apk
           - target: ios-simulator
-            # Use the same runner image as the iOS integration job.
-            os: macos-15
+            # Keep simulator builds off the ARM64 queue used by iOS integration.
+            os: macos-15-intel
             command: flutter build ios --simulator --debug --no-pub --dart-define=ELYRII_ENV=development
             artifact: elyrii_app/build/ios/iphonesimulator
     runs-on: ${{ matrix.os }}
