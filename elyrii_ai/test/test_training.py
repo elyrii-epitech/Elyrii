@@ -95,6 +95,20 @@ class TrainingTests(unittest.TestCase):
             "Hi there.</s> I am here to listen.</s>",
         )
 
+    def test_context_rows_are_supervised_on_the_reply_only(self):
+        import json
+        from elyrii_ai.training import prepare_data as prepare
+        from elyrii_ai.training.context_prompt import load_context_budget
+        budget = load_context_budget(os.getenv("ELYRII_TEST_TOKENIZER", "elyrii_lora"), local_files_only=True)
+        rows = [json.loads(line) for line in prepare.CURATED_CONTEXT_FILE.read_text(encoding="utf-8").splitlines()]
+        # One stored record holds literal [INST] and [/INST] text, which must not open a target.
+        self.assertTrue(any("[/INST]" in json.dumps(row["context"]) for row in rows))
+        for row in rows:
+            example = prepare.format_curated(row, allow_unreviewed=True)
+            tokens = prepare.tokenize_example(example, self.tokenizer, 4096, budget)
+            labels = self.collator([tokens])["labels"][0]
+            self.assertEqual(self.tokenizer.decode(labels[labels != -100]), row["messages"][1]["content"] + "</s>", row["id"])
+
     def test_padding_is_masked_but_real_eos_is_supervised(self):
         for side in ("left", "right"):
             with self.subTest(side=side):

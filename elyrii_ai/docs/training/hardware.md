@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Initial training sequence budget | 1,024 tokens | 1,024 tokens; increase only after measurement |
+| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; memory not yet verified |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -92,24 +92,57 @@ silently truncating it again.
 
 ```bash
 export MODEL_REVISION=c170c708c41dac9275d15a8fff4eca08d52bab71
-MAX_MODEL_LEN=1024 python -m elyrii_ai.training.prepare_data \
+PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --model_path mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
-  --data_base_dir datasets --output_dir output/prepared-quadro-1024 \
+  --data_base_dir datasets --output_dir output/prepared-1536 \
   --local_files_only
-
-# Bounded smoke: creates a separate adapter; does not replace final_lora.
-python -m elyrii_ai.training.train \
-  --model_id mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
-  --data_dir output/prepared-quadro-1024 --output_dir output/quadro-smoke \
-  --dtype float16 --batch 1 --grad_acc 16 --max_seq_length 1024 \
-  --optim paged_adamw_8bit --max_steps 1 --local_files_only
 ```
 
-For the full run, use a fresh `--output_dir`, omit `--max_steps 1`, and retain the
-bounded sequence/microbatch settings until actual memory use is measured. Keep
-validation batch size one. If the smoke exceeds memory, prepare a new 512-token
-dataset and use `--max_seq_length 512`; gradient accumulation changes effective
-batch size, not activation memory for a single sequence. Inspect changed coverage
+### Smoke-test the longest rows
+
+The default limit rose from 1,024 to 1,536 tokens for the
+[recalled-context rows](recalled-context.md). Activation memory grows with the longest
+row, and **neither host has been measured at this length**. The training split also
+holds about 29% more tokens than before, so expect a longer run.
+
+`--max_steps 1` on the full dataset is not a valid test: it reads 16 random rows, and
+has only about a 14% chance of reading one above 1,400 tokens. Build a small dataset
+from the longest rows instead:
+
+```bash
+PREPARED=output/prepared-1536 SMOKE=output/smoke-1536 python - <<'PY'
+import os
+from pathlib import Path
+from datasets import load_from_disk
+
+source, target = Path(os.environ["PREPARED"]), Path(os.environ["SMOKE"])
+for split, count in (("train", 32), ("val", 8)):
+    rows = load_from_disk(str(source / split))
+    lengths = [len(ids) for ids in rows["input_ids"]]
+    longest = sorted(range(len(rows)), key=lengths.__getitem__, reverse=True)[:count]
+    rows.select(longest).save_to_disk(str(target / split))
+    print(split, count, "rows,", min(lengths[i] for i in longest), "to", max(lengths), "tokens")
+PY
+
+# Creates a separate adapter; does not replace final_lora.
+python -m elyrii_ai.training.train \
+  --model_id mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
+  --data_dir output/smoke-1536 --output_dir output/quadro-smoke \
+  --dtype auto --batch 1 --grad_acc 16 --max_seq_length 1536 \
+  --optim paged_adamw_8bit --max_steps 2 --local_files_only
+```
+
+The two steps read all 32 rows, and the trainer then evaluates the longest validation
+rows. Watch the peak with `nvidia-smi --query-gpu=memory.used --format=csv -l 1`, and
+record it here for each host.
+
+For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
+and keep the microbatch at one. If only the evaluation exceeds memory, pass
+`--eval_batch 1` to `train.py` (its default is 4). If training itself exceeds memory,
+the context rows cannot be used on that host: prepare a new dataset with
+`--skip_curated_context` and `MAX_MODEL_LEN=1024`. The longest plain curated row takes
+770 tokens, so a 512-token dataset is no longer possible. Gradient accumulation changes
+effective batch size, not activation memory for a single sequence. Inspect changed coverage
 and discarded supervision when changing sequence length.
 
 The trainer explicitly enables non-reentrant gradient checkpointing, disables
@@ -125,8 +158,8 @@ mid-run. `--max_steps` is a training-update limit, so accumulation may process
 multiple microbatches even for a one-step smoke.
 
 `run_pipeline.sh` now passes one revision through preprocessing, training and
-evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1024`, `BATCH=1`
-and `GRAD_ACC=16`; `MAX_STEPS=1` permits a bounded training smoke. The wrapper
+evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1536`, `BATCH=1`
+and `GRAD_ACC=16`; `MAX_STEPS=1` checks that the steps run, not that memory suffices. The wrapper
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
 

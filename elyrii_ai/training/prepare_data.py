@@ -13,8 +13,15 @@ Builds the tokenised train/val splits for the Elyrii LoRA from:
 - EmoBench EA and EU, with their choices and answers mapped.
 - Curated French/English examples (``curated/support_examples.jsonl``): crisis
   and self-harm replies with emergency numbers, replying in the user's
-  language, and not inventing memories. Only rows marked ``reviewed: true``
-  train; they always go to train and are repeated ``--curated_repeat`` times.
+  language, not inventing memories, and everyday French questions.
+- Curated context examples (``curated/context_examples.jsonl``): one message
+  answered with recalled context, rendered by production's own composer
+  (``context_prompt.py``). ``--skip_curated_context`` leaves them out, to train
+  the comparison adapter without them.
+
+Only curated rows marked ``reviewed: true`` train. They always go to train and
+are repeated ``--curated_repeat`` times. A curated row that is malformed, a
+duplicate or longer than MAX_MODEL_LEN stops the run: it is never dropped.
 
 Every conversation is trimmed to end on an assistant turn and validated before
 tokenisation. Exact duplicates are dropped, and train/val are split by source
@@ -41,6 +48,7 @@ import json
 import random
 import re
 import statistics
+import sys
 from collections import Counter, defaultdict
 from functools import partial
 from typing import Dict, Any, List, Optional
@@ -61,6 +69,9 @@ from transformers import LlamaTokenizer
 from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
 from elyrii_ai.training.hardware import tokenizer_source
+from elyrii_ai.training.context_prompt import (
+    CONTEXT_WINDOW, RESPONSE_TOKENS, InvalidContext, compose_context_request, context_clock, load_context_budget,
+)
 
 # Load environment variables from .env file
 load_dotenv()
@@ -85,8 +96,10 @@ def example_system_prompt(example: Dict[str, Any]) -> str:
     """The system prompt production would send for this conversation: the
     curated rows carry their language; the public datasets are English."""
     return SYSTEM_PROMPT + LANGUAGE_HINTS.get(example.get("language") or "en", "")
-PREPROCESSING_VERSION = 3
+PREPROCESSING_VERSION = 4
 CURATED_FILE = Path(__file__).with_name("curated") / "support_examples.jsonl"
+CURATED_CONTEXT_FILE = CURATED_FILE.with_name("context_examples.jsonl")
+CURATED_SOURCES = ("curated", "curated_context")
 
 # EmpatheticDialogues emotions where the speaker needs support, rather than
 # chat about good news. Rows with other emotions are left out to rebalance.
@@ -237,9 +250,19 @@ def format_curated(example: Dict[str, Any], *, allow_unreviewed: bool = False) -
         {"role": m.get("role"), "content": m.get("content", "").strip() if isinstance(m.get("content"), str) else m.get("content")}
         for m in messages if isinstance(m, dict)
     ]
-    return {"messages": messages, "group": example.get("group") or example.get("id"),
-            "language": example.get("language"), "category": example.get("category"),
-            "reviewed": example.get("reviewed") is True}
+    result = {"messages": messages, "group": example.get("group") or example.get("id"),
+              "language": example.get("language"), "category": example.get("category"),
+              "reviewed": example.get("reviewed") is True, "curated_id": example.get("id")}
+    if "context" in example:
+        # Production sends earlier turns as continuity records, never as chat turns.
+        if len(messages) != 2:
+            raise InvalidExample("context_row_needs_one_exchange")
+        try:
+            context_clock(example["context"])
+        except InvalidContext as exc:
+            raise InvalidExample(str(exc)) from exc
+        result["context"] = example["context"]
+    return result
 
 
 def format_custom_dataset(example):
@@ -304,14 +327,28 @@ def tokenize_function(
     )
 
 
-def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int) -> Optional[Dict[str, Any]]:
+def render_context_example(example: Dict[str, Any], tokenizer, budget) -> str:
+    """Production's raw context prompt for this message, then the reply and EOS,
+    as render_conversation ends a plain row."""
+    validate_training_messages(example["messages"])
+    query, reply = (m["content"] for m in example["messages"])
+    try:
+        body = compose_context_request(budget, example_system_prompt(example), query, example["context"])
+    except InvalidContext as exc:
+        raise InvalidContext(f"{example.get('curated_id')}: {exc}") from exc
+    return f"{body['prompt']} {reply.strip()}{tokenizer.eos_token}"
+
+
+def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int, budget=None) -> Optional[Dict[str, Any]]:
     """Render and tokenise without cutting a reply: too-long conversations lose
-    their last exchanges instead. Returns None if even one exchange is too long."""
+    their last exchanges instead. Returns None if even one exchange is too long.
+    Rows with a context need ``budget``, production's prompt composer."""
     messages = list(example["messages"])
     system_prompt = example_system_prompt(example)
     shortened = False
     while True:
-        text = render_conversation(messages, tokenizer, system_prompt)
+        text = (render_context_example(example, tokenizer, budget) if example.get("context")
+                else render_conversation(messages, tokenizer, system_prompt))
         ids = tokenizer(text, add_special_tokens=False)["input_ids"]
         if len(ids) <= max_length or len(messages) <= 2:
             break
@@ -321,6 +358,31 @@ def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int) -> Opt
         return None
     return {"input_ids": ids, "attention_mask": [1] * len(ids),
             "messages": messages, "shortened": shortened}
+
+
+def check_curated_rows(reports, accepted, kept) -> None:
+    """Stop if a curated row is malformed or a duplicate. Rows waiting for review
+    are left out on purpose and only logged."""
+    problems = [f"{r['source']} row {d['row_index']}: {d['reason']}"
+                for r in reports if r["source"] in CURATED_SOURCES for d in r["diagnostics"]]
+    kept_ids = {e["example_id"] for e in kept}
+    problems += [f"{e['curated_id']}: duplicate of another row" for e in accepted
+                 if e["source"] in CURATED_SOURCES and e["example_id"] not in kept_ids]
+    if problems:
+        raise ValueError(f"{len(problems)} curated rows would be dropped:\n  " + "\n  ".join(problems))
+
+
+def check_curated_lengths(examples, tokenized, tokenizer, budget, max_length: int) -> None:
+    """Stop if a curated row was dropped or lost an exchange to MAX_MODEL_LEN."""
+    too_long = {}
+    for index, example in enumerate(examples):
+        if example["source"] in CURATED_SOURCES and (
+                index not in tokenized or len(tokenized[index]["messages"]) < len(example["messages"])):
+            too_long[example["curated_id"]] = len(tokenize_example(example, tokenizer, sys.maxsize, budget)["input_ids"])
+    if too_long:
+        raise ValueError(
+            f"{len(too_long)} curated rows are longer than MAX_MODEL_LEN={max_length}. Raise it to at least "
+            f"{max(too_long.values())}, or shorten: " + ", ".join(f"{k} ({v} tokens)" for k, v in too_long.items()))
 
 
 # --------------------------------------------------------------------------- #
@@ -428,6 +490,7 @@ def audit_existing(data_dir: str, tokenizer, system_prompt: str) -> Dict[str, An
 
 def summarize_examples(examples) -> Dict[str, Any]:
     by_source = Counter(e["source"] for e in examples)
+    by_language = Counter(e["language"] for e in examples)
     words = defaultdict(list)
     for e in examples:
         words[e["source"]].extend(word_count(m["content"]) for m in e["messages"] if m["role"] == "assistant")
@@ -436,6 +499,8 @@ def summarize_examples(examples) -> Dict[str, Any]:
         "rows": len(examples),
         "rows_by_source": dict(by_source),
         "share_of_rows": {k: round(v / max(1, len(examples)), 4) for k, v in by_source.items()},
+        "rows_by_language": dict(by_language),
+        "share_of_rows_by_language": {k: round(v / max(1, len(examples)), 4) for k, v in by_language.items()},
         "share_of_assistant_words": {k: round(sum(v) / total_words, 4) for k, v in words.items()},
         "median_reply_words_by_source": {k: statistics.median(v) for k, v in words.items() if v},
     }
@@ -472,6 +537,10 @@ def main():
     parser.add_argument("--revision", help="Pinned tokenizer revision shared with training/evaluation")
     parser.add_argument("--local_files_only", action="store_true", help="Use cached/local tokenizer files only")
     parser.add_argument("--curated_file", default=str(CURATED_FILE), help="Curated FR/EN examples (JSONL)")
+    parser.add_argument("--curated_context_file", default=str(CURATED_CONTEXT_FILE),
+                        help="Curated FR/EN examples with recalled context (JSONL)")
+    parser.add_argument("--skip_curated_context", action="store_true",
+                        help="Leave the context examples out, to train the adapter they are compared with.")
     parser.add_argument("--allow_unreviewed_curated", action="store_true",
                         help="Include curated rows not marked reviewed=true. Dry runs only.")
     parser.add_argument("--curated_repeat", type=int, default=12, help="Times each curated example appears in train.")
@@ -505,6 +574,9 @@ def main():
         ("curated", Path(args.curated_file),
          partial(format_curated, allow_unreviewed=args.allow_unreviewed_curated)),
     ]
+    if not args.skip_curated_context:
+        source_specs.append(("curated_context", Path(args.curated_context_file),
+                             partial(format_curated, allow_unreviewed=args.allow_unreviewed_curated)))
     examples, reports = [], []
     for source, path, formatter in source_specs:
         if not path.is_file():
@@ -518,12 +590,14 @@ def main():
         logger.info("%s: %s accepted rows, %s rejected, %s excluded, %s examples",
                     source, report['accepted_rows'], report['rejected_rows'],
                     report['excluded_rows'], report['accepted_examples'])
-    curated_report = next(r for r in reports if r["source"] == "curated")
-    if curated_report["exclusion_reasons"].get("not_reviewed"):
-        logger.warning("%d curated rows are not marked reviewed=true and were left out. Review %s.",
-                       curated_report["exclusion_reasons"]["not_reviewed"], args.curated_file)
+    for report in reports:
+        if report["source"] in CURATED_SOURCES and report["exclusion_reasons"].get("not_reviewed"):
+            logger.warning("%d %s rows are not marked reviewed=true and were left out. Review %s.",
+                           report["exclusion_reasons"]["not_reviewed"], report["source"], report["path"])
 
-    examples, duplicates = deduplicate(examples)
+    accepted = examples
+    examples, duplicates = deduplicate(accepted)
+    check_curated_rows(reports, accepted, examples)
     ed = sorted((e for e in examples if e["source"] == "empathetic_dialogues"), key=lambda e: e["example_id"])
     ed_dropped_over_cap = 0
     if 0 <= args.ed_max_conversations < len(ed):
@@ -534,11 +608,11 @@ def main():
         raise ValueError("No usable training examples")
     merged_groups = merge_split_groups(examples)
     indices = grouped_split_indices(examples, args.val_fraction, args.seed,
-                                    key="split_group", train_only_sources={"curated"})
+                                    key="split_group", train_only_sources=set(CURATED_SOURCES))
 
+    tokenizer_dir = tokenizer_source(args.model_path, args.revision, args.local_files_only)
     tokenizer = LlamaTokenizer.from_pretrained(
-        tokenizer_source(args.model_path, args.revision, args.local_files_only),
-        use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
+        tokenizer_dir, use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
     )
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -549,18 +623,24 @@ def main():
         logger.info("Auditing existing processed data in %s", args.audit_existing)
         report["before"] = audit_existing(args.audit_existing, tokenizer, SYSTEM_PROMPT)
 
+    budget = (load_context_budget(tokenizer_dir, local_files_only=True, token=HF_TOKEN)
+              if any(e.get("context") for e in examples) else None)
     # Validate, render and tokenise. Every example is checked again at the
     # template boundary.
     tokenized, dropped_too_long, shortened = {}, Counter(), Counter()
     for index, example in enumerate(tqdm(examples, desc="Rendering and tokenising")):
-        row = tokenize_example(example, tokenizer, MAX_LENGTH)
+        row = tokenize_example(example, tokenizer, MAX_LENGTH, budget)
         if row is None:
             dropped_too_long[example["source"]] += 1
             continue
         shortened[example["source"]] += row.pop("shortened")
         tokenized[index] = row
+    check_curated_lengths(examples, tokenized, tokenizer, budget, MAX_LENGTH)
+    longest = defaultdict(int)
+    for index, row in tokenized.items():
+        longest[examples[index]["source"]] = max(longest[examples[index]["source"]], len(row["input_ids"]))
     splits = {split: [i for i in selected if i in tokenized] for split, selected in indices.items()}
-    curated_train = [i for i in splits["train"] if examples[i]["source"] == "curated"]
+    curated_train = [i for i in splits["train"] if examples[i]["source"] in CURATED_SOURCES]
     splits["train"] = splits["train"] + curated_train * max(0, args.curated_repeat - 1)
     val_eval_positions = stratified_subset([examples[i]["source"] for i in splits["val"]],
                                            args.val_eval_size, args.seed)
@@ -582,12 +662,15 @@ def main():
         "split_groups_in_both_train_and_val": len(train_groups & val_groups),
         "dropped_too_long": dict(dropped_too_long),
         "shortened_to_fit_max_length": dict(shortened),
+        "longest_row_tokens": dict(longest),
         "curated_rows_in_train": len(curated_train),
+        "curated_rows_by_category": dict(Counter(examples[i]["category"] for i in curated_train)),
         "curated_repeat": args.curated_repeat,
     }
     for split in ("train", "val"):
         report[split] = summarize_examples(
-            [{"source": examples[i]["source"], "messages": tokenized[i]["messages"]} for i in splits[split]])
+            [{"source": examples[i]["source"], "language": examples[i].get("language") or "en",
+              "messages": tokenized[i]["messages"]} for i in splits[split]])
     report["val_eval_rows"] = len(splits["val_eval"])
     logger.info("Auditing the new split")
     report["after"] = audit_split(rows_for("train"), rows_for("val"), tokenizer, SYSTEM_PROMPT,
@@ -604,7 +687,8 @@ def main():
         def git(*arguments):
             return subprocess.check_output(['git', *arguments], cwd=project, text=True).strip()
 
-        code_files = [Path(__file__), Path(__file__).with_name('preprocessing.py')]
+        code_files = [Path(__file__), Path(__file__).with_name('preprocessing.py'),
+                      Path(__file__).with_name('context_prompt.py'), project / 'elyrii_ai' / 'chat_context.py']
         manifest = {
             'preprocessing_version': PREPROCESSING_VERSION, 'status': 'complete',
             'git_revision': git('rev-parse', 'HEAD'), 'git_dirty': bool(git('status', '--porcelain')),
@@ -615,9 +699,11 @@ def main():
             'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
             'prompt_version': PROMPT_VERSION, 'language_hints': LANGUAGE_HINTS,
             'system_prompt_placement': 'system_message_in_last_user_turn',
+            'context_prompt': {'composer': 'chat_context.NativePromptBudget.compose', 'window': CONTEXT_WINDOW,
+                               'response_tokens': RESPONSE_TOKENS} if budget else None,
             'max_length': MAX_LENGTH, 'truncation': False,
             'split': {'method': 'seeded_source_group_merged_by_opening', 'seed': args.seed,
-                      'validation_group_fraction': args.val_fraction, 'train_only_sources': ['curated'],
+                      'validation_group_fraction': args.val_fraction, 'train_only_sources': list(CURATED_SOURCES),
                       'train_examples': len(splits['train']), 'val_examples': len(splits['val']),
                       'val_eval_examples': len(splits['val_eval'])},
             'accepted_examples': len(examples), 'empty_assistant_targets': 0,
@@ -633,8 +719,9 @@ def main():
             }).save_to_disk(str(output / split))
             with (output / f"{split}_messages.jsonl").open("w", encoding="utf-8") as handle:
                 for i in splits[split]:
+                    context = {"context": examples[i]["context"]} if examples[i].get("context") else {}
                     handle.write(json.dumps({"example_id": examples[i]["example_id"], "source": examples[i]["source"],
-                                             "messages": tokenized[i]["messages"]}, ensure_ascii=False) + "\n")
+                                             **context, "messages": tokenized[i]["messages"]}, ensure_ascii=False) + "\n")
         with (output / 'example_provenance.jsonl').open('w') as handle:
             for split in ("train", "val", "val_eval"):
                 for i in splits[split]:

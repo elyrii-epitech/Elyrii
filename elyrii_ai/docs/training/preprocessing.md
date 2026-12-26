@@ -1,4 +1,26 @@
-# Training preprocessing v2
+# Training preprocessing
+
+The current preprocessing version is **4**. The sections on EmoBench and row validation
+below were written for version 2. Since version 3, ESConv and EmpatheticDialogues rows
+are also repaired or filtered; `prepare_report.json` counts each repair and exclusion.
+
+## Curated examples
+
+Version 4 reads two curated files. `support_examples.jsonl` holds plain conversations,
+and `context_examples.jsonl` holds questions asked with recalled context, rendered by
+the production composer. Both go to the training split only, and each row is repeated
+12 times (`--curated_repeat`). See [recalled-context examples](recalled-context.md).
+
+- Rows not marked `"reviewed": true` are left out with a warning.
+- A malformed, duplicate or too long curated row stops the run, and so does one that
+  would lose an exchange. The error names the rows. Other sources are still shortened or
+  dropped, and counted.
+- `--skip_curated_context` leaves the context rows out, for a comparison adapter.
+- `prepare_report.json` gives rows per language, the longest row per source and the
+  curated rows per category.
+
+Set `MAX_MODEL_LEN` (at least 1,428 with the context rows) and `PROMPT_VERSION=2` when
+you call `prepare_data.py` yourself. `run_pipeline.sh` sets 1,536 and 2.
 
 EmoBench EA and EU have different schemas. Preprocessing now selects tasks explicitly and rejects missing choices or empty assistant targets before tokenization. Raw datasets and trained adapters are never modified by this command.
 
