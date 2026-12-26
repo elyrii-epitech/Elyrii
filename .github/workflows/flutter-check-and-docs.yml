@@ -55,7 +55,8 @@ jobs:
             command: flutter build apk --debug --no-pub --dart-define=ELYRII_ENV=development
             artifact: elyrii_app/build/app/outputs/flutter-apk/app-debug.apk
           - target: ios-simulator
-            os: macos-latest
+            # Use the same runner image as the iOS integration job.
+            os: macos-15
             command: flutter build ios --simulator --debug --no-pub --dart-define=ELYRII_ENV=development
             artifact: elyrii_app/build/ios/iphonesimulator
     runs-on: ${{ matrix.os }}
