@@ -147,7 +147,7 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --report_file output/nemo-dry-run.json --dry_run
 ```
 
-GPU memory at 1,536 tokens is still open. For the model's own replies, see
+GPU memory for NeMo at 1,536 tokens is still open. For the model's own replies, see
 [NeMo base recall](#nemo-base-recall).
 
 ### What production would need to serve NeMo

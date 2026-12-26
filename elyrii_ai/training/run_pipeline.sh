@@ -70,9 +70,9 @@ EVAL_STEPS="${EVAL_STEPS:-200}"
 EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-2}"
 COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
 # The curated context rows take up to 1,428 tokens; prepare_data.py stops if one
-# does not fit. GPU memory at this length is NOT yet verified on the 15 GiB Turing
-# and 16 GiB Blackwell hosts: run the longest-row smoke test in docs/training/hardware.md
-# first. MAX_STEPS=1 is not enough, it rarely reads a long row.
+# does not fit. GPU memory at this length is measured only for the 7B on the 16 GiB
+# Blackwell host. On the 15 GiB Turing host, run the longest-row smoke test in
+# docs/training/hardware.md first. MAX_STEPS=1 is not enough, it rarely reads a long row.
 export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1536}"
 # Set to 1 to train the comparison adapter, without the curated context rows.
 SKIP_CURATED_CONTEXT="${SKIP_CURATED_CONTEXT:-0}"

@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; memory not yet verified |
+| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) for the 7B |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -100,10 +100,10 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
 
 ### Smoke-test the longest rows
 
-The default limit rose from 1,024 to 1,536 tokens for the
-[recalled-context rows](recalled-context.md). Activation memory grows with the longest
-row, and **neither host has been measured at this length**. The training split also
-holds about 29% more tokens than before, so expect a longer run.
+The default limit rose from 1,024 to 1,536 tokens, which the
+[recalled-context rows](recalled-context.md) need: they take up to 1,428 tokens with the
+7B. Activation memory grows with the longest row, so test that row before a long run. The
+context and everyday rows also add about 31% more training tokens, so expect a longer run.
 
 `--max_steps 1` on the full dataset is not a valid test: it reads 16 random rows, and
 has only about a 14% chance of reading one above 1,400 tokens. Build a small dataset
@@ -136,14 +136,28 @@ The two steps read all 32 rows, and the trainer then evaluates the longest valid
 rows. Watch the peak with `nvidia-smi --query-gpu=memory.used --format=csv -l 1`, and
 record it here for each host.
 
+### Measured training memory
+
+| Model | Host | Limit | Peak memory |
+|---|---|---:|---|
+| Mistral 7B v0.3 | RTX 5080 | 1,536 | 8,154 MiB for the training process |
+| Mistral 7B v0.3 | Quadro RTX 5000 VM | 1,536 | Not measured |
+| Mistral NeMo 12B | Either host | 1,536 | Not measured |
+
+The RTX 5080 run is the smoke test above, on 26 December 2026: BF16, training rows of
+1,240 to 1,536 tokens, then validation rows of up to 1,226 tokens with `--eval_batch 4`.
+The peak came from the evaluation. Desktop programs used about 1,100 MiB more, for
+9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
+so this figure does not replace a run there.
+
 For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
 and keep the microbatch at one. If only the evaluation exceeds memory, pass
 `--eval_batch 1` to `train.py` (its default is 4). If training itself exceeds memory,
 the context rows cannot be used on that host: prepare a new dataset with
-`--skip_curated_context` and `MAX_MODEL_LEN=1024`. The longest plain curated row takes
-770 tokens, so a 512-token dataset is no longer possible. Gradient accumulation changes
-effective batch size, not activation memory for a single sequence. Inspect changed coverage
-and discarded supervision when changing sequence length.
+`--skip_curated_context` and `MAX_MODEL_LEN=1024`. Do not go down to 512 tokens: every
+curated row is longer than that. Gradient accumulation changes effective batch size, not
+activation memory for a single sequence. Inspect changed coverage and discarded
+supervision when changing sequence length.
 
 The trainer explicitly enables non-reentrant gradient checkpointing, disables
 KV caching and TF32, uses loss-only validation, and keeps data-loader workers at
