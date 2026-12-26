@@ -50,7 +50,11 @@ results remain subject to #233/#230 revision and forgetting checks.
 Attributed payloads carry source kind, ID, revision and original `observedAt`, plus
 origin and any supported `eventAt`, calendar `eventDate`, `temporalExpression` and
 source timezone. Observation time and event time are distinct. Source timestamps
-are formatted in SQL to retain database precision. The bridge independently checks
+are formatted in SQL to retain database precision. In the prompt they appear in the
+source timezone, so the original calendar day is visible. When `eventDate` is resolved,
+the bridge omits `temporalExpression`: a bare "yesterday" was read as relative to the
+chat. Unresolved expressions are kept and count from the record's own date.
+See [prompt dates](context-rollout.md#prompt-dates). The bridge independently checks
 journal rollout, ownership, lifecycle dates and matching typed source fields, then
 whitelists attributed data. Raw extraction quotes and journal bodies are not copied
 into the generation prompt.
@@ -205,7 +209,21 @@ fail under either prompt, including the plain cooking question, with denied acce
 the supplied context and some incoherent replies. With v1, 4 of 20 sampled replies to
 French messages were in English; with v2, none were.
 
-**Recall remains disabled.** Before the next run, tell the model the current date,
-stop passing bare relative expressions such as "yesterday", and add context-grounded
-examples (especially French) to the training data. Deploy this adapter only with
-`PROMPT_VERSION=2`.
+**Recall remains disabled.** Deploy this adapter only with `PROMPT_VERSION=2`.
+
+### Date handling follow-up (2026-12-26)
+
+The prompt did not state the current date and passed bare words such as "yesterday".
+Both are fixed (see [prompt dates](context-rollout.md#prompt-dates)). The
+[before/after comparison](context-date-evaluation.json) samples the four graduation
+cases 15 times each on the trained adapter with prompt v2:
+
+| Date handling | Replies | Correct date or age | Misdated |
+| --- | --- | --- | --- |
+| Before | 60 | 1 | 8 |
+| After | 60 | 15 | 0 |
+
+This removes misdating but does not make recall reliable: most replies still omit the
+date, French remains weak, and the eight temperature-0 cases still give 3 pass,
+1 partial, 4 fail. The next step is context-grounded training examples, especially
+in French. The graded trained-adapter report above predates this fix.

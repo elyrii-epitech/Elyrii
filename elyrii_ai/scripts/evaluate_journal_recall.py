@@ -18,7 +18,7 @@ from elyrii_ai.lora_runtime import load_bundle
 from elyrii_ai.lora_evaluation import verify_loaded_adapter, generate
 
 def production_prompt(version, query):
-    """The Kafka bridge's system prompt: no evaluation-only language or date line."""
+    """The Kafka bridge's system prompt: no evaluation-only language or date line (compose adds the date)."""
     return get_system_prompt(version) + get_language_hints(version).get(reply_language(query), '')
 
 async def evaluate(args):
@@ -47,7 +47,7 @@ async def evaluate(args):
                 response = case['response']
                 identity = {key:response[key] for key in ['userId','conversationId','sourceMessageId']}
                 sections = safe_sections(response, identity, now)
-                body, counts = budget.compose(production_prompt(args.prompt_version, response['query']), response['query'], sections, now)
+                body, counts = budget.compose(production_prompt(args.prompt_version, response['query']), response['query'], sections, now, response.get('timezone'))
                 body['options'].update({'temperature':0, 'seed':231})
                 started = time.monotonic()
                 if adapter:
