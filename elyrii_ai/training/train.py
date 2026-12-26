@@ -20,6 +20,7 @@ adapter whose lora_B tensors are all zero is ever saved.
 """
 
 import os, torch, argparse
+import hashlib
 import json
 import numpy as np
 import logging
@@ -313,6 +314,18 @@ def fixed_eval_subset(data_dir: str, val_ds, size: int, seed: int):
     return subset.select(sorted(range(len(subset)), key=lengths.__getitem__))
 
 
+def data_identity(data_dir: str) -> Dict[str, Any]:
+    """Which prepared data this run used, so run_sweep.sh and the gate can tell runs apart."""
+    path = os.path.join(data_dir, "preprocessing_manifest.json")
+    if not os.path.isfile(path):
+        return {"manifest_sha256": None, "prompt_version": None}
+    with open(path, "rb") as stream:
+        content = stream.read()
+    # Manifests older than prompt_version were always prepared with v1.
+    return {"manifest_sha256": hashlib.sha256(content).hexdigest(),
+            "prompt_version": json.loads(content).get("prompt_version", 1)}
+
+
 def parse_args() -> argparse.Namespace:
     """Parses command-line arguments for training configuration."""
     parser = argparse.ArgumentParser(description="Fine-tune a Mistral model for Elyrii using QLoRA")
@@ -602,6 +615,7 @@ def main():
 
     summary = {
         "config": {**vars(args), "lora_scale": args.lora_alpha / args.lora_r, "target_modules": target_modules},
+        "data": data_identity(args.data_dir),
         "train_rows": len(train_ds),
         "eval_rows": len(eval_ds),
         "global_step": trainer.state.global_step,

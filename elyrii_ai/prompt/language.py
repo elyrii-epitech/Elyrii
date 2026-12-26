@@ -4,29 +4,43 @@ Dependency-free: used by kafka_bridge (production), prepare_data (training
 rows) and the behaviour gate, so all three send the same hint.
 """
 import re
-from typing import Optional
+from typing import Iterable, Optional
 
 LANGUAGE_NAMES = {"fr": "French", "en": "English"}
 
+# Words both languages use ("me", "on", "comment", "plus") are in neither list.
 _FR_WORDS = {
     "je", "tu", "vous", "il", "elle", "nous", "le", "la", "les", "un", "une", "des", "du", "de", "et",
     "est", "pas", "que", "qui", "pour", "avec", "ce", "ça", "cela", "mais", "très", "ton", "ta", "tes",
     "mon", "ma", "mes", "ne", "dans", "sur", "au", "aux", "si", "es", "suis", "peux", "veux", "moi",
     "toi", "votre", "vos", "ou", "où", "comme", "aussi", "quelqu'un", "parce", "être", "avoir",
+    "merci", "bonjour", "salut", "bonsoir", "oui", "quoi", "pourquoi", "rien", "trop", "bien", "mal",
+    "peur", "triste", "seul", "seule", "envie", "marre", "mourir", "vivre", "vie", "sais", "sens",
+    "fatigué", "fatiguée", "ai", "va", "vais", "cette", "tout", "personne", "jamais", "encore",
 }
 _EN_WORDS = {
     "the", "and", "you", "is", "are", "to", "of", "that", "it", "i", "my", "your", "not", "for",
-    "with", "this", "what", "have", "can", "be", "if", "me", "do", "it's", "i'm", "you're", "about",
+    "with", "this", "what", "have", "can", "be", "if", "do", "it's", "i'm", "you're", "about",
     "there", "feel", "feeling", "would", "could", "will", "someone", "right", "now", "here", "so",
+    "want", "don't", "can't", "won't", "didn't", "isn't", "i've", "i'll", "i'd", "that's", "c'mon", "am", "was",
+    "hi", "hello", "hey", "yes", "thanks", "thank", "please", "help", "how", "why", "but", "just", "really",
+    "sad", "tired", "scared", "alone", "hate", "hurt", "die", "dying", "life", "myself", "nobody", "loves",
+    "everything", "nothing", "anymore", "again", "stop", "we", "they", "he", "she", "in", "no", "good", "bad",
 }
 
 
 def detect_language(text: str) -> str:
-    """Rough fr/en detector from function words: "fr", "en", "mixed" or "unknown"."""
-    words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", text.lower())
-    fr = sum(w in _FR_WORDS or bool(re.match(r"^(j|c|n|l|d|qu|m|t|s)'", w)) for w in words)
+    """Rough fr/en detector from common words: "fr", "en", "mixed" or "unknown".
+
+    Short messages count too ("I want to die", "je veux mourir"): one known word
+    is enough when nothing points to the other language.
+    """
+    # Phone keyboards type a curly apostrophe.
+    words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", text.lower().replace("’", "'"))
     en = sum(w in _EN_WORDS for w in words)
-    if fr + en < 3:
+    fr = sum(w not in _EN_WORDS and (w in _FR_WORDS or bool(re.match(r"^(j|c|n|l|d|qu|m|t|s)'", w)))
+             for w in words)
+    if not fr and not en:
         return "unknown"
     if fr >= 2 * en:
         return "fr"
@@ -44,11 +58,15 @@ def normalize_language(value) -> Optional[str]:
                  or value.startswith(code + "_")), None)
 
 
-def reply_language(message: str, setting=None) -> Optional[str]:
-    """The message's own language when it is clear, else the user's app setting.
+def reply_language(message: str, setting=None, earlier: Iterable[str] = ()) -> Optional[str]:
+    """The message's own language when it is clear, else that of the user's latest
+    clear earlier message, else the user's app setting.
 
-    A French-app user who writes in English gets English; a short message
-    ("ok", "merci") falls back to the setting.
+    A French-app user who writes in English gets English, and still does when
+    they then answer "ok". ``earlier`` is the user's own messages, oldest first.
     """
-    detected = detect_language(message) if isinstance(message, str) else "unknown"
-    return detected if detected in LANGUAGE_NAMES else normalize_language(setting)
+    for text in (message, *reversed(list(earlier))):
+        detected = detect_language(text) if isinstance(text, str) else "unknown"
+        if detected in LANGUAGE_NAMES:
+            return detected
+    return normalize_language(setting)

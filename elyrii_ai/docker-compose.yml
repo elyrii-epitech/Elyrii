@@ -61,6 +61,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - AI_BASE_URL=http://host.docker.internal:11434
       - AI_MODEL=${AI_MODEL:-mistral}
+      # Must match the prompt version the served adapter was trained with.
+      - PROMPT_VERSION=${PROMPT_VERSION:-1}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - CHAT_TOKENIZER_DIR=/generation-tokenizer

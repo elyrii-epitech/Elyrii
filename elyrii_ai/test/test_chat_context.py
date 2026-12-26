@@ -116,7 +116,7 @@ class PromptTests(unittest.TestCase):
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):
     async def exercise(self, enabled, refresh_status=200, fresh=None, window=4096, message="CURRENT_UNIQUE", envelope=True, queued_sections=None, chat_status=200,
-                       language=None, hints=None):
+                       language=None, hints=None, history=None):
         bridge = object.__new__(AiBridge)
         bridge.context_enabled = enabled; bridge.budget = budget(window); bridge.system_prompt = "Trusted instructions"
         bridge.language_hints = hints or {}
@@ -130,7 +130,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 transport=httpx.MockTransport(lambda _: httpx.Response(refresh_status, json=fresh or {}))) as context_client:
             bridge.client = client; bridge.context_client = context_client
             data = {"userId": "owner", "conversationId": "a", "sourceMessageId": "current", "message": message,
-                    "history": [{"role": "user", "message": "STALE_HISTORY"}]}
+                    "history": history if history is not None else [{"role": "user", "message": "STALE_HISTORY"}]}
             if language: data["language"] = language
             if envelope: data["context"] = {"version": 1, "ticket": "ticket", "sections": queued_sections if queued_sections is not None else {"secret": "STALE_CONTEXT"}}
             await bridge.process_message(data, "request")
@@ -153,6 +153,10 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(system.startswith("Trusted instructions"))
                 if expected: self.assertTrue(system.endswith(expected))
                 else: self.assertEqual(system, "Trusted instructions")
+        # "ok" in an English conversation stays English although the app setting is French.
+        calls, _ = await self.exercise(False, message="ok", language="fr", hints=hints, history=[
+            {"role": "user", "message": "I feel really sad today"}, {"role": "ai", "message": "Je suis là pour toi."}])
+        self.assertTrue(calls[0][1]["messages"][0]["content"].endswith("Reply in English."))
         fresh = {"version": 1, "userId": "owner", "conversationId": "a", "sourceMessageId": "current", "query": "CURRENT_UNIQUE", "sections": None}
         calls, _ = await self.exercise(True, fresh=fresh, language="en", hints=hints)
         prompt = next(body["prompt"] for path, body in calls if path == "/api/generate")

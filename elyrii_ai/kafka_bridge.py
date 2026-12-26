@@ -67,7 +67,7 @@ class AiBridge:
 
         await self.consumer.start()
         await self.producer.start()
-        logger.info(f"Kafka bridge started. Using AI at {AI_BASE_URL} with model {AI_MODEL}")
+        logger.info(f"Kafka bridge started. Using AI at {AI_BASE_URL} with model {AI_MODEL}, prompt v{PROMPT_VERSION}")
 
         try:
             async for msg in self.consumer:
@@ -93,8 +93,10 @@ class AiBridge:
 
         if not user_id or not message:
             return
-        # The message's own language when clear, else the user's app language setting.
-        system_prompt = self.system_prompt + self.language_hints.get(reply_language(message, data.get("language")), "")
+        # The message's own language when clear, else the conversation's, else the app language setting.
+        earlier = [h.get("message") for h in history or [] if isinstance(h, dict) and h.get("role") == "user"]
+        language = reply_language(message, data.get("language"), earlier)
+        system_prompt = self.system_prompt + self.language_hints.get(language, "")
 
         started = time.monotonic()
         async def publish(text, outcome="reply"):

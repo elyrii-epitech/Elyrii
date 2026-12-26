@@ -51,8 +51,36 @@ for config in "${CONFIGS[@]}"; do
     out="$SWEEP_DIR/sweep_$config"
     RUNS+=("$out")
     if [ -f "$out/training_summary.json" ]; then
+        # Only reuse a run trained on this data with this base model.
+        if ! python - "$out/training_summary.json" "$PROCESSED_DATA_DIR/preprocessing_manifest.json" \
+            "$MODEL_PATH" "$EVAL_MODEL_REVISION" "${LR[$config]}" "${PRESET[$config]}" <<'PY'
+import hashlib, json, sys
+summary_file, manifest, model, revision, lr, preset = sys.argv[1:]
+summary = json.load(open(summary_file))
+trained = summary.get("config", {})
+wanted = {
+    "prepared data": ((summary.get("data") or {}).get("manifest_sha256"),
+                      hashlib.sha256(open(manifest, "rb").read()).hexdigest()),
+    "base model": (trained.get("model_id"), model),
+    "base revision": (trained.get("revision") or "", revision),
+    "learning rate": (trained.get("lr"), float(lr)),
+    "target preset": (trained.get("target_preset"), preset),
+}
+different = [name for name, (old, new) in wanted.items() if old != new]
+if different:
+    sys.exit("trained with a different " + ", ".join(different))
+PY
+        then
+            echo "❌ $out holds another run (see above). Set SWEEP_DIR to a new directory, or move it away."
+            exit 1
+        fi
         echo "⏭️  $config already trained in $out"
         continue
+    fi
+    if compgen -G "$out/checkpoint-*" > /dev/null; then
+        echo "❌ $out holds checkpoints of an unfinished run, which the gate would also serve."
+        echo "   Set SWEEP_DIR to a new directory, or move it away."
+        exit 1
     fi
     echo "==== Sweep $config: lr ${LR[$config]}, ${PRESET[$config]} ===="
     python elyrii_ai/training/train.py \
@@ -74,7 +102,7 @@ for config in "${CONFIGS[@]}"; do
 done
 
 if [ "${SKIP_GATE:-0}" = "1" ]; then
-    echo "SKIP_GATE=1: not gating. Later: python -m elyrii_ai.training.ollama_gate --runs ${RUNS[*]}"
+    echo "SKIP_GATE=1: not gating. Later: PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --runs ${RUNS[*]}"
     exit 0
 fi
 python -m elyrii_ai.training.ollama_gate \

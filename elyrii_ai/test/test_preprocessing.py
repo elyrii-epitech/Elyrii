@@ -151,6 +151,15 @@ class SplitTests(unittest.TestCase):
             indices=grouped_split_indices(examples,0.5,seed,key='split_group',train_only_sources={'curated'})
             self.assertIn(10,indices['train'])
 
+    def test_groups_sharing_an_opening_with_curated_rows_stay_in_train(self):
+        examples=[self.example(i,f'g{i}',f'O{i}') for i in range(10)]+[self.example(99,'c','O3','curated')]
+        merge_split_groups(examples)
+        for seed in range(20):
+            indices=grouped_split_indices(examples,0.5,seed,key='split_group',train_only_sources={'curated'})
+            groups={s:{examples[i]['split_group'] for i in ids} for s,ids in indices.items()}
+            self.assertFalse(groups['train']&groups['val'],seed)
+            self.assertIn(3,indices['train'])
+
     def test_eval_subset_is_fixed_and_source_proportional(self):
         sources=['a']*300+['b']*100
         subset=stratified_subset(sources,200,42)

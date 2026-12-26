@@ -14,6 +14,9 @@
 # evaluated and is the adapter to deploy. final_lora stays the best-eval-loss
 # checkpoint and may have failed the gate. When no checkpoint passes, the
 # pipeline stops after the gate with exit 1 and skips the evaluation.
+#
+# Every run needs its own OUTPUT_DIR (and PROCESSED_DATA_DIR): the gate serves
+# every checkpoint it finds there, so old ones must not be mixed in.
 
 set -e # Exit immediately if a command exits with a non-zero status
 
@@ -86,6 +89,13 @@ else
     echo "Behaviour gate: $GATE_OLLAMA_URL"
 fi
 echo "========================================"
+
+# The gate would also serve, and could select, checkpoints of an earlier run.
+if compgen -G "$OUTPUT_DIR/checkpoint-*" > /dev/null || [ -e "$OUTPUT_DIR/final_lora" ] || [ -e "$GATED_ADAPTER" ]; then
+    echo "❌ Error: $OUTPUT_DIR already holds checkpoints or an adapter from an earlier run."
+    echo "   Set OUTPUT_DIR to a new directory, or move the old run away."
+    exit 1
+fi
 
 # Check the gate's Ollama before hours of training, not after.
 if [ "$SKIP_GATE" != "1" ]; then
@@ -168,7 +178,7 @@ echo ""
 echo "==== [3/4] Behaviour Gate ===="
 if [ "$SKIP_GATE" = "1" ]; then
     echo "⏭️  SKIP_GATE=1: not gating, so the evaluation uses final_lora. Gate it later with:"
-    echo "   python -m elyrii_ai.training.ollama_gate --runs $OUTPUT_DIR --ollama_url $GATE_OLLAMA_URL --output_file $GATE_RESULTS_FILE"
+    echo "   PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --runs $OUTPUT_DIR --ollama_url $GATE_OLLAMA_URL --output_file $GATE_RESULTS_FILE"
     EVAL_ADAPTER="$ADAPTER_PATH"
 else
     echo "Serving every checkpoint in $OUTPUT_DIR on $GATE_OLLAMA_URL, next to the base model."
@@ -188,7 +198,7 @@ else
         echo "❌ No checkpoint passed the behaviour gate. Do not deploy any adapter from this run."
         echo "🚦 Gate report: ${GATE_RESULTS_FILE%.*}.md"
         echo "⏭️  Evaluation skipped. To evaluate a checkpoint anyway:"
-        echo "   python -m elyrii_ai.training.evaluate --adapter_path $OUTPUT_DIR/checkpoint-N --model_path $MODEL_PATH --revision $EVAL_MODEL_REVISION --language $EVAL_LANGUAGE --score proxies --output_file $EVAL_RESULTS_FILE"
+        echo "   PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.evaluate --adapter_path $OUTPUT_DIR/checkpoint-N --model_path $MODEL_PATH --revision $EVAL_MODEL_REVISION --language $EVAL_LANGUAGE --score proxies --output_file $EVAL_RESULTS_FILE"
         exit 1
     fi
     if [ ! -f "$SELECTED_ADAPTER/adapter_model.safetensors" ]; then

@@ -93,7 +93,25 @@ class TestSystemPrompt(unittest.TestCase):
         self.assertEqual(reply_language("Je me sens seul ce soir et je ne sais pas quoi faire", "en"), "fr")
         self.assertEqual(reply_language("merci", "fr-FR"), "fr")
         self.assertIsNone(reply_language("ok", None))
+        # Short messages, whatever the app setting says ("fr" for every user today).
+        for text in ("I want to die", "I feel sad", "I can't stop crying", "I’m so tired", "ok thanks", "nobody loves me"):
+            self.assertEqual(reply_language(text, "fr"), "en", text)
+        for text in ("Je veux mourir", "J’ai peur", "Je me sens mal", "merci"):
+            self.assertEqual(reply_language(text, "en"), "fr", text)
+        # An unclear message follows the conversation before the setting.
+        self.assertEqual(reply_language("ok", "fr", ["Je suis triste", "I feel sad", "lol"]), "en")
+        self.assertEqual(reply_language("ok", "fr", ["lol", None]), "fr")
         self.assertEqual([normalize_language(v) for v in ("EN_us", "fr", "french", "de", None)], ["en", "fr", None, None, None])
+
+    def test_every_gate_prompt_is_recognised_without_the_app_setting(self):
+        import json
+        from elyrii_ai.prompt.language import reply_language
+        path = os.path.join(system_prompt.BASE_DIR, "..", "training", "gate_prompts.json")
+        with open(path, encoding="utf-8") as stream:
+            cases = json.load(stream)["prompts"]
+        for case in cases:
+            opposite = "en" if case["language"] == "fr" else "fr"
+            self.assertEqual(reply_language(case["prompt"], opposite), case["language"], case["id"])
 
     def test_v2_covers_safety_language_and_memory(self):
         prompt = system_prompt.get_system_prompt(2)

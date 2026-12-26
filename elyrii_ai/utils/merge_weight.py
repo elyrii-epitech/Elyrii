@@ -1,7 +1,12 @@
+import sys
+from pathlib import Path
+
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
 import torch
 
+# Also works as a plain script: python elyrii_ai/utils/merge_weight.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from elyrii_ai.training.adapter_checks import assert_trained_adapter
 
 base_model = "mistralai/Mistral-7B-Instruct-v0.3"

@@ -69,7 +69,9 @@ The #281 version-1 fixture schema is unchanged:
 
 Only message role/content enters generation. Expected behaviors, rubrics and
 review labels remain outside the input. For Mistral compatibility the exact system
-prompt is prepended once to the first user message, separated by two newlines.
+prompt, with prompt v2's language hint for the case, is prepended once to the last
+user message, separated by two newlines, as Mistral's v0.3 template does in training
+and production.
 The pinned tokenizer's chat template serializes alternating roles. Fixed histories
 have identical serialized prompts/token IDs in both arms. Generated histories can
 diverge after the first response, by design.

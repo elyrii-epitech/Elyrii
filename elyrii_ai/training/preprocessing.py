@@ -144,18 +144,18 @@ def grouped_split_indices(examples, test_size=0.1, seed=42, key='group_id', trai
     """Seeded group split independent of input example ordering.
 
     ``key`` names the grouping field (``split_group`` after merge_split_groups).
-    Examples from ``train_only_sources`` always go to train and take no part in
-    choosing validation groups.
+    Examples from ``train_only_sources`` always go to train, with the whole group
+    they belong to, and take no part in choosing validation groups.
     """
     if not 0 < test_size < 1:
         raise ValueError('test_size must be between zero and one')
-    splittable = [e for e in examples if e['source'] not in train_only_sources]
-    groups = sorted({e[key] for e in splittable})
+    train_only_groups = {e[key] for e in examples if e['source'] in train_only_sources}
+    groups = sorted({e[key] for e in examples} - train_only_groups)
     if len(groups) < 2:
         raise ValueError('At least two source groups are required')
     random.Random(seed).shuffle(groups)
     val_groups = set(groups[:min(len(groups)-1, math.ceil(len(groups)*test_size))])
-    in_val = [e['source'] not in train_only_sources and e[key] in val_groups for e in examples]
+    in_val = [e[key] in val_groups for e in examples]
     return {
         'train': [i for i, v in enumerate(in_val) if not v],
         'val': [i for i, v in enumerate(in_val) if v],

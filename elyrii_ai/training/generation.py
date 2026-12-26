@@ -261,7 +261,7 @@ def code_state():
 def generate_run(cases, model_path, adapter_path, settings, system_prompt,
                  prompts_file, output_dir, backend_factory=TransformersBackend, *,
                  resume=False, retry_failed=False, max_attempts=3, environment=None,
-                 preflight_fn=model_preflight):
+                 preflight_fn=model_preflight, language_hints=None):
     """Persist every attempt; resume only compatible runs and replay saved history.
 
     Scorers must consume the durable journal after this function closes its model.
@@ -300,7 +300,10 @@ def generate_run(cases, model_path, adapter_path, settings, system_prompt,
         'code': code_state(), 'packages': packages, 'python': platform.python_version(),
         'implementation_sha256': {name: file_hash(Path(__file__).with_name(name)) for name in
                                   ('generation.py', 'generation_worker.py', 'prompt_suite.py', 'run_store.py', 'preflight.py', 'hardware.py')},
-        'system_prompt': system_prompt, 'system_prompt_sha256': digest(system_prompt.encode()),
+        'system_prompt': system_prompt, 'language_hints': language_hints or {},
+        # Covers the hints too, so a resume cannot mix two prompt configurations.
+        'system_prompt_sha256': digest((system_prompt + ''.join(
+            f'\0{code}{hint}' for code, hint in sorted((language_hints or {}).items()) if hint)).encode()),
         'prompt_suite_file': str(Path(prompts_file).resolve()),
         'prompt_suite_sha256': file_hash(prompts_file), 'selected_cases': copy.deepcopy(cases),
         'selected_splits': sorted({c.get('split', 'legacy') for c in cases}),
@@ -321,7 +324,7 @@ def generate_run(cases, model_path, adapter_path, settings, system_prompt,
                 if preflight_fn is model_preflight:
                     store.manifest['adapter_preflight'] = adapter_preflight(adapter_path)
                 store.manifest['preflight'] = preflight_fn(model_path, settings.revision, settings,
-                                                         environment, cases, system_prompt)
+                                                         environment, cases, system_prompt, language_hints)
                 store.checkpoint()
             case_by_id = {c['id']: c for c in cases}
             histories = {}
@@ -343,7 +346,8 @@ def generate_run(cases, model_path, adapter_path, settings, system_prompt,
                 else:
                     history = histories.setdefault(trajectory, [])
                     history.append(copy.deepcopy(case['messages'][turn]))
-                messages = generation_messages({'messages': history}, system_prompt)
+                messages = generation_messages({'messages': history, 'language': case.get('language')},
+                                               system_prompt, language_hints)
                 row = previous
                 if store.eligible(key, retry_failed):
                     attempt = store.attempt(key)
