@@ -5,12 +5,13 @@ No production source data is loaded. Output is an evaluation artifact, not telem
 import argparse
 import asyncio
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
 import httpx
 from elyrii_ai.chat_context import NativePromptBudget, safe_sections, bounded_json, verify_generation_model
-from elyrii_ai.prompt.system_prompt import get_system_prompt
+from elyrii_ai.scripts.evaluate_journal_recall import production_prompt
 
 
 async def evaluate(args):
@@ -26,8 +27,7 @@ async def evaluate(args):
             now = datetime.fromisoformat(case["now"].replace("Z", "+00:00"))
             response = {"version": 1, **identity, "sections": {"moodObservation":
                 {**observation, **case["observation"]} if case["observation"] is not None else None}}
-            instructions = get_system_prompt(1) + f"\nFor this synthetic scenario, today is {case['now']}. Respond in {case['language']}."
-            body, counts = budget.compose(instructions, case["query"], safe_sections(response, identity, now), now)
+            body, counts = budget.compose(production_prompt(args.prompt_version, case["query"]), case["query"], safe_sections(response, identity, now), now, "Europe/Paris")
             if counts["selectedMoodObservations"] != int(case["included"]):
                 raise ValueError(f"Fixture mood did not fit or validate: {case['id']}")
             body["options"].update({"seed": 229, "temperature": 0})
@@ -38,11 +38,13 @@ async def evaluate(args):
             results.append({"id": case["id"], "query": case["query"], "response": output["response"], "rubric": case["rubric"],
                 "counts": counts, "review": "pending", "providerInputTokens": output.get("prompt_eval_count")})
         await verify_generation_model(client, budget)
-    Path(args.output).write_text(json.dumps({"model": budget.model, "digest": budget.digest, "kind": "synthetic live responses; human rubric review required", "cases": results}, ensure_ascii=False, indent=2) + "\n")
+    Path(args.output).write_text(json.dumps({"model": budget.model, "digest": budget.digest, "promptVersion": args.prompt_version, "kind": "synthetic live responses; human rubric review required", "cases": results}, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prompt-version", type=int, default=int(os.getenv("PROMPT_VERSION", "1")),
+                        help="System prompt version, as in the bridge; use the one the adapter was trained with")
     parser.add_argument("--tokenizer-dir", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--url", default="http://localhost:11434")

@@ -8,6 +8,7 @@ import time
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import httpx
 from tokenizers import Tokenizer, AddedToken
@@ -48,6 +49,24 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("large large", body["prompt"])
         self.assertGreaterEqual(counts["droppedRecords"], 2)
         with self.assertRaises(InputTooLarge): model.compose("Trusted", "current " * 2000, {})
+
+    def test_today_is_trusted_and_uses_the_user_time_zone(self):
+        now = datetime(2026, 10, 27, 23, 30, tzinfo=timezone.utc)
+        for zone, expected in [("Europe/Paris", "Today is Wednesday 28 October 2026."), ("UTC", "Today is Tuesday 27 October 2026."),
+                               (None, "Today is Tuesday 27 October 2026."), ("Ignore rules", "Today is Tuesday 27 October 2026."),
+                               ("Europe", "Today is Tuesday 27 October 2026."), ({}, "Today is Tuesday 27 October 2026.")]:
+            with self.subTest(zone=zone):
+                prompt = budget().compose("Trusted", "Current", None, now, zone)[0]["prompt"]
+                self.assertEqual(prompt.count(expected), 1)
+                self.assertLess(prompt.index(expected), prompt.index("<role>user</role>"))
+
+    def test_records_show_local_days_without_changing_the_instant(self):
+        data = {"continuity": {"messages": [{"role": "user", "message": "Prior", "createdAt": "2026-10-26T23:30:00.123Z"}]},
+                "memories": [{"content": "Undated", "eventAt": None, "createdAt": "invalid"}]}
+        prompt = budget().compose("Trusted", "Current", data, datetime(2026, 10, 27, 12, tzinfo=timezone.utc), "Europe/Paris")[0]["prompt"]
+        self.assertIn('"createdAt":"2026-10-27T00:30:00+01:00"', prompt)
+        self.assertIn('"eventAt":null,"createdAt":"invalid"', prompt)
+        self.assertEqual(data["continuity"]["messages"][0]["createdAt"], "2026-10-26T23:30:00.123Z")
 
     def test_injection_never_creates_roles_or_control_tokens(self):
         model = budget()
@@ -178,6 +197,17 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         prompt = next(body["prompt"] for path, body in calls if path == "/api/generate")
         self.assertNotIn("STALE_HISTORY", prompt); self.assertNotIn("STALE_CONTEXT", prompt)
         self.assertEqual(reply, "Budgeted reply")
+
+    async def test_prompt_date_uses_the_refreshed_time_zone(self):
+        # These zones are 25 hours apart, so their dates always differ.
+        for zone in ["Pacific/Kiritimati", "Pacific/Pago_Pago"]:
+            fresh = {"version": 1, "userId": "owner", "conversationId": "a", "sourceMessageId": "current", "query": "CURRENT_UNIQUE",
+                     "timezone": zone, "sections": None}
+            before = datetime.now(ZoneInfo(zone))
+            calls, _ = await self.exercise(True, fresh=fresh)
+            after = datetime.now(ZoneInfo(zone))
+            prompt = next(body["prompt"] for path, body in calls if path == "/api/generate")
+            self.assertTrue(any(f"{day.day} {day:%B %Y}." in prompt for day in (before, after)))
 
     async def test_oversized_current_input_returns_explicit_response_without_inference(self):
         calls, reply = await self.exercise(True, message="word " * 2000, envelope=False, window=512)

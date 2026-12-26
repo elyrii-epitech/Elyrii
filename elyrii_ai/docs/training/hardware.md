@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Initial training sequence budget | 1,024 tokens | 1,024 tokens; increase only after measurement |
+| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -92,25 +92,91 @@ silently truncating it again.
 
 ```bash
 export MODEL_REVISION=c170c708c41dac9275d15a8fff4eca08d52bab71
-MAX_MODEL_LEN=1024 python -m elyrii_ai.training.prepare_data \
+PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --model_path mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
-  --data_base_dir datasets --output_dir output/prepared-quadro-1024 \
+  --data_base_dir datasets --output_dir output/prepared-1536 \
   --local_files_only
-
-# Bounded smoke: creates a separate adapter; does not replace final_lora.
-python -m elyrii_ai.training.train \
-  --model_id mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
-  --data_dir output/prepared-quadro-1024 --output_dir output/quadro-smoke \
-  --dtype float16 --batch 1 --grad_acc 16 --max_seq_length 1024 \
-  --optim paged_adamw_8bit --max_steps 1 --local_files_only
 ```
 
-For the full run, use a fresh `--output_dir`, omit `--max_steps 1`, and retain the
-bounded sequence/microbatch settings until actual memory use is measured. Keep
-validation batch size one. If the smoke exceeds memory, prepare a new 512-token
-dataset and use `--max_seq_length 512`; gradient accumulation changes effective
-batch size, not activation memory for a single sequence. Inspect changed coverage
-and discarded supervision when changing sequence length.
+### Smoke-test the longest rows
+
+The default limit rose from 1,024 to 1,536 tokens, which the
+[recalled-context rows](recalled-context.md) need: they take up to 1,428 tokens with the
+7B. Activation memory grows with the longest row, so test that row before a long run. The
+context and everyday rows also add about 31% more training tokens, so expect a longer run.
+
+`--max_steps 1` on the full dataset is not a valid test: it reads 16 random rows, and
+has only about a 14% chance of reading one above 1,400 tokens. Build a small dataset
+from the longest rows instead:
+
+```bash
+PREPARED=output/prepared-1536 SMOKE=output/smoke-1536 python - <<'PY'
+import os
+from pathlib import Path
+from datasets import load_from_disk
+
+source, target = Path(os.environ["PREPARED"]), Path(os.environ["SMOKE"])
+for split, count in (("train", 32), ("val", 8)):
+    rows = load_from_disk(str(source / split))
+    lengths = [len(ids) for ids in rows["input_ids"]]
+    longest = sorted(range(len(rows)), key=lengths.__getitem__, reverse=True)[:count]
+    rows.select(longest).save_to_disk(str(target / split))
+    print(split, count, "rows,", min(lengths[i] for i in longest), "to", max(lengths), "tokens")
+PY
+
+# Creates a separate adapter; does not replace final_lora.
+python -m elyrii_ai.training.train \
+  --model_id mistralai/Mistral-7B-Instruct-v0.3 --revision "$MODEL_REVISION" \
+  --data_dir output/smoke-1536 --output_dir output/quadro-smoke \
+  --dtype auto --batch 1 --grad_acc 16 --max_seq_length 1536 \
+  --optim paged_adamw_8bit --max_steps 2 --local_files_only
+```
+
+The two steps read all 32 rows, and the trainer then evaluates the longest validation
+rows. Watch the peak with `nvidia-smi --query-gpu=memory.used --format=csv -l 1`, and
+record it here for each host.
+
+### Measured training memory
+
+| Model | Host | Limit | Peak memory |
+|---|---|---:|---|
+| Mistral 7B v0.3 | RTX 5080 | 1,536 | 8,154 MiB for the training process |
+| Mistral 7B v0.3 | Quadro RTX 5000 VM | 1,536 | Not measured |
+| Mistral NeMo 12B | RTX 5080 | 1,536 | 13,024 MiB in BF16, 13,324 MiB in FP16, for the training process |
+| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | Not measured; about 13,300 MiB expected |
+
+The RTX 5080 run is the smoke test above, on 26 December 2026: BF16, training rows of
+1,240 to 1,536 tokens, then validation rows of up to 1,226 tokens with `--eval_batch 4`.
+The peak came from the evaluation. Desktop programs used about 1,100 MiB more, for
+9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
+so this figure does not replace a run there.
+
+The NeMo figures are from the same day and use the settings of `BASE_MODEL=nemo`: frozen
+embeddings kept in the compute type, `--eval_batch 1` and
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Without them NeMo ran out of memory on
+the VM. Two steps read the 32 longest rows (1,322 to 1,532 tokens).
+
+**NeMo's real weights were not used.** The test model had the same shape and random
+weights, because memory depends on the shape and not on the values. Two checks support
+this:
+
+- With the 7B, real and random weights needed the same memory: 6.32 GiB allocated in
+  training and 6.22 GiB in evaluation.
+- At 1,024 tokens in FP16, the test model used 11,644 MiB while training. The real NeMo
+  run on the VM used 11,571 MiB.
+
+The VM has 14,919 MiB free once the production Ollama is stopped, so NeMo should fit there
+with about 1,600 MiB to spare. On the RTX 5080 the whole card reached 15,591 of 16,303 MiB
+with a desktop open: close other GPU programs first.
+
+For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
+and keep the microbatch at one. If only the evaluation exceeds memory, pass
+`--eval_batch 1` to `train.py` (its default is 4). If training itself exceeds memory,
+the context rows cannot be used on that host: prepare a new dataset with
+`--skip_curated_context` and `MAX_MODEL_LEN=1024`. Do not go down to 512 tokens: every
+curated row is longer than that. Gradient accumulation changes effective batch size, not
+activation memory for a single sequence. Inspect changed coverage and discarded
+supervision when changing sequence length.
 
 The trainer explicitly enables non-reentrant gradient checkpointing, disables
 KV caching and TF32, uses loss-only validation, and keeps data-loader workers at
@@ -125,8 +191,8 @@ mid-run. `--max_steps` is a training-update limit, so accumulation may process
 multiple microbatches even for a one-step smoke.
 
 `run_pipeline.sh` now passes one revision through preprocessing, training and
-evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1024`, `BATCH=1`
-and `GRAD_ACC=16`; `MAX_STEPS=1` permits a bounded training smoke. The wrapper
+evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1536`, `BATCH=1`
+and `GRAD_ACC=16`; `MAX_STEPS=1` checks that the steps run, not that memory suffices. The wrapper
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
 
@@ -147,15 +213,17 @@ BASE_MODEL=nemo PROCESSED_DATA_DIR=output/nemo/data OUTPUT_DIR=output/nemo/lora 
 EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_pipeline.sh
 ```
 
-Measured on the Quadro RTX 5000 VM with the sweep B config (20 steps, 1,024 tokens):
-11.5 GiB peak and about 40 s per step, so about 3 h 10 of training per epoch. The
+Measured on the Quadro RTX 5000 VM with the sweep B config at **1,024 tokens** (276 steps):
+11,571 MiB peak, about 3 h 10 for data preparation, training and the gate, then 45 minutes
+of evaluation. The default limit is now 1,536 tokens, which needs more memory and time and
+has not been run on the VM: see [measured training memory](#measured-training-memory). The
 production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
 
 - `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
   float32, which takes 5.4 GB with Nemo's 131k vocabulary.
 - `--eval_batch 1`.
 
-FP16 gradients overflowed on 3 of the 20 steps. The loss scaler skips such steps, and
+FP16 gradients overflowed on 2 of the 276 steps. The loss scaler skips such steps, and
 `training_summary.json` counts them as `clipping.overflow_steps`.
 
 To serve a Nemo adapter with `docker-compose-vm.yml`, put it in `elyrii_lora/` and set

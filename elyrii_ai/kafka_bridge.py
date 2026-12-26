@@ -111,7 +111,7 @@ class AiBridge:
                     await publish("Le service est temporairement indisponible. Réessayez dans un instant.", "error")
                     metric("generation", started, "configuration_failure")
                     return
-                sections = None
+                sections = zone = None
                 envelope = data.get("context")
                 if envelope:
                     refresh_started = time.monotonic()
@@ -120,7 +120,7 @@ class AiBridge:
                             {"ticket": envelope["ticket"]}), timeout=5.0)
                         identity = {"userId": user_id, "conversationId": conversation_id, "sourceMessageId": data.get("sourceMessageId")}
                         if any(fresh.get(k) != v for k, v in identity.items()): raise ValueError("Identity mismatch")
-                        message = fresh["query"]
+                        message, zone = fresh["query"], fresh.get("timezone")
                         if fresh.get("sections") is not None:
                             sections = safe_sections(fresh, identity)
                         metric("refresh", refresh_started, "ok" if sections is not None else "ordinary_fallback")
@@ -130,7 +130,7 @@ class AiBridge:
                         await publish("Ce message n’est plus disponible ou n’a pas pu être vérifié. Envoyez un nouveau message.", "error")
                         return
                 composition_started = time.monotonic()
-                body, counts = self.budget.compose(system_prompt, message, sections)
+                body, counts = self.budget.compose(system_prompt, message, sections, timezone_name=zone)
                 metric("composition", composition_started, "ok", **counts)
                 generation_started = time.monotonic()
                 await asyncio.wait_for(verify_generation_model(self.client, self.budget), timeout=5.0)

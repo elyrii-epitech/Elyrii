@@ -85,6 +85,7 @@ check("journal save → extraction/backfill → embedding → refreshed recall a
             const started = performance.now();
             const response = await router.request("/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: queued.ticket }) });
             expect(response.status).toBe(200); const body = await response.json() as any;
+            expect(body.timezone).toBe("Europe/Paris");
             cases.push({ name, now: now.toISOString(), response: body, present, absent, retrievalMs: performance.now() - started });
             return body.sections;
         };

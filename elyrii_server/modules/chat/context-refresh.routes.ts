@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../config/db.config";
 import { chatMessagesTable as messages } from "../../config/db/chat.table";
+import { userTable as users } from "../../config/db/user.table";
 import { ContextRetrievalService } from "../context/retrieval.service";
 import { bounded, contextEnabled, metric, verifyTicket } from "./context-dispatch";
 
@@ -28,10 +29,12 @@ export function createContextRefreshRouter(database = db, retrieval = new Contex
                     currentMessageId: source.id, query: source.message }), 3000); } catch { /* Valid source can still receive ordinary chat. */ }
                 if (sections && Buffer.byteLength(JSON.stringify(sections)) > 500000) sections = null;
                 // Source deletion/correction during embedding must also invalidate the input.
-                const [current] = await database.select({ message: messages.message }).from(messages).where(and(eq(messages.id, source.id),
+                const [current] = await database.select({ message: messages.message, timezone: users.timezone })
+                    .from(messages).innerJoin(users, eq(users.id, messages.userId)).where(and(eq(messages.id, source.id),
                     eq(messages.userId, identity.userId), eq(messages.conversationId, identity.conversationId), eq(messages.contextSuppressed, false)));
                 if (!current || current.message !== source.message) return null;
-                return { version: 1, userId: identity.userId, conversationId: identity.conversationId, sourceMessageId: source.id, query: source.message, sections };
+                return { version: 1, userId: identity.userId, conversationId: identity.conversationId, sourceMessageId: source.id, query: source.message,
+                    timezone: current.timezone, sections };
             })());
             metric("refresh", started, response ? "ok" : "removed");
             return response ? c.json(response) : c.json({ error: "Source unavailable" }, 410);

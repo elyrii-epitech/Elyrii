@@ -9,8 +9,8 @@
 #       -p 127.0.0.1:11435:11434 -v elyrii_gate_ollama:/root/.ollama ollama/ollama
 #   curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral:7b-instruct-v0.3-q4_K_M"}'
 # BASE_MODEL=nemo trains Mistral Nemo 12B instead of Mistral 7B, and gates it on
-# mistral-nemo:12b-instruct-2407-q4_K_M (see base_model.sh). It needs 11.5 GiB of
-# free GPU memory, so stop the production Ollama on a 15 GiB GPU.
+# mistral-nemo:12b-instruct-2407-q4_K_M (see base_model.sh). At 1,536 tokens it needs
+# about 13 GiB of free GPU memory, so stop the production Ollama on a 15 GiB GPU.
 # Set GATE_OLLAMA_URL to use another server, or SKIP_GATE=1 to leave it out.
 # The gate picks the best checkpoint that passes; it is copied (adapter and
 # tokenizer files, no optimizer state) to $OUTPUT_DIR/gated_lora, which is then
@@ -70,8 +70,13 @@ MAX_GRAD_NORM="${MAX_GRAD_NORM:-1.0}"
 EVAL_STEPS="${EVAL_STEPS:-200}"
 EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-2}"
 COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
-# Conservative starting length for both 15 GiB Turing and 16 GiB Blackwell hosts.
-export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1024}"
+# The curated context rows take up to 1,428 tokens; prepare_data.py stops if one
+# does not fit. GPU memory at this length is measured only on the 16 GiB Blackwell
+# host. On the 15 GiB Turing host, run the longest-row smoke test in
+# docs/training/hardware.md first. MAX_STEPS=1 is not enough, it rarely reads a long row.
+export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1536}"
+# Set to 1 to train the comparison adapter, without the curated context rows.
+SKIP_CURATED_CONTEXT="${SKIP_CURATED_CONTEXT:-0}"
 MAX_STEPS="${MAX_STEPS:--1}"
 
 echo "========================================"
@@ -82,6 +87,8 @@ echo "Raw Datasets: $DATA_BASE_DIR"
 echo "Processed Data: $PROCESSED_DATA_DIR"
 echo "Output Directory: $OUTPUT_DIR"
 echo "Prompt version: v$PROMPT_VERSION"
+echo "Sequence limit: $MAX_MODEL_LEN tokens"
+echo "Curated context rows: $([ "$SKIP_CURATED_CONTEXT" = "1" ] && echo "left out (comparison run)" || echo "included once reviewed")"
 echo "Evaluation languages: $EVAL_LANGUAGE"
 echo "Training config: sweep B (lr $LR, r $LORA_R, alpha $LORA_ALPHA, $TARGET_PRESET)"
 if [ "$SKIP_GATE" = "1" ]; then
@@ -127,7 +134,12 @@ if [ ! -d "$DATA_BASE_DIR" ]; then
     exit 1
 fi
 
+PREPARE_ARGS=()
+if [ "$SKIP_CURATED_CONTEXT" = "1" ]; then
+    PREPARE_ARGS+=(--skip_curated_context)
+fi
 python elyrii_ai/training/prepare_data.py \
+    "${PREPARE_ARGS[@]}" \
     --model_path "$MODEL_PATH" \
     --revision "$EVAL_MODEL_REVISION" \
     --data_base_dir "$DATA_BASE_DIR" \
