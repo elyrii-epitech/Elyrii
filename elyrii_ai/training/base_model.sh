@@ -19,7 +19,7 @@ case "$BASE_MODEL" in
         default_revision="04d8a90549d23fc6bd7f642064003592df51e9b3"
         GATE_BASE_MODEL="${GATE_BASE_MODEL:-mistral-nemo:12b-instruct-2407-q4_K_M}"
         # Needed to fit 15 GiB: out of memory without them even at 1,024 tokens, where
-        # they peak at 11.3 GiB. Expect about 13 GiB at 1,536 (docs/training/hardware.md).
+        # they peak at 11.3 GiB, and 13.5 GiB at 1,536 (docs/training/hardware.md).
         EVAL_BATCH="${EVAL_BATCH:-1}"
         EMBEDDINGS_DTYPE="${EMBEDDINGS_DTYPE:-compute}"
         export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
