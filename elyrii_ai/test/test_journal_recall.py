@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 from pathlib import Path
 from elyrii_ai.chat_context import safe_sections, POLICY
+from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
+from elyrii_ai.scripts.evaluate_journal_recall import production_prompt
 from elyrii_ai.test.test_chat_context import budget
 
 IDENTITY = {'userId':'owner', 'conversationId':'current', 'sourceMessageId':'current-input'}
@@ -73,6 +75,12 @@ class JournalRecallTests(unittest.TestCase):
             self.assertNotIn('[INST]',body['prompt'])
             self.assertEqual(body['prompt'].count(response['query']),1)
             self.assertLessEqual(counts['inputTokens']+counts['reservedTokens']+8,4096)
+
+    def test_live_evaluation_uses_the_bridge_prompt_without_extra_instructions(self):
+        for case in json.loads((Path(__file__).parent/'fixtures/journal_recall_v1.json').read_text()):
+            query=case['response']['query'];code={'French':'fr','English':'en'}[case['language']]
+            self.assertEqual(production_prompt(1,query),get_system_prompt(1))
+            self.assertEqual(production_prompt(2,query),get_system_prompt(2)+get_language_hints(2)[code])
 
     @patch.dict(os.environ, {'ENABLE_JOURNAL_RECALL':'true'})
     def test_postgres_to_prompt_journal_lifecycle(self):

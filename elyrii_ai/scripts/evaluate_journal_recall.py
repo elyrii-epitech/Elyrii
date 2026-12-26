@@ -12,9 +12,14 @@ from datetime import datetime
 from pathlib import Path
 import httpx
 from elyrii_ai.chat_context import NativePromptBudget, safe_sections, bounded_json, verify_generation_model
-from elyrii_ai.prompt.system_prompt import get_system_prompt
+from elyrii_ai.prompt.language import reply_language
+from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
 from elyrii_ai.lora_runtime import load_bundle
 from elyrii_ai.lora_evaluation import verify_loaded_adapter, generate
+
+def production_prompt(version, query):
+    """The Kafka bridge's system prompt: no evaluation-only language or date line."""
+    return get_system_prompt(version) + get_language_hints(version).get(reply_language(query), '')
 
 async def evaluate(args):
     budget = NativePromptBudget.load(args.tokenizer_dir, args.model)
@@ -42,7 +47,7 @@ async def evaluate(args):
                 response = case['response']
                 identity = {key:response[key] for key in ['userId','conversationId','sourceMessageId']}
                 sections = safe_sections(response, identity, now)
-                body, counts = budget.compose(get_system_prompt(1) + '\nRespond in ' + case['language'] + '.', response['query'], sections, now)
+                body, counts = budget.compose(production_prompt(args.prompt_version, response['query']), response['query'], sections, now)
                 body['options'].update({'temperature':0, 'seed':231})
                 started = time.monotonic()
                 if adapter:
@@ -62,7 +67,7 @@ async def evaluate(args):
         raise ValueError('Adapter bundle changed during evaluation')
     durations = sorted(r['generationMs'] for r in results)
     Path(args.output).write_text(json.dumps({'kind':'live generation with synthetic preselected journal context; review required',
-        'model':budget.model,'digest':budget.digest,'backend':args.backend,'adapter':adapter,'generationP50Ms':statistics.median(durations),
+        'model':budget.model,'digest':budget.digest,'backend':args.backend,'promptVersion':args.prompt_version,'adapter':adapter,'generationP50Ms':statistics.median(durations),
         'generationP95Ms':durations[math.ceil(.95*len(durations))-1],'cases':results},ensure_ascii=False,indent=2)+'\n')
 
 if __name__ == '__main__':
@@ -71,6 +76,8 @@ if __name__ == '__main__':
     parser.add_argument('--adapter-bundle')
     parser.add_argument('--allow-zero-adapter', action='store_true')
     parser.add_argument('--timeout', type=float, default=600)
+    parser.add_argument('--prompt-version', type=int, default=int(os.getenv('PROMPT_VERSION', '1')),
+                        help='System prompt version, as in the bridge; use the one the adapter was trained with')
     parser.add_argument('--tokenizer-dir',required=True)
     parser.add_argument('--model',required=True)
     parser.add_argument('--url',default='http://localhost:11434')

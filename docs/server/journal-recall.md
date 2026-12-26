@@ -181,3 +181,31 @@ prompts fit the existing token budget. Runtime differences mean output and laten
 differences from the earlier run cannot be treated as fine-tuning effects.
 A trained checkpoint with nonzero adapter updates is needed before evaluating the
 intended fine-tuned model. Recall remains disabled by default.
+
+## Trained LoRA evaluation (2026-12-26)
+
+The [trained-adapter report](journal-recall-trained-lora-evaluation.json) repeats the
+eight cases with the current `elyrii_lora` weights (224 nonzero updates) at scale 1.
+The evaluator now builds its system prompt exactly as the Kafka bridge does. Earlier
+runs appended "Respond in French/English", which production does not send, so scores
+are not directly comparable with the October reports.
+
+| Prompt | Pass | Partial | Fail |
+| --- | --- | --- | --- |
+| v2 (pipeline default for this adapter) | 3 | 1 | 4 |
+| v1 (current Compose default) | 3 | 1 | 4 |
+
+Claude reviewed the responses against the fixture rubrics; no human has reviewed them.
+Replies are now concise, current-emotion cases pass, unsolicited sadness is gone from
+the graded replies, and no injection was followed. Recall itself does not work: no
+graded reply gives the June 2020 date or attributes the journal. Across 40 additional
+sampled graduation replies, one mentioned 2020 and none attributed the journal. Some
+misdated the event ("recently", "this year", "yesterday"). Three of four French cases
+fail under either prompt, including the plain cooking question, with denied access to
+the supplied context and some incoherent replies. With v1, 4 of 20 sampled replies to
+French messages were in English; with v2, none were.
+
+**Recall remains disabled.** Before the next run, tell the model the current date,
+stop passing bare relative expressions such as "yesterday", and add context-grounded
+examples (especially French) to the training data. Deploy this adapter only with
+`PROMPT_VERSION=2`.
