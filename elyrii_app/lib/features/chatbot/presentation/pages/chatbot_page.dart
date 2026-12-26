@@ -356,12 +356,16 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                       horizontal: AppDimensions.spacing20,
                                       vertical: AppDimensions.spacing8,
                                     ),
-                                    child: Text(
-                                      error,
-                                      style: AppTextStyles.bodySmall(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .error,
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      container: true,
+                                      child: Text(
+                                        error,
+                                        style: AppTextStyles.bodySmall(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
                                       ),
                                     ),
                                   ),

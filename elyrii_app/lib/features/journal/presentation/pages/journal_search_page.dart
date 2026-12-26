@@ -133,7 +133,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                         cursorColor: AppColors.primaryText(dark),
                         decoration: InputDecoration(
                           hintText:
-                              MediaQuery.textScalerOf(context).scale(16) > 32
+                              MediaQuery.textScalerOf(context).scale(16) >= 32
                               ? 'Mot clé'
                               : 'Rechercher',
                           hintMaxLines: 1,

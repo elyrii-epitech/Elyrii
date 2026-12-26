@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +10,7 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../mascot/data/models/mascot_model.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
+import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../providers/dashboard_provider.dart';
@@ -91,8 +93,8 @@ class _MascotPeekState extends State<MascotPeek> with TickerProviderStateMixin {
   void _touch({bool cuddle = false}) {
     if (_clock.elapsedMilliseconds - _lastTouch < 1400) return;
     _lastTouch = _clock.elapsedMilliseconds;
-    ElyriiHaptics.light();
     if (cuddle) {
+      ElyriiHaptics.light();
       _react(MascotAnimations.nuzzle);
     } else {
       const reactions = [
@@ -104,15 +106,20 @@ class _MascotPeekState extends State<MascotPeek> with TickerProviderStateMixin {
     }
   }
 
+  void _cuddle() => _touch(cuddle: true);
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Elyrii, ta mascotte',
-    hint: 'Touche pour une réaction, maintiens pour une autre animation',
-    button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _touch,
-      onLongPress: () => _touch(cuddle: true),
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.enter, shift: true): _cuddle,
+    },
+    child: AccessibleAction(
+      label: 'Elyrii, ta mascotte',
+      hint: 'Active pour une réaction. Appui long ou Maj et Entrée pour un câlin.',
+      excludeChildSemantics: true,
+      borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
+      onPressed: _touch,
+      onLongPress: _cuddle,
       child: _buildMascot(context),
     ),
   );
@@ -174,6 +181,7 @@ class _MascotPeekState extends State<MascotPeek> with TickerProviderStateMixin {
                       2;
         final reduced = MediaQuery.disableAnimationsOf(context);
         return Transform.translate(
+          key: const ValueKey('mascot-hop'),
           offset: Offset(0, reduced ? 0 : dy),
           child: Transform.scale(
             scale: reduced ? 1 : scale,

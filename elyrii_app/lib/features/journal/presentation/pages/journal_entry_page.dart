@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/glass/elyrii_glass_surface.dart';
 import '../../../../core/localization/app_dates.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -48,6 +49,17 @@ class JournalEntryPage extends StatelessWidget {
         .split(RegExp(r'\n\s*\n'))
         .where((p) => p.trim().isNotEmpty);
     final safe = MediaQuery.paddingOf(context);
+    final fullDate = AppDates.format(created, 'd MMMM');
+    final titleSpace =
+        MediaQuery.sizeOf(context).width -
+        safe.horizontal -
+        2 * (AppDimensions.controlSize + AppDimensions.spacing12);
+    final compactDate = !fitsOnOneLine(
+      context,
+      fullDate,
+      AppTextStyles.navTitle(),
+      titleSpace,
+    );
     return Scaffold(
       backgroundColor: AppColors.sectionBody(dark),
       body: Stack(
@@ -133,7 +145,8 @@ class JournalEntryPage extends StatelessWidget {
             ),
           ),
           JournalBar(
-            title: AppDates.format(created, 'd MMMM'),
+            title: compactDate ? AppDates.format(created, 'dd/MM') : fullDate,
+            dateLabel: AppDates.format(created, 'd MMMM yyyy'),
             leading: GlassBarButton(
               icon: Symbols.chevron_left_rounded,
               tooltip: 'Retour au journal',
@@ -169,12 +182,14 @@ class JournalBar extends StatelessWidget {
   }
 
   final String? title;
+  final String? dateLabel;
   final Widget? leading;
   final Widget? trailing;
   final Widget? child;
   const JournalBar({
     super.key,
     this.title,
+    this.dateLabel,
     this.leading,
     this.trailing,
     this.child,
@@ -209,6 +224,7 @@ class JournalBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           title ?? '',
+                          semanticsLabel: dateLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,

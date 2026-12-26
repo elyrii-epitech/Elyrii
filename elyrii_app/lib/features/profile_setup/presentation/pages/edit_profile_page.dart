@@ -104,6 +104,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   static InputDecoration _decoration({required bool required}) =>
       InputDecoration(
         hintText: required ? 'Obligatoire' : 'Facultatif',
+        hintMaxLines: 2,
+        errorMaxLines: 6,
         filled: false,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,

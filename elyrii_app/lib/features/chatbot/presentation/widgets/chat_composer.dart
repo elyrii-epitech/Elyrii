@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -83,39 +84,50 @@ class ChatComposer extends StatelessWidget {
             const SizedBox(width: AppDimensions.spacing12),
             Expanded(
               child: Semantics(
-                label: 'Message à l’assistant IA',
+                label: 'Écrire un message à Elyrii, assistant IA',
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: fieldBudget),
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    minLines: 1,
-                    maxLines: maxLines,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.newline,
-                    cursorColor: isDark
-                        ? AppColors.primaryDark
-                        : AppColors.primary,
-                    style: inputStyle,
-                    decoration: InputDecoration(
-                      hintText: 'Message à Elyrii',
-                      hintMaxLines: 1,
-                      hintStyle: AppTextStyles.bodyLarge(
-                        color: isDark
-                            ? const Color(0xFFAAA9AF)
-                            : const Color(0xFF6B6972),
-                      ),
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacing8,
-                        vertical: contentVerticalPadding,
-                      ),
-                    ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final space =
+                          constraints.maxWidth - 2 * AppDimensions.spacing8;
+                      final hint = ['Message à Elyrii', 'Message'].firstWhere(
+                        (text) =>
+                            fitsOnOneLine(context, text, inputStyle, space),
+                        orElse: () => 'Écrire',
+                      );
+                      return TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        minLines: 1,
+                        maxLines: maxLines,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.newline,
+                        cursorColor: isDark
+                            ? AppColors.primaryDark
+                            : AppColors.primary,
+                        style: inputStyle,
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          hintMaxLines: 1,
+                          hintStyle: AppTextStyles.bodyLarge(
+                            color: isDark
+                                ? const Color(0xFFAAA9AF)
+                                : const Color(0xFF6B6972),
+                          ),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppDimensions.spacing8,
+                            vertical: contentVerticalPadding,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

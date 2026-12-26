@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -384,17 +385,19 @@ class _MeadowViewport extends StatelessWidget {
                         CustomPaint(painter: painter),
                         for (final layout in layouts)
                           Positioned(
+                            key: ValueKey(layout.flower.challengeId),
                             left: layout.tapTarget.left,
                             top: layout.tapTarget.top,
                             width: layout.tapTarget.width,
                             height: layout.tapTarget.height,
-                            child: Semantics(
-                              button: true,
+                            child: AccessibleAction(
                               label: layout.semanticLabel,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => onFlower(layout.flower),
+                              excludeChildSemantics: true,
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusPill,
                               ),
+                              onPressed: () => onFlower(layout.flower),
+                              child: const SizedBox.expand(),
                             ),
                           ),
                       ],

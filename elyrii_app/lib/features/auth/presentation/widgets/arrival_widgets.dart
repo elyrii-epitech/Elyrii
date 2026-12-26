@@ -264,6 +264,80 @@ class _ArrivalFrameState extends State<ArrivalFrame>
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final media = MediaQuery.of(context);
+    final largeTitle = media.textScaler.scale(17) > 24;
+    // Keep the scroll extent and the input subtree stable when the keyboard
+    // opens. Moving the bar into the hero lets the focused field scroll clear.
+    final scrollHeader =
+        media.viewInsets.bottom > 0 || media.size.height < 400 || largeTitle;
+    final header = SafeArea(
+      bottom: false,
+      child: AnimatedBuilder(
+        animation: _scroll,
+        builder: (context, _) {
+          final band =
+              _scroll.hasClients &&
+              _scroll.offset >
+                  (widget.scene
+                      ? widget.scrollThreshold
+                      : AppDimensions.spacing24);
+          return AnimatedContainer(
+            duration: reduced ? Duration.zero : AppMotion.bandFade,
+            curve: AppMotion.accueilEase,
+            color: band || media.highContrast
+                ? AppColors.glassSurface(context)
+                : Colors.transparent,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimensions.spacing12,
+              vertical: AppDimensions.spacing8,
+            ),
+            child: Row(
+              children: [
+                GlassBarButton(
+                  tooltip: 'Retour',
+                  onPressed: widget.onBack,
+                  icon: Icons.chevron_left_rounded,
+                ),
+                if (largeTitle)
+                  const Spacer()
+                else
+                  Expanded(
+                    child: TextButton(
+                      style: widget.scene
+                          ? null
+                          : TextButton.styleFrom(
+                              backgroundColor: AppColors.sectionBody(dark)
+                                  .withValues(alpha: .85),
+                            ),
+                      onPressed: widget.onInfo,
+                      child: Text(
+                        widget.title,
+                        style: AppTextStyles.navTitle(
+                          color: context.textPrimary,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                if (widget.onInfo != null)
+                  GlassBarButton(
+                    tooltip: 'À propos de cette étape',
+                    onPressed: widget.onInfo!,
+                    icon: Icons.info_outline_rounded,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    final heroAction = widget.scene
+        ? AccessibleAction(
+            label: 'Faire réagir Elyrii',
+            onPressed: _react,
+            child: const SizedBox.expand(),
+          )
+        : null;
     return Scaffold(
       backgroundColor: AppColors.sectionBody(dark),
       body: Center(
@@ -293,7 +367,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                       final offset = _scroll.hasClients ? _scroll.offset : 0.0;
                       final hop = AppMotion.accueilPop.transform(_hop.value);
                       return Transform.translate(
-                        offset: Offset(0, -offset * .45),
+                        offset: Offset(0, reduced ? -offset : -offset * .45),
                         child: Opacity(
                           opacity:
                               (1 - offset / AppDimensions.arrivalHeroFadeRange)
@@ -329,13 +403,17 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                         height: widget.scene
                             ? AppDimensions.arrivalSheetTop
                             : AppDimensions.arrivalResetTop,
-                        child: widget.scene
-                            ? AccessibleAction(
-                                label: 'Faire réagir Elyrii',
-                                onPressed: _react,
-                                child: const SizedBox.expand(),
-                              )
-                            : null,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ?heroAction,
+                            if (scrollHeader)
+                              Align(
+                                alignment: Alignment.topCenter,
+                                child: header,
+                              ),
+                          ],
+                        ),
                       ),
                       if (widget.bubble != null)
                         Center(
@@ -379,75 +457,32 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                             top: Radius.circular(AppDimensions.radius30),
                           ),
                         ),
-                        child: SafeArea(top: false, child: widget.child),
-                      ),
-                    ],
-                  ),
-                ),
-                SafeArea(
-                  bottom: false,
-                  child: AnimatedBuilder(
-                    animation: _scroll,
-                    builder: (context, _) {
-                      final band =
-                          _scroll.hasClients &&
-                          _scroll.offset >
-                              (widget.scene
-                                  ? widget.scrollThreshold
-                                  : AppDimensions.spacing24);
-                      return AnimatedContainer(
-                        duration: reduced ? Duration.zero : AppMotion.bandFade,
-                        curve: AppMotion.accueilEase,
-                        color: band
-                            ? (dark
-                                  ? AppColors.glassBackgroundDark
-                                  : AppColors.glassBackgroundLight)
-                            : Colors.transparent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppDimensions.spacing12,
-                          vertical: AppDimensions.spacing8,
-                        ),
-                        child: Row(
-                          children: [
-                            GlassBarButton(
-                              tooltip: 'Retour',
-                              onPressed: widget.onBack,
-                              icon: Icons.chevron_left_rounded,
-                            ),
-                            Expanded(
-                              child: MediaQuery.withClampedTextScaling(
-                                maxScaleFactor: 1.4,
-                                child: TextButton(
-                                  style: widget.scene
-                                      ? null
-                                      : TextButton.styleFrom(
-                                          backgroundColor:
-                                              AppColors.sectionBody(dark)
-                                                  .withValues(alpha: .85),
-                                        ),
-                                  onPressed: widget.onInfo,
+                        child: SafeArea(
+                          top: false,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (largeTitle) ...[
+                                Semantics(
+                                  header: true,
                                   child: Text(
                                     widget.title,
                                     style: AppTextStyles.navTitle(
                                       color: context.textPrimary,
                                     ),
-                                    textAlign: TextAlign.center,
                                   ),
                                 ),
-                              ),
-                            ),
-                            if (widget.onInfo != null)
-                              GlassBarButton(
-                                tooltip: 'À propos de cette étape',
-                                onPressed: widget.onInfo!,
-                                icon: Icons.info_outline_rounded,
-                              ),
-                          ],
+                                const SizedBox(height: AppDimensions.spacing16),
+                              ],
+                              widget.child,
+                            ],
+                          ),
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
+                if (!scrollHeader) header,
               ],
             ),
           ),
@@ -520,7 +555,16 @@ class _ArrivalFieldState extends State<ArrivalField> {
       borderRadius: BorderRadius.circular(AppDimensions.radius14),
       borderSide: BorderSide.none,
     );
-    return TextFormField(
+    final scale = MediaQuery.textScalerOf(context);
+    final externalLabel = scale.scale(16) > 22;
+    final labelClearance = scale.scale(16) * 2.6;
+    final field = TextFormField(
+      scrollPadding: EdgeInsets.fromLTRB(
+        AppDimensions.spacing20,
+        externalLabel ? labelClearance : AppDimensions.spacing20,
+        AppDimensions.spacing20,
+        AppDimensions.spacing20,
+      ),
       focusNode: _focus,
       controller: widget.controller,
       enabled: widget.enabled,
@@ -535,10 +579,10 @@ class _ArrivalFieldState extends State<ArrivalField> {
       textInputAction: widget.textInputAction,
       style: AppTextStyles.bodyLarge(color: context.textPrimary),
       decoration: InputDecoration(
-        labelText: widget.label,
+        labelText: externalLabel ? null : widget.label,
         helperText: widget.helperText,
-        helperMaxLines: 3,
-        errorMaxLines: 3,
+        helperMaxLines: externalLabel ? 8 : 3,
+        errorMaxLines: externalLabel ? 8 : 3,
         filled: true,
         fillColor: dark ? AppColors.cardDark : AppColors.cardLight,
         border: border,
@@ -573,6 +617,20 @@ class _ArrivalFieldState extends State<ArrivalField> {
               )
             : null,
       ),
+    );
+    if (!externalLabel) return field;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: AppTextStyles.bodyMedium(color: context.textPrimary),
+          ),
+        ),
+        const SizedBox(height: AppDimensions.spacing4),
+        Semantics(label: widget.label, child: field),
+      ],
     );
   }
 }

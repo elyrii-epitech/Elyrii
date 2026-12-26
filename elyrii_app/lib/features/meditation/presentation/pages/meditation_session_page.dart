@@ -172,9 +172,10 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
       ),
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
-          ),
+          if (!MediaQuery.highContrastOf(context))
+            const Positioned.fill(
+              child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
+            ),
           if (!widget.controller.isSetup)
             Positioned.fill(
               child: MeditationSessionView(

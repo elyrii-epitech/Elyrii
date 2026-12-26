@@ -6,6 +6,7 @@ class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
     required this.onPressed,
+    this.onLongPress,
     required this.label,
     required this.builder,
     required this.duration,
@@ -20,6 +21,7 @@ class Pressable extends StatefulWidget {
   });
 
   final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
   final String? label;
   final Widget Function(bool focused) builder;
   final Duration duration;
@@ -63,7 +65,6 @@ class _PressableState extends State<Pressable> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       container: widget.label != null || widget.excludeChildSemantics,
-      excludeSemantics: widget.excludeChildSemantics,
       explicitChildNodes: widget.label != null && !widget.excludeChildSemantics,
       button: true,
       enabled: enabled,
@@ -73,6 +74,7 @@ class _PressableState extends State<Pressable> {
       hint: widget.hint,
       liveRegion: widget.liveRegion,
       onTap: enabled ? _activate : null,
+      onLongPress: enabled ? widget.onLongPress : null,
       child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled
@@ -87,20 +89,26 @@ class _PressableState extends State<Pressable> {
             onInvoke: (_) => _activate(),
           ),
         },
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? (_) => _setPressed(true) : null,
-          onTapUp: enabled ? (_) => _setPressed(false) : null,
-          onTapCancel: enabled ? () => _setPressed(false) : null,
-          onTap: enabled ? _activate : null,
-          child: AnimatedScale(
-            scale: _pressed && enabled && !reduceMotion
-                ? widget.pressedScale
-                : 1,
-            duration: reduceMotion ? Duration.zero : widget.duration,
-            curve: widget.curve,
-            child: widget.builder(_focused && enabled),
+        // Keep Flutter's focus state and focus action on the named control.
+        // Only the visual subtree is redundant when a custom label is used.
+        child: ExcludeSemantics(
+          excluding: widget.excludeChildSemantics,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => _setPressed(true) : null,
+            onTapUp: enabled ? (_) => _setPressed(false) : null,
+            onTapCancel: enabled ? () => _setPressed(false) : null,
+            onTap: enabled ? _activate : null,
+            onLongPress: enabled ? widget.onLongPress : null,
+            child: AnimatedScale(
+              scale: _pressed && enabled && !reduceMotion
+                  ? widget.pressedScale
+                  : 1,
+              duration: reduceMotion ? Duration.zero : widget.duration,
+              curve: widget.curve,
+              child: widget.builder(_focused && enabled),
+            ),
           ),
         ),
       ),

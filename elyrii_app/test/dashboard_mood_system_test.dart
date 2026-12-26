@@ -72,7 +72,7 @@ void main() {
     return app;
   }
 
-  Future<void> tap(WidgetTester tester, String label) async {
+  Future<void> tap(WidgetTester tester, Pattern label) async {
     final target = find.bySemanticsLabel(label).first;
     await tester.ensureVisible(target);
     await tester.runAsync(() => tester.tap(target));
@@ -94,7 +94,7 @@ void main() {
       (tester) async {
         final app = await mount(tester, textScale: textScale);
         final date = tester.getRect(
-          find.bySemanticsLabel('Ouvrir le calendrier'),
+          find.bySemanticsLabel(RegExp(r'.+ · Ouvrir le calendrier$')),
         );
         final profile = tester.getRect(find.bySemanticsLabel('Profil'));
         expect(date.center.dx, closeTo(195, .01));
@@ -208,6 +208,20 @@ void main() {
     'la capsule ouvre Série, Fleurs et Tenue et la date ouvre le calendrier',
     (tester) async {
       await mount(tester);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Ouvrir les fleurs'))
+            .getSemanticsData()
+            .value,
+        '0 fleurs',
+      );
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Personnaliser Elyrii'))
+            .getSemanticsData()
+            .value,
+        'Apparence',
+      );
       for (final (label, title) in [
         ('Ouvrir la série', 'Série'),
         ('Ouvrir les fleurs', 'Fleurs de la semaine'),
@@ -218,7 +232,7 @@ void main() {
         await tester.tap(find.byTooltip('Fermer').last);
         await tester.pump(const Duration(seconds: 1));
       }
-      await tap(tester, 'Ouvrir le calendrier');
+      await tap(tester, RegExp(r'.+ · Ouvrir le calendrier$'));
       expect(find.text('Jours d’activité'), findsOneWidget);
       await tester.tap(find.byTooltip('Mois précédent'));
       await tester.pump(const Duration(seconds: 1));

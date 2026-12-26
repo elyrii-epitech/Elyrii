@@ -76,36 +76,42 @@ class _TypingIndicatorState extends State<TypingIndicator>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.spacing16,
-            vertical: AppDimensions.spacing8,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ChatMascotAvatar(),
-              const SizedBox(width: AppDimensions.spacing12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.spacing16,
-                  vertical: AppDimensions.spacing12,
-                ),
-                decoration: ChatBubbleStyles.assistant(isDark),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: AppDimensions.spacing8,
-                  children: List.generate(
-                    3,
-                    (index) => _buildDot(index, isDark),
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      excludeSemantics: true,
+      label: 'Elyrii prépare une réponse.',
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimensions.spacing16,
+              vertical: AppDimensions.spacing8,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const ChatMascotAvatar(),
+                const SizedBox(width: AppDimensions.spacing12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimensions.spacing16,
+                    vertical: AppDimensions.spacing12,
+                  ),
+                  decoration: ChatBubbleStyles.assistant(isDark),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: AppDimensions.spacing8,
+                    children: List.generate(
+                      3,
+                      (index) => _buildDot(index, isDark),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
