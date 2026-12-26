@@ -47,3 +47,27 @@ def tokenizer_source(model, revision=None, local_files_only=False):
         model, revision=revision, local_files_only=local_files_only,
         allow_patterns=['config.json', 'tokenizer*', 'special_tokens_map.json',
                         'added_tokens.json', 'chat_template*', 'additional_chat_templates/*'])
+
+
+def load_tokenizer(source):
+    """Tokenizer from a local directory (see tokenizer_source).
+
+    Mistral 7B ships a SentencePiece model, loaded as before. Mistral Nemo only
+    ships a fast tokenizer.json, and transformers 4.57.2 fails to load one from any
+    local directory ("'dict' object has no attribute 'model_type'"), so it is built
+    from its files directly.
+    """
+    import json
+    from pathlib import Path
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+    source = Path(source)
+    if (source / 'tokenizer.model').is_file() or not (source / 'tokenizer.json').is_file():
+        return AutoTokenizer.from_pretrained(source, use_fast=False, local_files_only=True)
+    config = json.loads((source / 'tokenizer_config.json').read_text(encoding='utf-8'))
+    if config.pop('tokenizer_class', None) != 'PreTrainedTokenizerFast':
+        return AutoTokenizer.from_pretrained(source, local_files_only=True)
+    config.pop('added_tokens_decoder', None)  # Already in tokenizer.json.
+    template = source / 'chat_template.jinja'
+    if 'chat_template' not in config and template.is_file():
+        config['chat_template'] = template.read_text(encoding='utf-8')
+    return PreTrainedTokenizerFast(tokenizer_file=str(source / 'tokenizer.json'), **config)

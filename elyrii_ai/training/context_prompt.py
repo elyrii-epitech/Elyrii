@@ -14,9 +14,13 @@ A ``context`` is what the bridge passes to ``compose``, with a fixed clock:
 
 ``sections`` has the shape ``safe_sections`` returns.
 """
+import json
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
+
+from tokenizers import Tokenizer
 
 from elyrii_ai.chat_context import NativePromptBudget
 
@@ -34,14 +38,28 @@ class InvalidContext(ValueError):
 
 def load_context_budget(source, **kwargs) -> NativePromptBudget:
     """Production's composer with the tokenizer and chat template in ``source``
-    (an adapter, base-model or generation-tokenizer directory)."""
-    from transformers import LlamaTokenizerFast
+    (an adapter, base-model or generation-tokenizer directory).
 
-    tokenizer = LlamaTokenizerFast.from_pretrained(source, legacy=False, **kwargs)
-    return NativePromptBudget(
-        tokenizer.backend_tokenizer, tokenizer.get_chat_template(),
-        {"bos_token": tokenizer.bos_token, "eos_token": tokenizer.eos_token},
-        "training", "0" * 64, CONTEXT_WINDOW, RESPONSE_TOKENS, SYSTEM_MODE)
+    Mistral 7B directories may only hold a SentencePiece model, converted here.
+    Without one (Mistral Nemo, or a production bundle), the same files are read as
+    in ``NativePromptBudget.load``. Mistral Nemo keeps its template in the config.
+    """
+    root = Path(source)
+    if (root / "tokenizer.model").is_file():
+        from transformers import LlamaTokenizerFast
+
+        fast = LlamaTokenizerFast.from_pretrained(source, legacy=False, **kwargs)
+        tokenizer, template = fast.backend_tokenizer, fast.get_chat_template()
+        config = {"bos_token": fast.bos_token, "eos_token": fast.eos_token}
+    else:
+        tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
+        config = json.loads((root / "tokenizer_config.json").read_text(encoding="utf-8"))
+        template_file = root / "chat_template.jinja"
+        template = template_file.read_text(encoding="utf-8") if template_file.is_file() else config.get("chat_template")
+        if not isinstance(template, str):
+            raise ValueError(f"{source} has no single chat template")
+    return NativePromptBudget(tokenizer, template, config, "training", "0" * 64,
+                              CONTEXT_WINDOW, RESPONSE_TOKENS, SYSTEM_MODE)
 
 
 def context_clock(context: Any) -> datetime:

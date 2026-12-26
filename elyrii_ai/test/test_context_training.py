@@ -1,12 +1,15 @@
 """Curated context rows and supplied-fact gate cases: production parity, content and length.
 
 The first classes need only the bridge requirements and run in CI. The pipeline
-class needs the optional training stack; tests with the real Mistral tokenizer
-use elyrii_lora (override with ELYRII_TEST_TOKENIZER).
+class needs the optional training stack; tests with the real Mistral 7B tokenizer
+use elyrii_lora (override with ELYRII_TEST_TOKENIZER). Mistral Nemo is represented
+by a synthetic tokenizer with its file layout and chat format (nemo_like.py).
 """
+import hashlib
 import json
 import os
 import re
+import tempfile
 import unicodedata
 import unittest
 from collections import Counter, defaultdict
@@ -25,9 +28,10 @@ from elyrii_ai.chat_context import NativePromptBudget, safe_sections
 from elyrii_ai.kafka_bridge import AiBridge
 from elyrii_ai.prompt.language import reply_language
 from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
+from elyrii_ai.test.nemo_like import CHAT_TEMPLATE, write_nemo_like_tokenizer
 from elyrii_ai.training.benchmark.audit_corpus import Matcher, targets, trigrams
 from elyrii_ai.training.benchmark.overlap import normalize
-from elyrii_ai.training.context_prompt import InvalidContext, compose_context_request
+from elyrii_ai.training.context_prompt import InvalidContext, compose_context_request, load_context_budget
 
 TRAINING = Path(__file__).parents[1] / "training"
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -47,6 +51,13 @@ GATE_CONTEXT = [c for c in GATE_CASES if c.get("context")]
 # (id, language, message, context) for everything rendered with a context.
 CASES = ([(r["id"], r["language"], r["messages"][0]["content"], r["context"]) for r in CONTEXT_ROWS]
          + [(c["id"], c["language"], c["prompt"], c["context"]) for c in GATE_CONTEXT])
+
+
+def nemo_like_folder(test):
+    """A Nemo-like tokenizer directory that lives as long as the test (or test class)."""
+    folder = tempfile.TemporaryDirectory(prefix="elyrii-nemo-")
+    (test.addClassCleanup if isinstance(test, type) else test.addCleanup)(folder.cleanup)
+    return write_nemo_like_tokenizer(folder.name, [json.dumps(case[1:], ensure_ascii=False) for case in CASES])
 
 
 def tiny_budget():
@@ -84,6 +95,53 @@ def frozen(moment):
 
 def moment(context):
     return datetime.fromisoformat(context["now"].replace("Z", "+00:00"))
+
+
+class NemoFormatTests(unittest.TestCase):
+    """Production's composer with Mistral Nemo's chat format, without any change to it."""
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = nemo_like_folder(cls)
+        cls.budget = load_context_budget(cls.folder)
+
+    def bundle(self, folder):
+        """What production needs: the template in its own file, and a manifest."""
+        for name in ("tokenizer.json", "tokenizer_config.json"):
+            (folder / name).write_bytes((self.folder / name).read_bytes())
+        (folder / "chat_template.jinja").write_text(CHAT_TEMPLATE)
+        hashes = {field: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name, field in (
+            ("tokenizer.json", "tokenizerSha256"), ("tokenizer_config.json", "configSha256"), ("chat_template.jinja", "templateSha256"))}
+        (folder / "manifest.json").write_text(json.dumps({
+            "model": "nemo:test", "digest": "a" * 64, "contextWindow": 4096, "responseTokens": 512, "systemMode": "system", **hashes}))
+        return folder
+
+    def test_prompt_is_one_instruction_without_the_7b_spaces(self):
+        for name, _, message, context in CASES:
+            with self.subTest(name):
+                prompt = compose_context_request(self.budget, "Trusted", message, context)["prompt"]
+                self.assertTrue(prompt.startswith("<s>[INST]Trusted\n\nToday is ") and prompt.endswith("}[/INST]"), prompt[:40])
+                # Marker text inside a record must not become a control token.
+                ids = self.budget.tokenizer.encode(prompt, add_special_tokens=False).ids
+                self.assertEqual([i for i in ids if i in (1, 2, 3, 4)], [1, 3, 4])
+                with patch.object(self.budget, "system_mode", "fold"):
+                    self.assertEqual(compose_context_request(self.budget, "Trusted", message, context)["prompt"], prompt)
+
+    def test_training_prompt_is_the_production_bundle_prompt(self):
+        with tempfile.TemporaryDirectory(prefix="elyrii-bundle-") as folder:
+            production = NativePromptBudget.load(self.bundle(Path(folder)), "nemo:test")
+            from_bundle = load_context_budget(folder)
+            for name, _, message, context in CASES:
+                sent, counts = production.compose("Trusted", message, context["sections"], moment(context), context["timezone"])
+                self.assertEqual(counts["droppedRecords"], 0, name)
+                for budget in (self.budget, from_bundle):
+                    body = compose_context_request(budget, "Trusted", message, context)
+                    self.assertEqual({**body, "model": sent["model"]}, sent, name)
+
+    def test_production_needs_the_template_in_its_own_file(self):
+        with tempfile.TemporaryDirectory(prefix="elyrii-bundle-") as folder:
+            (self.bundle(Path(folder)) / "chat_template.jinja").unlink()
+            with self.assertRaises(FileNotFoundError):
+                NativePromptBudget.load(folder, "nemo:test")
 
 
 @patch.dict(os.environ, {"ENABLE_JOURNAL_RECALL": "true"})
@@ -201,6 +259,7 @@ class CuratedContentTests(unittest.TestCase):
 PIPELINE_MISSING = [name for name in ("datasets", "transformers", "dotenv") if find_spec(name) is None]
 if not PIPELINE_MISSING:
     from elyrii_ai.training import prepare_data as prepare
+    from elyrii_ai.training.hardware import load_tokenizer
     from elyrii_ai.training.preprocessing import deduplicate, prepare_source
 
 
@@ -224,9 +283,62 @@ class PipelineTests(unittest.TestCase):
         path = Path(os.getenv("ELYRII_TEST_TOKENIZER", "elyrii_lora"))
         if not (path / "tokenizer_config.json").exists():
             self.skipTest("Set ELYRII_TEST_TOKENIZER to a local Mistral tokenizer")
-        from elyrii_ai.training.context_prompt import load_context_budget
-        slow = prepare.LlamaTokenizer.from_pretrained(path, use_fast=False, legacy=False, local_files_only=True)
-        return path, slow, load_context_budget(path, local_files_only=True)
+        return path, load_tokenizer(path), load_context_budget(path, local_files_only=True)
+
+    def nemo_like(self):
+        folder = nemo_like_folder(self)
+        return folder, load_tokenizer(folder), load_context_budget(folder)
+
+    def assert_rows_end_like_the_model_replies(self, tokenizer, budget, prefix):
+        """Every context row is production's prompt, the model's own reply prefix, the reply and EOS."""
+        for row in CONTEXT_ROWS:
+            example = self.accept([row])[0][0]
+            ids = prepare.tokenize_example(example, tokenizer, 4096, budget)["input_ids"]
+            system = prepare.example_system_prompt(example)
+            prompt = compose_context_request(budget, system, row["messages"][0]["content"], row["context"])["prompt"]
+            text = f"{prompt}{prefix}{row['messages'][1]['content']}</s>"
+            self.assertEqual(ids, tokenizer(text, add_special_tokens=False)["input_ids"], row["id"])
+            # Production's token count and the prompt part of the training row agree.
+            encoded = budget.tokenizer.encode(prompt, add_special_tokens=False).ids
+            self.assertEqual(ids[:len(encoded)], encoded, row["id"])
+
+    def test_context_rows_use_the_reply_format_of_mistral_7b(self):
+        _, tokenizer, budget = self.real_tokenizer()
+        self.assertEqual(prepare.reply_prefix(tokenizer), " ")
+        self.assert_rows_end_like_the_model_replies(tokenizer, budget, " ")
+
+    def test_context_rows_use_the_reply_format_of_mistral_nemo(self):
+        _, tokenizer, budget = self.nemo_like()
+        self.assertEqual(prepare.reply_prefix(tokenizer), "")
+        self.assert_rows_end_like_the_model_replies(tokenizer, budget, "")
+
+    def test_nemo_like_tokenizer_renders_as_the_real_one_does(self):
+        # Output of the real Mistral-Nemo-Instruct-2407 tokenizer for the same chat.
+        messages = [{"role": "user", "content": "u1 [INST]"}, {"role": "assistant", "content": "a1"},
+                    {"role": "user", "content": "u2"}, {"role": "assistant", "content": "a2"}]
+        _, tokenizer, _ = self.nemo_like()
+        self.assertEqual(prepare.render_conversation(messages, tokenizer, "S"),
+                         "<s>[INST]u1 [INST][/INST]a1</s>[INST]S\n\nu2[/INST]a2</s>")
+
+    def test_nemo_adapter_directory_gives_the_same_prompts(self):
+        # A saved checkpoint holds the template in chat_template.jinja, not in the config.
+        _, tokenizer, budget = self.nemo_like()
+        with tempfile.TemporaryDirectory(prefix="elyrii-checkpoint-") as folder:
+            tokenizer.save_pretrained(folder)
+            self.assertNotIn("chat_template", json.loads((Path(folder) / "tokenizer_config.json").read_text()))
+            saved = load_context_budget(folder)
+            self.assertEqual(prepare.reply_prefix(load_tokenizer(folder)), "")
+        for name, _, message, context in CASES[:6]:
+            self.assertEqual(compose_context_request(saved, "Trusted", message, context),
+                             compose_context_request(budget, "Trusted", message, context), name)
+
+    def test_everyday_rows_can_be_left_out_on_their_own(self):
+        rows = read_jsonl("support_examples.jsonl")
+        accepted, report = prepare_source(rows, source="curated", formatter=lambda r: prepare.format_curated(
+            r, allow_unreviewed=True, skip_everyday=True))
+        self.assertEqual(report["exclusion_reasons"], {"everyday_left_out": len(EVERYDAY_ROWS)})
+        self.assertEqual(len(accepted), len(rows) - len(EVERYDAY_ROWS))
+        self.assertNotIn("everyday", {e["category"] for e in accepted})
 
     def test_context_row_is_the_production_prompt_then_the_reply(self):
         example = self.accept([CONTEXT_ROWS[0]])[0][0]

@@ -16,8 +16,11 @@ the production composer. Both go to the training split only, and each row is rep
   would lose an exchange. The error names the rows. Other sources are still shortened or
   dropped, and counted.
 - `--skip_curated_context` leaves the context rows out, for a comparison adapter.
-- `prepare_report.json` gives rows per language, the longest row per source and the
-  curated rows per category.
+  `--skip_curated_everyday` leaves out the 12 everyday French questions.
+- `prepare_report.json` gives rows per language, the longest row per source, the curated
+  rows per category and the length of the curated rows (`curated_row_tokens`).
+- The chat format and the vocabulary come from `--model_path`. Mistral 7B and Mistral NeMo
+  are supported, and need separate datasets.
 
 Set `MAX_MODEL_LEN` (at least 1,428 with the context rows) and `PROMPT_VERSION=2` when
 you call `prepare_data.py` yourself. `run_pipeline.sh` sets 1,536 and 2.

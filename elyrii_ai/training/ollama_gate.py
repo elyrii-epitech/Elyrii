@@ -16,6 +16,12 @@ production sends recalled context (one raw prompt on ``/api/generate``, built by
 denies having it, compared with the base model. They are left out of the other
 measures. Without them an adapter that always denies memory would pass.
 
+Adapters are compared with the base model given by ``--ollama_base``, which must
+be the one they were trained on (Mistral 7B by default, Mistral Nemo with
+``mistral-nemo:12b-instruct-2407-q4_K_M``). ``--base_only`` tests a base model
+alone; ``--tokenizer_dir`` then gives its tokenizer. Even at temperature 0 the
+replies of two runs can differ, so compare totals, not single replies.
+
 Run it against a separate Ollama, never the production one (it creates and
 deletes ``elyrii-gate-*`` models and competes for GPU memory):
 
@@ -369,6 +375,11 @@ class OllamaGateClient:
         response.raise_for_status()
         return [m.get("name", "") for m in response.json().get("models", [])]
 
+    def vocabulary_size(self, model: str) -> Optional[int]:
+        """Tokens in the model's vocabulary, or None if this server does not say."""
+        info = self._post("/api/show", json={"model": model}).json().get("model_info") or {}
+        return next((value for key, value in info.items() if key.endswith(".vocab_size")), None)
+
     def upload_blob(self, path: Path) -> str:
         digest = hashlib.sha256()
         with path.open("rb") as stream:
@@ -512,6 +523,16 @@ def load_gate_budget(cases: List[Dict[str, Any]], candidates: List[Dict[str, Any
     from elyrii_ai.training.context_prompt import load_context_budget
 
     return load_context_budget(source, local_files_only=True)
+
+
+def check_base_tokenizer(client, budget, base: str) -> None:
+    """Refuse to compose the context prompts with another model's tokenizer: its chat
+    format would be wrong for this base, and the scores would look valid."""
+    size, expected = budget.tokenizer.get_vocab_size(), client.vocabulary_size(base)
+    if expected is not None and size != expected:
+        raise SystemExit(
+            f"The tokenizer for the prompts with a context has {size} tokens, but {base} has {expected}. Pass the "
+            "base model the adapters were trained on with --ollama_base, or its tokenizer with --tokenizer_dir.")
 
 
 def ask(client, model: str, candidate: Dict[str, Any], case: Dict[str, Any], budget, args) -> Tuple[str, int]:
@@ -662,6 +683,9 @@ def run_gate(args) -> None:
             "(see this module's docstring) or pass --allow_production_ollama."
         )
 
+    if budget is not None and args.ollama_base in existing:
+        check_base_tokenizer(client, budget, args.ollama_base)
+
     rows: List[Dict[str, Any]] = []
     created: List[str] = []
     try:
@@ -763,7 +787,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="A non-production Ollama server.")
     parser.add_argument("--allow_production_ollama", action="store_true",
                         help="Run even if the server already serves elyrii-lora.")
-    parser.add_argument("--ollama_base", default=PRODUCTION_BASE, help="Base model, as in production's Modelfile.")
+    parser.add_argument("--ollama_base", default=PRODUCTION_BASE,
+                        help="Base model the adapters were trained on (default: production's, Mistral 7B).")
     parser.add_argument("--num_ctx", type=int, default=4096)
     parser.add_argument("--num_predict", type=int, default=1024, help="Safety cap on reply tokens.")
     parser.add_argument("--seed", type=int, default=231)

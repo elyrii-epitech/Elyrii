@@ -17,7 +17,8 @@ Builds the tokenised train/val splits for the Elyrii LoRA from:
 - Curated context examples (``curated/context_examples.jsonl``): one message
   answered with recalled context, rendered by production's own composer
   (``context_prompt.py``). ``--skip_curated_context`` leaves them out, to train
-  the comparison adapter without them.
+  the comparison adapter without them; ``--skip_curated_everyday`` leaves out
+  the everyday French questions.
 
 Only curated rows marked ``reviewed: true`` train. They always go to train and
 are repeated ``--curated_repeat`` times. A curated row that is malformed, a
@@ -27,8 +28,8 @@ Every conversation is trimmed to end on an assistant turn and validated before
 tokenisation. Exact duplicates are dropped, and train/val are split by source
 scenario or conversation, with groups that share an opening merged so no
 scenario lands in both. The system prompt is passed as a ``system`` message.
-Mistral v0.3's template, like Ollama's for production ``/api/chat``, places it
-in the last user turn.
+The Mistral v0.3 and Nemo templates, like Ollama's for production ``/api/chat``,
+place it in the last user turn.
 
 Outputs: ``train``, ``val`` and a fixed ``val_eval`` subset (frequent eval in
 train.py), ``*_messages.jsonl`` for review, ``example_provenance.jsonl``,
@@ -65,10 +66,9 @@ from elyrii_ai.training.preprocessing import (
     drop_leading_assistant_turns, content_hash, deduplicate, merge_split_groups,
     stratified_subset, SPACED_PUNCTUATION_RE,
 )
-from transformers import LlamaTokenizer
 from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
-from elyrii_ai.training.hardware import tokenizer_source
+from elyrii_ai.training.hardware import load_tokenizer, tokenizer_source
 from elyrii_ai.training.context_prompt import (
     CONTEXT_WINDOW, RESPONSE_TOKENS, InvalidContext, compose_context_request, context_clock, load_context_budget,
 )
@@ -84,7 +84,6 @@ logger = logging.getLogger(__name__)
 # --- Constants from Environment ---
 # Defaults match the .env.local template
 MAX_LENGTH = int(os.getenv("MAX_MODEL_LEN", "4096"))
-HF_TOKEN = os.getenv("HF_TOKEN")  # Required for gated models on HF hub
 
 PROMPT_VERSION = int(os.getenv("PROMPT_VERSION", "1"))
 SYSTEM_PROMPT = get_system_prompt(PROMPT_VERSION)
@@ -239,8 +238,11 @@ def format_esconv(example: Dict[str, Any]) -> Dict[str, Any]:
     return {"messages": trimmed, "repairs": repairs, "group": group}
 
 
-def format_curated(example: Dict[str, Any], *, allow_unreviewed: bool = False) -> Dict[str, Any]:
+def format_curated(example: Dict[str, Any], *, allow_unreviewed: bool = False,
+                   skip_everyday: bool = False) -> Dict[str, Any]:
     """A reviewed, hand-written example from curated/support_examples.jsonl."""
+    if skip_everyday and example.get("category") == "everyday":
+        raise ExcludedExample("everyday_left_out")
     if example.get("reviewed") is not True and not allow_unreviewed:
         raise ExcludedExample("not_reviewed")
     messages = example.get("messages")
@@ -278,20 +280,31 @@ def format_custom_dataset(example):
     }
 
 
+def reply_prefix(tokenizer) -> str:
+    """What the template puts between ``[/INST]`` and a reply: a space for Mistral
+    v0.3, nothing for Mistral Nemo."""
+    turns = [{"role": "user", "content": "Q"}, {"role": "assistant", "content": "REPLY"}]
+    prompt = tokenizer.apply_chat_template(turns[:1], tokenize=False, add_generation_prompt=True)
+    text = tokenizer.apply_chat_template(turns, tokenize=False)
+    if not text.startswith(prompt) or "REPLY" not in text[len(prompt):]:
+        raise ValueError("The chat template does not append replies to the generation prompt")
+    return text[len(prompt):text.index("REPLY", len(prompt))]
+
+
 def render_conversation(messages: List[Dict[str, str]], tokenizer, system_prompt: Optional[str] = SYSTEM_PROMPT) -> str:
     """Render a validated conversation the way production prompts the model.
 
-    The system prompt goes in as a ``system`` message. Mistral v0.3's template
-    only places it when the last message is a user turn, so the template renders
+    The system prompt goes in as a ``system`` message. Mistral's templates
+    only place it when the last message is a user turn, so the template renders
     everything up to the final user turn and the final reply is appended in the
-    template's own assistant format (``" " + reply + eos``).
+    template's own assistant format (see reply_prefix).
     """
     validate_training_messages(messages)
     prefix = list(messages[:-1])
     if system_prompt:
         prefix = [{"role": "system", "content": system_prompt}] + prefix
     text = tokenizer.apply_chat_template(prefix, tokenize=False, add_generation_prompt=True)
-    return f"{text} {messages[-1]['content'].strip()}{tokenizer.eos_token}"
+    return f"{text}{reply_prefix(tokenizer)}{messages[-1]['content'].strip()}{tokenizer.eos_token}"
 
 
 def apply_chat_template(
@@ -336,7 +349,7 @@ def render_context_example(example: Dict[str, Any], tokenizer, budget) -> str:
         body = compose_context_request(budget, example_system_prompt(example), query, example["context"])
     except InvalidContext as exc:
         raise InvalidContext(f"{example.get('curated_id')}: {exc}") from exc
-    return f"{body['prompt']} {reply.strip()}{tokenizer.eos_token}"
+    return f"{body['prompt']}{reply_prefix(tokenizer)}{reply.strip()}{tokenizer.eos_token}"
 
 
 def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int, budget=None) -> Optional[Dict[str, Any]]:
@@ -541,6 +554,8 @@ def main():
                         help="Curated FR/EN examples with recalled context (JSONL)")
     parser.add_argument("--skip_curated_context", action="store_true",
                         help="Leave the context examples out, to train the adapter they are compared with.")
+    parser.add_argument("--skip_curated_everyday", action="store_true",
+                        help="Leave the everyday French questions out of the curated examples.")
     parser.add_argument("--allow_unreviewed_curated", action="store_true",
                         help="Include curated rows not marked reviewed=true. Dry runs only.")
     parser.add_argument("--curated_repeat", type=int, default=12, help="Times each curated example appears in train.")
@@ -572,7 +587,8 @@ def main():
         ("emobench_eu", Path(args.data_base_dir) / "SahandSab_EmoBench/EU.jsonl", None),
         ("esconv", Path(args.data_base_dir) / "giliit_esconv/train-00000-of-00001.parquet", format_esconv),
         ("curated", Path(args.curated_file),
-         partial(format_curated, allow_unreviewed=args.allow_unreviewed_curated)),
+         partial(format_curated, allow_unreviewed=args.allow_unreviewed_curated,
+                 skip_everyday=args.skip_curated_everyday)),
     ]
     if not args.skip_curated_context:
         source_specs.append(("curated_context", Path(args.curated_context_file),
@@ -611,9 +627,7 @@ def main():
                                     key="split_group", train_only_sources=set(CURATED_SOURCES))
 
     tokenizer_dir = tokenizer_source(args.model_path, args.revision, args.local_files_only)
-    tokenizer = LlamaTokenizer.from_pretrained(
-        tokenizer_dir, use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
-    )
+    tokenizer = load_tokenizer(tokenizer_dir)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -623,7 +637,7 @@ def main():
         logger.info("Auditing existing processed data in %s", args.audit_existing)
         report["before"] = audit_existing(args.audit_existing, tokenizer, SYSTEM_PROMPT)
 
-    budget = (load_context_budget(tokenizer_dir, local_files_only=True, token=HF_TOKEN)
+    budget = (load_context_budget(tokenizer_dir, local_files_only=True)
               if any(e.get("context") for e in examples) else None)
     # Validate, render and tokenise. Every example is checked again at the
     # template boundary.
@@ -636,9 +650,9 @@ def main():
         shortened[example["source"]] += row.pop("shortened")
         tokenized[index] = row
     check_curated_lengths(examples, tokenized, tokenizer, budget, MAX_LENGTH)
-    longest = defaultdict(int)
+    lengths = defaultdict(list)
     for index, row in tokenized.items():
-        longest[examples[index]["source"]] = max(longest[examples[index]["source"]], len(row["input_ids"]))
+        lengths[examples[index]["source"]].append(len(row["input_ids"]))
     splits = {split: [i for i in selected if i in tokenized] for split, selected in indices.items()}
     curated_train = [i for i in splits["train"] if examples[i]["source"] in CURATED_SOURCES]
     splits["train"] = splits["train"] + curated_train * max(0, args.curated_repeat - 1)
@@ -662,7 +676,10 @@ def main():
         "split_groups_in_both_train_and_val": len(train_groups & val_groups),
         "dropped_too_long": dict(dropped_too_long),
         "shortened_to_fit_max_length": dict(shortened),
-        "longest_row_tokens": dict(longest),
+        "longest_row_tokens": {source: max(tokens) for source, tokens in lengths.items()},
+        # Per base model: each has its own vocabulary.
+        "curated_row_tokens": {source: {"min": min(tokens), "median": statistics.median(tokens), "max": max(tokens)}
+                               for source, tokens in lengths.items() if source in CURATED_SOURCES},
         "curated_rows_in_train": len(curated_train),
         "curated_rows_by_category": dict(Counter(examples[i]["category"] for i in curated_train)),
         "curated_repeat": args.curated_repeat,

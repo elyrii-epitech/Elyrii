@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 MISSING = [name for name in ('pandas', 'torch', 'safetensors', 'requests', 'tabulate', 'dotenv')
@@ -304,6 +305,33 @@ class GateTests(unittest.TestCase):
         base = {'name': 'base', 'adapter': None}
         with self.assertRaisesRegex(SystemExit, 'tokenizer_dir'):
             gate.load_gate_budget(CONTEXT_CASES, [base], args)
+
+    def test_context_prompts_need_the_tokenizer_of_the_base_model(self):
+        client = gate.OllamaGateClient('http://gate.test')
+        budget = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab_size=lambda: 32768))
+        nemo = 'mistral-nemo:12b-instruct-2407-q4_K_M'
+        for reported, refused in (({'llama.vocab_size': 131072}, True), ({'llama.vocab_size': 32768}, False), ({}, False)):
+            with self.subTest(reported), patch.object(client, '_post') as post:
+                post.return_value.json.return_value = {'model_info': reported}
+                if refused:
+                    with self.assertRaisesRegex(SystemExit, '32768 tokens, but mistral-nemo.* has 131072.*--ollama_base'):
+                        gate.check_base_tokenizer(client, budget, nemo)
+                else:
+                    gate.check_base_tokenizer(client, budget, nemo)
+                post.assert_called_once_with('/api/show', json={'model': nemo})
+
+    def test_adapter_is_compared_with_the_base_model_it_is_served_on(self):
+        nemo, bases = 'mistral-nemo:12b-instruct-2407-q4_K_M', []
+        create, args = FakeClient.create, gate.parse_args
+
+        def recording(client, name, base, adapter_dir, system, num_ctx):
+            bases.append((bool(adapter_dir), base))
+            create(client, name, base, adapter_dir, system, num_ctx)
+        with self.with_context_cases(), patch.object(FakeClient, 'create', recording), \
+                patch.object(gate, 'parse_args', lambda argv: args(argv + ['--ollama_base', nemo])):
+            self.run_with_checkpoints({200: ('good', 1.0)})
+        self.assertEqual(bases, [(False, nemo), (True, nemo)])
+        self.assertIn(f'base `{nemo}`', (self.root / 'out' / 'gate.md').read_text())
 
     def test_context_request_keeps_the_composed_body(self):
         client = gate.OllamaGateClient('http://gate.test')
