@@ -10,7 +10,7 @@
 #   curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral:7b-instruct-v0.3-q4_K_M"}'
 # BASE_MODEL=nemo trains Mistral Nemo 12B instead of Mistral 7B, and gates it on
 # mistral-nemo:12b-instruct-2407-q4_K_M (see base_model.sh). At 1,536 tokens it needs
-# about 13 GiB of free GPU memory, so stop the production Ollama on a 15 GiB GPU.
+# 13.5 GiB of free GPU memory, so stop the production Ollama on a 15 GiB GPU.
 # Set GATE_OLLAMA_URL to use another server, or SKIP_GATE=1 to leave it out.
 # The gate picks the best checkpoint that passes; it is copied (adapter and
 # tokenizer files, no optimizer state) to $OUTPUT_DIR/gated_lora, which is then
@@ -71,8 +71,8 @@ EVAL_STEPS="${EVAL_STEPS:-200}"
 EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-2}"
 COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
 # The curated context rows take up to 1,428 tokens; prepare_data.py stops if one
-# does not fit. GPU memory at this length is measured only on the 16 GiB Blackwell
-# host. On the 15 GiB Turing host, run the longest-row smoke test in
+# does not fit. On the 15 GiB Turing host, GPU memory at this length is measured for
+# NeMo but not for the 7B: run the longest-row smoke test in
 # docs/training/hardware.md first. MAX_STEPS=1 is not enough, it rarely reads a long row.
 export MAX_MODEL_LEN="${MAX_MODEL_LEN:-1536}"
 # Set to 1 to train the comparison adapter, without the curated context rows.

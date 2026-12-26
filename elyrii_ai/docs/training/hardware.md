@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) |
+| Training sequence budget | 1,536 tokens; [memory measured](#measured-training-memory) for NeMo, not for the 7B | 1,536 tokens; [memory measured](#measured-training-memory) |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -143,7 +143,7 @@ record it here for each host.
 | Mistral 7B v0.3 | RTX 5080 | 1,536 | 8,154 MiB for the training process |
 | Mistral 7B v0.3 | Quadro RTX 5000 VM | 1,536 | Not measured |
 | Mistral NeMo 12B | RTX 5080 | 1,536 | 13,024 MiB in BF16, 13,324 MiB in FP16, for the training process |
-| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | Not measured; about 13,300 MiB expected |
+| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | 12,889 MiB in FP16 while training, 13,837 MiB for a moment before it starts |
 
 The RTX 5080 run is the smoke test above, on 26 December 2026: BF16, training rows of
 1,240 to 1,536 tokens, then validation rows of up to 1,226 tokens with `--eval_batch 4`.
@@ -151,23 +151,29 @@ The peak came from the evaluation. Desktop programs used about 1,100 MiB more, f
 9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
 so this figure does not replace a run there.
 
-The NeMo figures are from the same day and use the settings of `BASE_MODEL=nemo`: frozen
-embeddings kept in the compute type, `--eval_batch 1` and
+The NeMo figures for the RTX 5080 are from the same day and use the settings of
+`BASE_MODEL=nemo`: frozen embeddings kept in the compute type, `--eval_batch 1` and
 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Without them NeMo ran out of memory on
 the VM. Two steps read the 32 longest rows (1,322 to 1,532 tokens).
 
-**NeMo's real weights were not used.** The test model had the same shape and random
-weights, because memory depends on the shape and not on the values. Two checks support
-this:
+**NeMo's real weights were not used on the RTX 5080.** The test model had the same shape
+and random weights, because memory depends on the shape and not on the values. Two checks
+support this:
 
 - With the 7B, real and random weights needed the same memory: 6.32 GiB allocated in
   training and 6.22 GiB in evaluation.
 - At 1,024 tokens in FP16, the test model used 11,644 MiB while training. The real NeMo
   run on the VM used 11,571 MiB.
 
-The VM has 14,919 MiB free once the production Ollama is stopped, so NeMo should fit there
-with about 1,600 MiB to spare. On the RTX 5080 the whole card reached 15,591 of 16,303 MiB
-with a desktop open: close other GPU programs first.
+The VM run, also on 26 December 2026, used NeMo's real weights and the pipeline's settings:
+four steps on the 32 longest rows (1,322 to 1,532 tokens), with an evaluation of the 8
+longest validation rows (1,014 to 1,152 tokens) after steps 2 and 4. No step overflowed.
+The VM has 14,919 MiB free once the production Ollama is stopped. That leaves about
+2,000 MiB while training, and 1,100 MiB during the short peak, when the model is prepared
+for training. The production Ollama must stay stopped for the whole run.
+
+On the RTX 5080 the whole card reached 15,591 of 16,303 MiB with a desktop open: close
+other GPU programs first.
 
 For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
 and keep the microbatch at one. If only the evaluation exceeds memory, pass
@@ -215,8 +221,9 @@ EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_
 
 Measured on the Quadro RTX 5000 VM with the sweep B config at **1,024 tokens** (276 steps):
 11,571 MiB peak, about 3 h 10 for data preparation, training and the gate, then 45 minutes
-of evaluation. The default limit is now 1,536 tokens, which needs more memory and time and
-has not been run on the VM: see [measured training memory](#measured-training-memory). The
+of evaluation. The default limit is now 1,536 tokens, which needs more memory: see
+[measured training memory](#measured-training-memory). With all the curated rows, expect
+about 3 h 50 of training and 5 hours in total, estimated from the speed of this run. The
 production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
 
 - `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
