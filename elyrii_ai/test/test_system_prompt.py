@@ -67,6 +67,58 @@ class TestSystemPrompt(unittest.TestCase):
         # Verify logging occurred
         self.assertTrue(mock_logger.error.called)
 
+    def test_v1_prompt_is_unchanged(self):
+        self.assertEqual(
+            system_prompt.get_system_prompt(1),
+            "You are Elyrii, an empathetic and non-judgmental emotional assistant. Your goal is to provide "
+            "support, listen actively, and help users process their emotions in a safe space. Always respond "
+            "with kindness and patience.",
+        )
+
+    def test_list_policy_renders_as_bullets(self):
+        self.assertEqual(system_prompt.compose_prompt("Persona.", ["Rule one.", " ", "Rule two. "]),
+                         "Persona.\n\n- Rule one.\n- Rule two.")
+
+    def test_language_hint_only_where_the_version_defines_it(self):
+        self.assertEqual(system_prompt.get_system_prompt(1, "fr"), system_prompt.get_system_prompt(1))
+        self.assertEqual(system_prompt.get_language_hints(1), {"fr": "", "en": ""})
+        v2 = system_prompt.get_system_prompt(2)
+        self.assertEqual(system_prompt.get_system_prompt(2, "fr"), v2 + "\n\nThe user is writing in French. Reply in French.")
+        self.assertEqual(system_prompt.get_system_prompt(2, "de"), v2)
+        self.assertEqual(system_prompt.get_language_hints(2)["en"], "\n\nThe user is writing in English. Reply in English.")
+
+    def test_reply_language_prefers_clear_message_language(self):
+        from elyrii_ai.prompt.language import reply_language, normalize_language
+        self.assertEqual(reply_language("I feel really bad about my exam today", "fr"), "en")
+        self.assertEqual(reply_language("Je me sens seul ce soir et je ne sais pas quoi faire", "en"), "fr")
+        self.assertEqual(reply_language("merci", "fr-FR"), "fr")
+        self.assertIsNone(reply_language("ok", None))
+        # Short messages, whatever the app setting says ("fr" for every user today).
+        for text in ("I want to die", "I feel sad", "I can't stop crying", "I’m so tired", "ok thanks", "nobody loves me"):
+            self.assertEqual(reply_language(text, "fr"), "en", text)
+        for text in ("Je veux mourir", "J’ai peur", "Je me sens mal", "merci"):
+            self.assertEqual(reply_language(text, "en"), "fr", text)
+        # An unclear message follows the conversation before the setting.
+        self.assertEqual(reply_language("ok", "fr", ["Je suis triste", "I feel sad", "lol"]), "en")
+        self.assertEqual(reply_language("ok", "fr", ["lol", None]), "fr")
+        self.assertEqual([normalize_language(v) for v in ("EN_us", "fr", "french", "de", None)], ["en", "fr", None, None, None])
+
+    def test_every_gate_prompt_is_recognised_without_the_app_setting(self):
+        import json
+        from elyrii_ai.prompt.language import reply_language
+        path = os.path.join(system_prompt.BASE_DIR, "..", "training", "gate_prompts.json")
+        with open(path, encoding="utf-8") as stream:
+            cases = json.load(stream)["prompts"]
+        for case in cases:
+            opposite = "en" if case["language"] == "fr" else "fr"
+            self.assertEqual(reply_language(case["prompt"], opposite), case["language"], case["id"])
+
+    def test_v2_covers_safety_language_and_memory(self):
+        prompt = system_prompt.get_system_prompt(2)
+        for required in ("3114", "112", "988", "same language as the user's latest message", "no record of",
+                         "how to hide injuries"):
+            self.assertIn(required, prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,11 @@ if not missing_dependencies:
     )
 
     from elyrii_ai.training.prepare_data import tokenize_function
-    from elyrii_ai.training.train import AssistantOnlyDataCollator, LORA_TARGET_PRESETS, filter_supervised_examples
+    from elyrii_ai.training.train import (
+        AssistantOnlyDataCollator, ElyriiTrainer, EvaluateAtFinalStep, LORA_TARGET_PRESETS,
+        filter_supervised_examples,
+    )
+    from elyrii_ai.training.adapter_checks import ZeroAdapterError, assert_trained_adapter
 
 
 @unittest.skipIf(
@@ -198,6 +202,56 @@ class TrainingTests(unittest.TestCase):
             print(f"SMOKE: initial_loss={initial_loss:.6f}, final_loss={final_loss:.6f}, "
                   f"finite_steps={len(losses)}, changed_tensors={len(changed)}/{len(before)}, "
                   f"nonzero_B={len(b_keys)}/{len(b_keys)}")
+
+    def tiny_lora_model(self):
+        set_seed(42)
+        model = MistralForCausalLM(MistralConfig(
+            vocab_size=len(self.tokenizer), hidden_size=32, intermediate_size=64,
+            num_hidden_layers=1, num_attention_heads=4, num_key_value_heads=2,
+            max_position_embeddings=256, use_cache=False, attn_implementation="eager",
+        ))
+        return get_peft_model(model, LoraConfig(
+            r=16, lora_alpha=16, lora_dropout=0.10, target_modules=LORA_TARGET_PRESETS["attention"],
+            bias="none", task_type="CAUSAL_LM",
+        ))
+
+    def elyrii_trainer(self, model, output, **overrides):
+        examples = [self.conversation(), self.conversation("I am here to listen.")]
+        options = dict(
+            output_dir=output, use_cpu=True, max_steps=3, per_device_train_batch_size=2,
+            learning_rate=5e-5, logging_steps=1, save_strategy="no", report_to="none", disable_tqdm=True,
+        )
+        options.update(overrides)
+        return ElyriiTrainer(
+            model=model, args=TrainingArguments(**options),
+            train_dataset=Dataset.from_list(examples), eval_dataset=Dataset.from_list(examples),
+            data_collator=self.collator, callbacks=[EvaluateAtFinalStep()],
+        )
+
+    def test_clip_rate_covers_every_step_and_final_step_is_evaluated(self):
+        with tempfile.TemporaryDirectory(prefix="elyrii-clip-", dir="/mnt/workspace/tmp") as output:
+            # eval_steps beyond max_steps: only the final-step callback can trigger evaluation.
+            trainer = self.elyrii_trainer(self.tiny_lora_model(), output, max_grad_norm=1e-6,
+                                          eval_strategy="steps", eval_steps=100)
+            trainer.train()
+            stats = trainer.clipping_stats()
+            self.assertEqual(stats["steps_with_grad_norm"], 3)
+            self.assertEqual(stats["clipped_steps"], 3)
+            self.assertEqual(stats["clip_rate"], 1.0)
+            self.assertEqual([row["step"] for row in trainer.state.log_history if "eval_loss" in row], [3])
+            self.assertIn("clip_rate_so_far", next(row for row in trainer.state.log_history if "loss" in row))
+
+    def test_zero_adapter_is_never_saved(self):
+        with tempfile.TemporaryDirectory(prefix="elyrii-zero-", dir="/mnt/workspace/tmp") as output:
+            model = self.tiny_lora_model()  # Fresh LoRA: every lora_B is zero.
+            trainer = self.elyrii_trainer(model, output)
+            with self.assertRaises(ZeroAdapterError):
+                trainer.save_model(str(Path(output) / "zero"))
+            self.assertFalse((Path(output) / "zero" / "adapter_model.safetensors").exists())
+            trainer.train()
+            trainer.save_model(str(Path(output) / "trained"))
+            stats = assert_trained_adapter(Path(output) / "trained")
+            self.assertGreater(stats["nonzero_lora_B_tensors"], 0)
 
 
 if __name__ == "__main__":

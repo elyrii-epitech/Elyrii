@@ -241,6 +241,8 @@ services:
       - KAFKA_BROKER=redpanda:9092
       - AI_BASE_URL=http://ollama:11434
       - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+      # Must match the prompt version the served adapter was trained with.
+      - PROMPT_VERSION=${PROMPT_VERSION:-1}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - CHAT_TOKENIZER_DIR=/generation-tokenizer

@@ -86,8 +86,12 @@ router.get("/ws", upgradeWebSocket(async c => {
                 let history: Array<{role: string; message: string}> = [];
                 try { history = await bounded(repository.getRecentMessagesForContext(userId, input.conversationId, 12, persisted.id), 1000); }
                 catch { console.warn("[Chat] History unavailable; using current input only"); }
+                // Optional: without it the AI still follows the message's own language when clear.
+                let language: "fr" | "en" | null = null;
+                try { language = await bounded(repository.getUserLanguage(userId), 1000); }
+                catch { console.warn("[Chat] Language setting unavailable; replying by message language only"); }
                 await sendMessageToTopic(userId, input.message, {conversationId: input.conversationId,
-                    history, requestId: key, sourceMessageId: persisted.id, context});
+                    history, requestId: key, sourceMessageId: persisted.id, context, language});
             } catch {
                 // Persistence and capacity failures occur before registration.
                 if (!chatDelivery.finish(key, userId, input.conversationId, "error", "L’envoi a échoué. Tu peux réessayer.") &&

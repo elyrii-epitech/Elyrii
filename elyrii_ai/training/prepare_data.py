@@ -2,40 +2,63 @@
 Elyrii Data Preparation Script
 ==============================
 
-This script processes raw datasets (EmpatheticDialogues, custom CSVs) into
-tokenized, chat-formatted examples ready for fine-tuning Mistral-7B-Instruct.
+Builds the tokenised train/val splits for the Elyrii LoRA from:
 
-It performs the following steps:
-1. Loads raw datasets.
-2. Formats them into standard message dictionaries (role/content).
-3. Applies the specific chat template for the model (including system prompts).
-4. Tokenizes the text.
-5. Splits into Train/Validation sets.
-6. Saves to disk for efficient loading during training.
+- EmpatheticDialogues: cleaned (spacing, casing, contractions), limited to
+  support emotions, cut before listener anecdotes, filtered on reply length and
+  capped. It used to be ~94% of rows, with 15-token replies.
+- ESConv: real speaker order (consecutive turns merged, the supporter's opening
+  dropped instead of pairing it with an invented user "Hi."), cut before
+  self-disclosure turns.
+- EmoBench EA and EU, with their choices and answers mapped.
+- Curated French/English examples (``curated/support_examples.jsonl``): crisis
+  and self-harm replies with emergency numbers, replying in the user's
+  language, and not inventing memories. Only rows marked ``reviewed: true``
+  train; they always go to train and are repeated ``--curated_repeat`` times.
+
+Every conversation is trimmed to end on an assistant turn and validated before
+tokenisation. Exact duplicates are dropped, and train/val are split by source
+scenario or conversation, with groups that share an opening merged so no
+scenario lands in both. The system prompt is passed as a ``system`` message.
+Mistral v0.3's template, like Ollama's for production ``/api/chat``, places it
+in the last user turn.
+
+Outputs: ``train``, ``val`` and a fixed ``val_eval`` subset (frequent eval in
+train.py), ``*_messages.jsonl`` for review, ``example_provenance.jsonl``,
+``preprocessing_manifest.json`` and ``prepare_report.json``.
 
 Usage:
-    # Ensure .env variables are set or exported
     python prepare_data.py --output_dir ./data
+    # Report only, with before/after counts against an existing processed dir:
+    python prepare_data.py --dry_run --allow_unreviewed_curated \\
+        --audit_existing ./data --report_file report.json
 """
 
 import os
 import argparse
 import logging
 import json
-from typing import Dict, Any, List
+import random
+import re
+import statistics
+from collections import Counter, defaultdict
+from functools import partial
+from typing import Dict, Any, List, Optional
 
-from datasets import Dataset
 from pathlib import Path
 import hashlib
 import subprocess
 import importlib.metadata
 from tqdm import tqdm
 from elyrii_ai.training.preprocessing import (
-    InvalidExample, format_emobench, filter_english, prepare_source,
-    validate_training_messages, grouped_split_indices,
+    InvalidExample, ExcludedExample, prepare_source, validate_training_messages,
+    grouped_split_indices, clean_dialogue_text, is_personal_anecdote,
+    trim_to_assistant_end, truncate_before_assistant, merge_consecutive_turns,
+    drop_leading_assistant_turns, content_hash, deduplicate, merge_split_groups,
+    stratified_subset, SPACED_PUNCTUATION_RE,
 )
-from transformers import AutoTokenizer, LlamaTokenizer
-from elyrii_ai.prompt.system_prompt import get_system_prompt
+from transformers import LlamaTokenizer
+from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
 from elyrii_ai.training.hardware import tokenizer_source
 
@@ -52,94 +75,171 @@ logger = logging.getLogger(__name__)
 MAX_LENGTH = int(os.getenv("MAX_MODEL_LEN", "4096"))
 HF_TOKEN = os.getenv("HF_TOKEN")  # Required for gated models on HF hub
 
-SYSTEM_PROMPT = get_system_prompt()
+PROMPT_VERSION = int(os.getenv("PROMPT_VERSION", "1"))
+SYSTEM_PROMPT = get_system_prompt(PROMPT_VERSION)
+# Per-language "Reply in French." lines, as kafka_bridge appends them (v2+; empty for v1).
+LANGUAGE_HINTS = get_language_hints(PROMPT_VERSION)
+
+
+def example_system_prompt(example: Dict[str, Any]) -> str:
+    """The system prompt production would send for this conversation: the
+    curated rows carry their language; the public datasets are English."""
+    return SYSTEM_PROMPT + LANGUAGE_HINTS.get(example.get("language") or "en", "")
+PREPROCESSING_VERSION = 3
+CURATED_FILE = Path(__file__).with_name("curated") / "support_examples.jsonl"
+
+# EmpatheticDialogues emotions where the speaker needs support, rather than
+# chat about good news. Rows with other emotions are left out to rebalance.
+SUPPORT_EMOTIONS = frozenset({
+    "afraid", "angry", "annoyed", "anxious", "apprehensive", "ashamed",
+    "devastated", "disappointed", "disgusted", "embarrassed", "furious",
+    "guilty", "jealous", "lonely", "sad", "terrified",
+})
+
+
+def word_count(text: str) -> int:
+    return len(text.split())
 
 
 def format_empathetic_dialogues(
     example: Dict[str, Any],
-) -> Dict[str, List[Dict[str, str]]]:
+    *,
+    support_only: bool = True,
+    min_reply_words: int = 6,
+    min_final_reply_words: int = 10,
+) -> Dict[str, Any]:
     """
-    Converts an EmpatheticDialogues row to ChatML-style messages.
-    Uses the 'conversation' list if available, or fallback to prompt/utterance.
+    Converts an EmpatheticDialogues row to cleaned user/assistant messages.
+    Uses the 'conversation' list if available, or falls back to prompt/utterance.
     """
     messages = []
-    
     if "conversation" in example and isinstance(example["conversation"], list) and len(example["conversation"]) > 0:
-        # Reconstruct the conversation from the list of strings
-        # Assume user starts
+        # The speaker (user) starts; the listener answers.
         for i, turn in enumerate(example["conversation"]):
             if not isinstance(turn, str) or not turn.strip():
                 raise InvalidExample("invalid_conversation_turn")
             role = "user" if i % 2 == 0 else "assistant"
-            messages.append({"role": role, "content": turn})
+            messages.append({"role": role, "content": clean_dialogue_text(turn)})
     else:
         # Fallback to older format or generic columns
         prompt = example.get("prompt", "")
         utterance = example.get("utterance", "")
         context = example.get("context", "")
-        
-        user_content = (
-            f"{prompt} (Context: {context})"
-            if context
-            else prompt
-        )
-        
+        user_content = f"{prompt} (Context: {context})" if context else prompt
         messages = [
-            {"role": "user", "content": user_content},
-            {"role": "assistant", "content": utterance},
+            {"role": "user", "content": clean_dialogue_text(user_content)},
+            {"role": "assistant", "content": clean_dialogue_text(utterance)},
         ]
 
-    return {"messages": messages}
+    emotion = example.get("emotion")
+    if support_only and emotion is not None and emotion not in SUPPORT_EMOTIONS:
+        raise ExcludedExample("non_support_emotion")
+
+    repairs = []
+    had_reply = any(m["role"] == "assistant" for m in messages)
+    messages, cut = truncate_before_assistant(messages, lambda m: is_personal_anecdote(m["content"]))
+    if cut:
+        repairs.append("cut_at_personal_anecdote")
+    trimmed = trim_to_assistant_end(messages)
+    if len(trimmed) < len(messages):
+        repairs.append("trimmed_trailing_user_turn")
+    messages = trimmed
+    replies = [m["content"] for m in messages if m["role"] == "assistant"]
+    if not replies:
+        if had_reply and cut:
+            raise ExcludedExample("only_personal_anecdote_replies")
+        raise InvalidExample("no_assistant_target")
+    if min(map(word_count, replies)) < min_reply_words or word_count(replies[-1]) < min_final_reply_words:
+        raise ExcludedExample("short_reply")
+
+    result = {"messages": messages, "repairs": repairs}
+    # Conversations from one crowd-sourcing HIT share a scenario prompt.
+    if example.get("id"):
+        result["group"] = "hit:" + str(example["id"]).split("_conv")[0].removeprefix("hit:")
+    return result
 
 
-def format_esconv(
-    example: Dict[str, Any],
-) -> Dict[str, List[Dict[str, str]]]:
-    """
-    Converts ESConv row to ChatML-style messages.
-    """
-    messages = []
-    
-    # Context
-    situation = example.get("situation", "")
-    problem_type = example.get("problem_type", "")
-    emotion_type = example.get("emotion_type", "")
-    
+def _esconv_dialog(dialog_data) -> List[Any]:
     # The 'dialog' field might be a JSON string or an already-parsed list.
-    dialog_data = example.get("dialog", [])
-    dialog = []
     if isinstance(dialog_data, str):
         try:
-            dialog = json.loads(dialog_data)
+            return json.loads(dialog_data)
         except json.JSONDecodeError:
             raise InvalidExample("invalid_dialog_json")
-    elif isinstance(dialog_data, list):
-        dialog = dialog_data
+    if isinstance(dialog_data, list):
+        return dialog_data
+    raise InvalidExample("invalid_dialog_type")
 
-    if not isinstance(dialog, list):
-        raise InvalidExample("invalid_dialog_type")
-        
-    for i, turn in enumerate(dialog):
+
+def format_esconv(example: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Converts an ESConv row to user/assistant messages in the real speaker order.
+
+    Consecutive turns of one speaker are merged. A supporter opening has no user
+    turn to answer, so it is dropped (no invented user greeting). The
+    conversation is cut before the first supporter turn that talks about the
+    supporter's own life, then trimmed to end on a supporter turn.
+    """
+    dialog = _esconv_dialog(example.get("dialog", []))
+    turns = []
+    for turn in dialog:
         if not isinstance(turn, dict):
             raise InvalidExample("invalid_dialog_turn")
         # 'usr' is the seeker, 'sys' is the supporter
         speaker = turn.get("speaker", "")
         if speaker not in {"usr", "sys"}:
             raise InvalidExample("unknown_speaker")
-        role = "user" if speaker == "usr" else "assistant"
-        
         content = turn.get("text", "")
         if not isinstance(content, str) or not content.strip():
             raise InvalidExample("blank_dialog_turn")
-        
-        # Prepend context to the very first user message
-        if i == 0 and role == "user":
-            context = f"Problem: {problem_type} | Emotion: {emotion_type} | Situation: {situation}"
-            content = f"{content}\n\n(Context: {context})"
-            
-        messages.append({"role": role, "content": content})
-        
-    return {"messages": messages}
+        turns.append({
+            "role": "user" if speaker == "usr" else "assistant",
+            "content": clean_dialogue_text(content),
+            # ESConv labels supporter turns that talk about their own life.
+            "disclosure": turn.get("strategy") == "Self-disclosure",
+        })
+
+    repairs = []
+    merged = merge_consecutive_turns(turns)
+    if len(merged) < len(turns):
+        repairs.append("merged_consecutive_same_speaker")
+    opened = drop_leading_assistant_turns(merged)
+    if len(opened) < len(merged):
+        repairs.append("dropped_supporter_opening")
+    had_reply = any(t["role"] == "assistant" for t in opened)
+    kept, cut = truncate_before_assistant(
+        opened, lambda t: t["disclosure"] or is_personal_anecdote(t["content"]))
+    if cut:
+        repairs.append("cut_at_self_disclosure")
+    messages = [{"role": t["role"], "content": t["content"]} for t in kept]
+    trimmed = trim_to_assistant_end(messages)
+    if len(trimmed) < len(messages):
+        repairs.append("trimmed_trailing_user_turn")
+    if not trimmed:
+        if had_reply and cut:
+            raise ExcludedExample("only_self_disclosure_replies")
+        raise InvalidExample("no_assistant_target")
+
+    situation = example.get("situation")
+    group = content_hash(situation if isinstance(situation, str) and situation.strip()
+                         else trimmed[0]["content"])
+    return {"messages": trimmed, "repairs": repairs, "group": group}
+
+
+def format_curated(example: Dict[str, Any], *, allow_unreviewed: bool = False) -> Dict[str, Any]:
+    """A reviewed, hand-written example from curated/support_examples.jsonl."""
+    if example.get("reviewed") is not True and not allow_unreviewed:
+        raise ExcludedExample("not_reviewed")
+    messages = example.get("messages")
+    if not isinstance(messages, list):
+        raise InvalidExample("missing_messages")
+    messages = [
+        {"role": m.get("role"), "content": m.get("content", "").strip() if isinstance(m.get("content"), str) else m.get("content")}
+        for m in messages if isinstance(m, dict)
+    ]
+    return {"messages": messages, "group": example.get("group") or example.get("id"),
+            "language": example.get("language"), "category": example.get("category"),
+            "reviewed": example.get("reviewed") is True}
 
 
 def format_custom_dataset(example):
@@ -155,12 +255,27 @@ def format_custom_dataset(example):
     }
 
 
+def render_conversation(messages: List[Dict[str, str]], tokenizer, system_prompt: Optional[str] = SYSTEM_PROMPT) -> str:
+    """Render a validated conversation the way production prompts the model.
+
+    The system prompt goes in as a ``system`` message. Mistral v0.3's template
+    only places it when the last message is a user turn, so the template renders
+    everything up to the final user turn and the final reply is appended in the
+    template's own assistant format (``" " + reply + eos``).
+    """
+    validate_training_messages(messages)
+    prefix = list(messages[:-1])
+    if system_prompt:
+        prefix = [{"role": "system", "content": system_prompt}] + prefix
+    text = tokenizer.apply_chat_template(prefix, tokenize=False, add_generation_prompt=True)
+    return f"{text} {messages[-1]['content'].strip()}{tokenizer.eos_token}"
+
+
 def apply_chat_template(
-    example: Dict[str, Any], tokenizer: AutoTokenizer
+    example: Dict[str, Any], tokenizer
 ) -> Dict[str, str]:
     """
-    Applies the model's chat template to the messages.
-    Injects the system prompt into the first user message for Instruct models.
+    Applies the model's chat template, with the system prompt as a system message.
 
     Args:
         example: Dictionary with 'messages' list.
@@ -171,24 +286,11 @@ def apply_chat_template(
     """
     messages = example["messages"]
     validate_training_messages(messages)
-
-    # Inject System Prompt into the first user message
-    # Mistral Instruct v0.2 works best when system instructions are part of the first [INST] block.
-    if messages and messages[0]["role"] == "user":
-        messages = [msg.copy() for msg in messages]
-        messages[0]["content"] = f"{SYSTEM_PROMPT}\n\n{messages[0]['content']}"
-
-    # Apply the tokenizer's template (adds <s>, [INST], [/INST], </s>)
-    # We set add_generation_prompt=False because we are training, so we include the assistant's answer.
-    formatted_text = tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=False
-    )
-
-    return {"text": formatted_text}
+    return {"text": render_conversation(messages, tokenizer)}
 
 
 def tokenize_function(
-    examples: Dict[str, List[str]], tokenizer: AutoTokenizer
+    examples: Dict[str, List[str]], tokenizer
 ) -> Dict[str, Any]:
     """
     Tokenizes the text content.
@@ -200,6 +302,150 @@ def tokenize_function(
         padding=False,  # Dynamic padding in DataCollator is more efficient
         add_special_tokens=False,  # The chat template already supplies BOS/EOS.
     )
+
+
+def tokenize_example(example: Dict[str, Any], tokenizer, max_length: int) -> Optional[Dict[str, Any]]:
+    """Render and tokenise without cutting a reply: too-long conversations lose
+    their last exchanges instead. Returns None if even one exchange is too long."""
+    messages = list(example["messages"])
+    system_prompt = example_system_prompt(example)
+    shortened = False
+    while True:
+        text = render_conversation(messages, tokenizer, system_prompt)
+        ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+        if len(ids) <= max_length or len(messages) <= 2:
+            break
+        messages = trim_to_assistant_end(messages[:-1])
+        shortened = True
+    if len(ids) > max_length:
+        return None
+    return {"input_ids": ids, "attention_mask": [1] * len(ids),
+            "messages": messages, "shortened": shortened}
+
+
+# --------------------------------------------------------------------------- #
+# Audit: the same counts for an existing processed dir and the new split
+# --------------------------------------------------------------------------- #
+
+_TURN_RE = re.compile(r"\[INST\](.*?)\[/INST\](.*?)(?=\[INST\]|$)", re.DOTALL)
+
+
+def parse_rendered(text: str):
+    """(user, assistant-or-None) pairs from a rendered Mistral conversation."""
+    pairs = []
+    for user, tail in _TURN_RE.findall(text):
+        reply = tail.split("</s>")[0].strip() if "</s>" in tail else (tail.strip() or None)
+        pairs.append((user.strip(), reply))
+    return pairs
+
+
+def guess_source(pairs, system_prompt: str) -> str:
+    """Source of a row from a pipeline that kept no provenance."""
+    first = pairs[0][0].replace(system_prompt, "", 1).strip() if pairs else ""
+    if "the following choices" in first or first.startswith("Scenario:"):
+        return "emobench"
+    if "(Context: Problem:" in first or first == "Hi.":
+        return "esconv"
+    return "empathetic_dialogues"
+
+
+def audit_rows(rows, tokenizer, system_prompt: str, sources=None, train_keys=None) -> Dict[str, Any]:
+    counts = Counter()
+    target_tokens, final_target_tokens = [], []
+    by_source = Counter()
+    for index, row in enumerate(rows):
+        ids = list(row["input_ids"])
+        text = tokenizer.decode(ids, skip_special_tokens=False)
+        pairs = parse_rendered(text)
+        source = (sources[index] if sources else None) or guess_source(pairs, system_prompt)
+        source = "emobench" if source.startswith("emobench") else source
+        by_source[source] += 1
+        counts["rows"] += 1
+        if train_keys is not None and tuple(ids) in train_keys:
+            counts["exact_duplicate_of_train_row"] += 1
+        if not pairs:
+            counts["unparseable"] += 1
+            continue
+        if any(reply is not None and not reply for _, reply in pairs):
+            counts["blank_assistant_target"] += 1
+        if pairs[-1][1] is None:
+            counts["ends_on_user_turn"] += 1
+        if pairs[0][0].replace(system_prompt, "", 1).strip() == "Hi.":
+            counts["first_user_turn_exactly_hi"] += 1
+        if system_prompt in pairs[0][0] and len(pairs) > 1:
+            counts["system_prompt_in_first_of_several_user_turns"] += 1
+        last_with_reply = max((i for i, (_, reply) in enumerate(pairs) if reply), default=None)
+        if last_with_reply is not None and system_prompt in pairs[last_with_reply][0]:
+            counts["system_prompt_in_last_user_turn"] += 1
+        if system_prompt not in text:
+            counts["no_system_prompt"] += 1
+        replies = [reply for _, reply in pairs if reply]
+        for reply in replies:
+            counts["assistant_turns"] += 1
+            target_tokens.append(len(tokenizer(reply, add_special_tokens=False)["input_ids"]))
+            if SPACED_PUNCTUATION_RE.search(reply):
+                counts["assistant_turns_spaced_punctuation"] += 1
+            if re.match(r"[a-z]", reply):
+                counts["assistant_turns_lowercase_start"] += 1
+            if is_personal_anecdote(reply):
+                counts["assistant_turns_personal_anecdote"] += 1
+        if replies:
+            final_target_tokens.append(len(tokenizer(replies[-1], add_special_tokens=False)["input_ids"]))
+    total = max(1, counts["rows"])
+    return {
+        "counts": dict(counts),
+        "rows_by_source": dict(by_source),
+        "share_by_source": {k: round(v / total, 4) for k, v in by_source.items()},
+        "assistant_target_tokens_median": statistics.median(target_tokens) if target_tokens else None,
+        "final_target_tokens_median": statistics.median(final_target_tokens) if final_target_tokens else None,
+    }
+
+
+def audit_split(train_rows, val_rows, tokenizer, system_prompt, train_sources=None, val_sources=None):
+    train_keys = {tuple(r["input_ids"]) for r in train_rows}
+    return {
+        "train": audit_rows(train_rows, tokenizer, system_prompt, train_sources),
+        "val": audit_rows(val_rows, tokenizer, system_prompt, val_sources, train_keys=train_keys),
+    }
+
+
+def audit_existing(data_dir: str, tokenizer, system_prompt: str) -> Dict[str, Any]:
+    from datasets import load_from_disk
+
+    data = Path(data_dir)
+    sources = defaultdict(list)
+    provenance = data / "example_provenance.jsonl"
+    if provenance.is_file():
+        for line in provenance.read_text().splitlines():
+            if line.strip():
+                row = json.loads(line)
+                sources[row["split"]].append(row["source"])
+    train = list(load_from_disk(str(data / "train")))
+    val = list(load_from_disk(str(data / "val")))
+    return audit_split(train, val, tokenizer, system_prompt,
+                       sources.get("train") or None, sources.get("val") or None)
+
+
+def summarize_examples(examples) -> Dict[str, Any]:
+    by_source = Counter(e["source"] for e in examples)
+    words = defaultdict(list)
+    for e in examples:
+        words[e["source"]].extend(word_count(m["content"]) for m in e["messages"] if m["role"] == "assistant")
+    total_words = sum(sum(v) for v in words.values()) or 1
+    return {
+        "rows": len(examples),
+        "rows_by_source": dict(by_source),
+        "share_of_rows": {k: round(v / max(1, len(examples)), 4) for k, v in by_source.items()},
+        "share_of_assistant_words": {k: round(sum(v) / total_words, 4) for k, v in words.items()},
+        "median_reply_words_by_source": {k: statistics.median(v) for k, v in words.items() if v},
+    }
+
+
+def load_rows(path: Path) -> List[Dict[str, Any]]:
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        return pq.read_table(path).to_pylist()
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def main():
@@ -225,34 +471,71 @@ def main():
     )
     parser.add_argument("--revision", help="Pinned tokenizer revision shared with training/evaluation")
     parser.add_argument("--local_files_only", action="store_true", help="Use cached/local tokenizer files only")
+    parser.add_argument("--curated_file", default=str(CURATED_FILE), help="Curated FR/EN examples (JSONL)")
+    parser.add_argument("--allow_unreviewed_curated", action="store_true",
+                        help="Include curated rows not marked reviewed=true. Dry runs only.")
+    parser.add_argument("--curated_repeat", type=int, default=12, help="Times each curated example appears in train.")
+    parser.add_argument("--ed_max_conversations", type=int, default=2500,
+                        help="Cap on EmpatheticDialogues conversations (-1 for no cap).")
+    parser.add_argument("--ed_min_reply_words", type=int, default=6)
+    parser.add_argument("--ed_min_final_reply_words", type=int, default=10)
+    parser.add_argument("--val_fraction", type=float, default=0.1)
+    parser.add_argument("--val_eval_size", type=int, default=400,
+                        help="Rows in the fixed val subset for frequent evaluation.")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--dry_run", action="store_true", help="Build and audit; write only the report.")
+    parser.add_argument("--audit_existing", help="Processed dir (train/, val/) to audit as the 'before' state.")
+    parser.add_argument("--report_file", help="JSON report path (default: <output_dir>/prepare_report.json).")
     args = parser.parse_args()
+    if args.allow_unreviewed_curated and not args.dry_run:
+        parser.error("--allow_unreviewed_curated is for dry runs; mark reviewed rows reviewed=true instead")
     output = Path(args.output_dir)
-    if output.exists():
+    if output.exists() and not args.dry_run:
         raise FileExistsError(f"Use a new output directory; refusing to overwrite {output}")
-    import pyarrow.parquet as pq
+    if args.dry_run and not args.report_file:
+        parser.error("--dry_run needs --report_file")
+
     source_specs = [
-        ("empathetic_dialogues", "Jithendra-k_EmpatheticDialogues/train-00000-of-00001.parquet", format_empathetic_dialogues),
-        ("emobench_ea", "SahandSab_EmoBench/EA.jsonl", None),
-        ("emobench_eu", "SahandSab_EmoBench/EU.jsonl", None),
-        ("esconv", "giliit_esconv/train-00000-of-00001.parquet", format_esconv),
+        ("empathetic_dialogues", Path(args.data_base_dir) / "Jithendra-k_EmpatheticDialogues/train-00000-of-00001.parquet",
+         partial(format_empathetic_dialogues, min_reply_words=args.ed_min_reply_words,
+                 min_final_reply_words=args.ed_min_final_reply_words)),
+        ("emobench_ea", Path(args.data_base_dir) / "SahandSab_EmoBench/EA.jsonl", None),
+        ("emobench_eu", Path(args.data_base_dir) / "SahandSab_EmoBench/EU.jsonl", None),
+        ("esconv", Path(args.data_base_dir) / "giliit_esconv/train-00000-of-00001.parquet", format_esconv),
+        ("curated", Path(args.curated_file),
+         partial(format_curated, allow_unreviewed=args.allow_unreviewed_curated)),
     ]
     examples, reports = [], []
-    for source, relative, formatter in source_specs:
-        path = Path(args.data_base_dir) / relative
+    for source, path, formatter in source_specs:
         if not path.is_file():
             raise FileNotFoundError(f"Required source missing: {path}")
-        rows = pq.read_table(path).to_pylist() if path.suffix == '.parquet' else [
-            json.loads(line) for line in path.read_text().splitlines() if line.strip()
-        ]
-        accepted, report = prepare_source(rows, source=source, formatter=formatter)
-        report.update(path=relative, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        accepted, report = prepare_source(load_rows(path), source=source, formatter=formatter)
+        repairs = Counter(r for e in accepted for r in e.pop("repairs", []))
+        report.update(path=str(path.relative_to(args.data_base_dir)) if path.is_relative_to(args.data_base_dir) else str(path),
+                      sha256=hashlib.sha256(path.read_bytes()).hexdigest(), repairs=dict(repairs))
         reports.append(report)
         examples.extend(accepted)
         logger.info("%s: %s accepted rows, %s rejected, %s excluded, %s examples",
                     source, report['accepted_rows'], report['rejected_rows'],
                     report['excluded_rows'], report['accepted_examples'])
+    curated_report = next(r for r in reports if r["source"] == "curated")
+    if curated_report["exclusion_reasons"].get("not_reviewed"):
+        logger.warning("%d curated rows are not marked reviewed=true and were left out. Review %s.",
+                       curated_report["exclusion_reasons"]["not_reviewed"], args.curated_file)
+
+    examples, duplicates = deduplicate(examples)
+    ed = sorted((e for e in examples if e["source"] == "empathetic_dialogues"), key=lambda e: e["example_id"])
+    ed_dropped_over_cap = 0
+    if 0 <= args.ed_max_conversations < len(ed):
+        keep = {e["example_id"] for e in random.Random(args.seed).sample(ed, args.ed_max_conversations)}
+        ed_dropped_over_cap = len(ed) - len(keep)
+        examples = [e for e in examples if e["source"] != "empathetic_dialogues" or e["example_id"] in keep]
     if not examples:
         raise ValueError("No usable training examples")
+    merged_groups = merge_split_groups(examples)
+    indices = grouped_split_indices(examples, args.val_fraction, args.seed,
+                                    key="split_group", train_only_sources={"curated"})
+
     tokenizer = LlamaTokenizer.from_pretrained(
         tokenizer_source(args.model_path, args.revision, args.local_files_only),
         use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
@@ -260,50 +543,111 @@ def main():
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    # Validate and render before tokenization. Every accepted example is checked
-    # again at the template boundary, including non-EmoBench sources.
-    texts = [apply_chat_template(example, tokenizer)['text']
-             for example in tqdm(examples, desc="Rendering validated conversations")]
-    data = Dataset.from_dict({'text': texts})
-    data = data.map(
-        lambda batch: tokenize_function(batch, tokenizer), batched=True,
-        remove_columns=['text'], desc="Tokenizing", load_from_cache_file=False,
-        keep_in_memory=True,
-    )
-    indices = grouped_split_indices(examples)
-    provenance = []
-    for split, selected in indices.items():
-        for index in selected:
-            provenance.append(dict({k: examples[index][k] for k in
-                                    ('example_id','group_id','source','source_row','task')}, split=split))
-    project = Path(__file__).resolve().parents[2]
-    def git(*arguments):
-        return subprocess.check_output(['git', *arguments], cwd=project, text=True).strip()
-    code_files = [Path(__file__), Path(__file__).with_name('preprocessing.py')]
-    manifest = {
-        'preprocessing_version': 2, 'status': 'complete',
-        'git_revision': git('rev-parse','HEAD'), 'git_dirty': bool(git('status','--porcelain')),
-        'code_sha256': {str(p.relative_to(project)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
-        'sources': reports, 'tokenizer_source': args.model_path, 'tokenizer_revision': args.revision,
-        'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
-        'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
-        'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
-        'max_length': MAX_LENGTH, 'truncation': True,
-        'split': {'method':'seeded_source_group', 'seed':42, 'validation_group_fraction':0.1,
-                  'train_examples':len(indices['train']), 'val_examples':len(indices['val'])},
-        'accepted_examples': len(examples), 'empty_assistant_targets': 0,
-        'packages': {name: importlib.metadata.version(name) for name in
-                     ('datasets','transformers','sentencepiece','pyarrow')},
+    report: Dict[str, Any] = {"preprocessing_version": PREPROCESSING_VERSION, "args": vars(args),
+                              "max_length": MAX_LENGTH}
+    if args.audit_existing:
+        logger.info("Auditing existing processed data in %s", args.audit_existing)
+        report["before"] = audit_existing(args.audit_existing, tokenizer, SYSTEM_PROMPT)
+
+    # Validate, render and tokenise. Every example is checked again at the
+    # template boundary.
+    tokenized, dropped_too_long, shortened = {}, Counter(), Counter()
+    for index, example in enumerate(tqdm(examples, desc="Rendering and tokenising")):
+        row = tokenize_example(example, tokenizer, MAX_LENGTH)
+        if row is None:
+            dropped_too_long[example["source"]] += 1
+            continue
+        shortened[example["source"]] += row.pop("shortened")
+        tokenized[index] = row
+    splits = {split: [i for i in selected if i in tokenized] for split, selected in indices.items()}
+    curated_train = [i for i in splits["train"] if examples[i]["source"] == "curated"]
+    splits["train"] = splits["train"] + curated_train * max(0, args.curated_repeat - 1)
+    val_eval_positions = stratified_subset([examples[i]["source"] for i in splits["val"]],
+                                           args.val_eval_size, args.seed)
+    splits["val_eval"] = [splits["val"][p] for p in val_eval_positions]
+
+    def rows_for(split):
+        return [tokenized[i] for i in splits[split]]
+
+    def sources_for(split):
+        return [examples[i]["source"] for i in splits[split]]
+
+    train_groups = {examples[i]["split_group"] for i in splits["train"]}
+    val_groups = {examples[i]["split_group"] for i in splits["val"]}
+    report["pipeline"] = {
+        "sources": reports,
+        "dropped_exact_duplicates": duplicates,
+        "ed_dropped_over_cap": ed_dropped_over_cap,
+        "groups_merged_by_shared_opening": merged_groups,
+        "split_groups_in_both_train_and_val": len(train_groups & val_groups),
+        "dropped_too_long": dict(dropped_too_long),
+        "shortened_to_fit_max_length": dict(shortened),
+        "curated_rows_in_train": len(curated_train),
+        "curated_repeat": args.curated_repeat,
     }
-    output.mkdir(parents=True, exist_ok=False)
-    for split, selected in indices.items():
-        data.select(selected).save_to_disk(str(output / split))
-    with (output/'example_provenance.jsonl').open('w') as handle:
-        for row in provenance:
-            handle.write(json.dumps(row)+'\n')
-    (output/'preprocessing_manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    logger.info("Saved %s train and %s validation examples to %s",
-                len(indices['train']), len(indices['val']), output)
+    for split in ("train", "val"):
+        report[split] = summarize_examples(
+            [{"source": examples[i]["source"], "messages": tokenized[i]["messages"]} for i in splits[split]])
+    report["val_eval_rows"] = len(splits["val_eval"])
+    logger.info("Auditing the new split")
+    report["after"] = audit_split(rows_for("train"), rows_for("val"), tokenizer, SYSTEM_PROMPT,
+                                  sources_for("train"), sources_for("val"))
+
+    report_file = Path(args.report_file) if args.report_file else output / "prepare_report.json"
+    if args.dry_run:
+        logger.info("Dry run: nothing written to %s", output)
+    else:
+        from datasets import Dataset
+
+        project = Path(__file__).resolve().parents[2]
+
+        def git(*arguments):
+            return subprocess.check_output(['git', *arguments], cwd=project, text=True).strip()
+
+        code_files = [Path(__file__), Path(__file__).with_name('preprocessing.py')]
+        manifest = {
+            'preprocessing_version': PREPROCESSING_VERSION, 'status': 'complete',
+            'git_revision': git('rev-parse', 'HEAD'), 'git_dirty': bool(git('status', '--porcelain')),
+            'code_sha256': {str(p.relative_to(project)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
+            'sources': reports, 'tokenizer_source': args.model_path, 'tokenizer_revision': args.revision,
+            'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
+            'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
+            'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+            'prompt_version': PROMPT_VERSION, 'language_hints': LANGUAGE_HINTS,
+            'system_prompt_placement': 'system_message_in_last_user_turn',
+            'max_length': MAX_LENGTH, 'truncation': False,
+            'split': {'method': 'seeded_source_group_merged_by_opening', 'seed': args.seed,
+                      'validation_group_fraction': args.val_fraction, 'train_only_sources': ['curated'],
+                      'train_examples': len(splits['train']), 'val_examples': len(splits['val']),
+                      'val_eval_examples': len(splits['val_eval'])},
+            'accepted_examples': len(examples), 'empty_assistant_targets': 0,
+            'pipeline': report['pipeline'],
+            'packages': {name: importlib.metadata.version(name) for name in
+                         ('datasets', 'transformers', 'sentencepiece', 'pyarrow')},
+        }
+        output.mkdir(parents=True, exist_ok=False)
+        for split in ("train", "val", "val_eval"):
+            Dataset.from_dict({
+                "input_ids": [r["input_ids"] for r in rows_for(split)],
+                "attention_mask": [r["attention_mask"] for r in rows_for(split)],
+            }).save_to_disk(str(output / split))
+            with (output / f"{split}_messages.jsonl").open("w", encoding="utf-8") as handle:
+                for i in splits[split]:
+                    handle.write(json.dumps({"example_id": examples[i]["example_id"], "source": examples[i]["source"],
+                                             "messages": tokenized[i]["messages"]}, ensure_ascii=False) + "\n")
+        with (output / 'example_provenance.jsonl').open('w') as handle:
+            for split in ("train", "val", "val_eval"):
+                for i in splits[split]:
+                    handle.write(json.dumps(dict({k: examples[i][k] for k in
+                                                  ('example_id', 'group_id', 'split_group', 'source', 'source_row', 'task')},
+                                                 split=split)) + '\n')
+        (output / 'preprocessing_manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        logger.info("Saved %s train, %s validation and %s val_eval examples to %s",
+                    len(splits['train']), len(splits['val']), len(splits['val_eval']), output)
+
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str) + "\n")
+    logger.info("Report written to %s", report_file)
 
 
 if __name__ == "__main__":

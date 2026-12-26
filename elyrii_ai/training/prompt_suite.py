@@ -3,6 +3,8 @@ import copy
 import json
 from pathlib import Path
 
+from elyrii_ai.prompt.language import reply_language
+
 DEFAULT_PROMPTS_FILE = Path(__file__).with_name('benchmark') / 'cases.json'
 
 
@@ -18,14 +20,25 @@ def validate_messages(messages):
             raise ValueError('Message content must be nonempty text')
 
 
-def generation_messages(case_or_prompt, system_prompt):
+def case_language_hint(messages, language, language_hints):
+    """The hint kafka_bridge adds for this conversation, with the case's language
+    ("english"/"french") standing in for the user's app setting."""
+    earlier = [m['content'] for m in messages[:-1] if m['role'] == 'user']
+    setting = {'english': 'en', 'french': 'fr'}.get(language, language)
+    return (language_hints or {}).get(reply_language(messages[-1]['content'], setting, earlier), '')
+
+
+def generation_messages(case_or_prompt, system_prompt, language_hints=None):
     """Only messages enter the model; rubric, labels and review metadata never do."""
     messages = ([{'role':'user','content':case_or_prompt}] if isinstance(case_or_prompt,str)
                 else copy.deepcopy(case_or_prompt['messages']))
     validate_messages(messages)
-    # Mistral's template accepts alternating user/assistant roles. Preserve the
-    # existing persona placement, once, in the first user turn.
-    messages[0]['content'] = system_prompt + '\n\n' + messages[0]['content']
+    # Mistral's v0.3 template, like Ollama's in production and prepare_data's
+    # training rows, renders the system message at the start of the last user turn.
+    # Put it there directly, so the base tokenizer's own template cannot move it.
+    language = case_or_prompt.get('language') if isinstance(case_or_prompt, dict) else None
+    hint = case_language_hint(messages, language, language_hints)
+    messages[-1]['content'] = system_prompt + hint + '\n\n' + messages[-1]['content']
     return messages
 
 

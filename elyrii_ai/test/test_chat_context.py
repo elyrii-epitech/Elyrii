@@ -115,9 +115,11 @@ class PromptTests(unittest.TestCase):
             with open(output, "w") as file: json.dump({"kind": "pinned-tokenizer prompt evaluation" if os.getenv("CHAT_EVAL_TOKENIZER_DIR") else "mock-tokenizer regression, not live-model evaluation", "measurements": measurements}, file, indent=2)
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):
-    async def exercise(self, enabled, refresh_status=200, fresh=None, window=4096, message="CURRENT_UNIQUE", envelope=True, queued_sections=None, chat_status=200):
+    async def exercise(self, enabled, refresh_status=200, fresh=None, window=4096, message="CURRENT_UNIQUE", envelope=True, queued_sections=None, chat_status=200,
+                       language=None, hints=None, history=None):
         bridge = object.__new__(AiBridge)
         bridge.context_enabled = enabled; bridge.budget = budget(window); bridge.system_prompt = "Trusted instructions"
+        bridge.language_hints = hints or {}
         bridge.producer = AsyncMock(); calls = []
         def handler(request):
             calls.append((request.url.path, json.loads(request.content) if request.content else None))
@@ -128,7 +130,8 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 transport=httpx.MockTransport(lambda _: httpx.Response(refresh_status, json=fresh or {}))) as context_client:
             bridge.client = client; bridge.context_client = context_client
             data = {"userId": "owner", "conversationId": "a", "sourceMessageId": "current", "message": message,
-                    "history": [{"role": "user", "message": "STALE_HISTORY"}]}
+                    "history": history if history is not None else [{"role": "user", "message": "STALE_HISTORY"}]}
+            if language: data["language"] = language
             if envelope: data["context"] = {"version": 1, "ticket": "ticket", "sections": queued_sections if queued_sections is not None else {"secret": "STALE_CONTEXT"}}
             await bridge.process_message(data, "request")
         self.published = bridge.producer.send_and_wait.call_args.args[1]
@@ -138,6 +141,26 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         calls, reply = await self.exercise(False)
         self.assertEqual(calls[0][0], "/api/chat"); self.assertEqual(reply, "Ordinary reply")
         self.assertEqual(self.published["outcome"], "reply")
+
+    async def test_language_hint_follows_message_then_setting(self):
+        hints = {"fr": "\n\nReply in French.", "en": "\n\nReply in English."}
+        cases = [("Je me sens vraiment seul ce soir et je ne sais pas quoi faire", "en", "Reply in French."),
+                 ("ok", "fr-FR", "Reply in French."), ("ok", None, None)]
+        for message, setting, expected in cases:
+            with self.subTest(message=message, setting=setting):
+                calls, _ = await self.exercise(False, message=message, language=setting, hints=hints)
+                system = calls[0][1]["messages"][0]["content"]
+                self.assertTrue(system.startswith("Trusted instructions"))
+                if expected: self.assertTrue(system.endswith(expected))
+                else: self.assertEqual(system, "Trusted instructions")
+        # "ok" in an English conversation stays English although the app setting is French.
+        calls, _ = await self.exercise(False, message="ok", language="fr", hints=hints, history=[
+            {"role": "user", "message": "I feel really sad today"}, {"role": "ai", "message": "Je suis là pour toi."}])
+        self.assertTrue(calls[0][1]["messages"][0]["content"].endswith("Reply in English."))
+        fresh = {"version": 1, "userId": "owner", "conversationId": "a", "sourceMessageId": "current", "query": "CURRENT_UNIQUE", "sections": None}
+        calls, _ = await self.exercise(True, fresh=fresh, language="en", hints=hints)
+        prompt = next(body["prompt"] for path, body in calls if path == "/api/generate")
+        self.assertIn("Trusted instructions\n\nReply in English.", prompt)
 
     async def test_inference_failure_is_an_error_outcome_not_a_reply(self):
         _, reply = await self.exercise(False, chat_status=500)

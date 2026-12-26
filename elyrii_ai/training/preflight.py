@@ -167,7 +167,7 @@ def memory_check(config, params, settings, context_tokens, minimum):
     return result
 
 
-def model_preflight(model, revision, settings, environment, cases=None, system_prompt='', context_tokens=2048):
+def model_preflight(model, revision, settings, environment, cases=None, system_prompt='', language_hints=None, context_tokens=2048):
     from .prompt_suite import generation_messages
     if settings.dtype == 'auto':
         settings = replace(settings, dtype=resolve_dtype('auto', settings.device))
@@ -190,7 +190,7 @@ def model_preflight(model, revision, settings, environment, cases=None, system_p
             raise EvaluationError('Tokenizer requires a chat template and EOS token')
         lengths = []
         for case in cases or []:
-            messages = generation_messages(case, system_prompt)
+            messages = generation_messages(case, system_prompt, language_hints)
             tokens = tokenizer.apply_chat_template(messages, add_generation_prompt=True, truncation=False)
             lengths.append(len(tokens))
         if lengths:
