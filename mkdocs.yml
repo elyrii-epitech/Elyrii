@@ -47,6 +47,7 @@ nav:
       - Scalability: ai/scalability.md
       - Training: ai/training.md
       - Preprocessing: ai/training/preprocessing.md
+      - Recalled-Context Examples: ai/training/recalled-context.md
       - GPU Hardware Profiles: ai/training/hardware.md
       - LoRA Loading: ai/lora-loading.md
       - Prompt Suite: ai/evaluation/prompt-suite.md

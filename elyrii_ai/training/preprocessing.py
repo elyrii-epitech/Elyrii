@@ -1,5 +1,6 @@
 """Source-specific, dependency-free preprocessing contracts for training data."""
 import hashlib
+import json
 import math
 import random
 import re
@@ -276,15 +277,17 @@ def content_hash(text):
     return hashlib.sha1(normalize_whitespace(text).lower().encode('utf-8')).hexdigest()[:16]
 
 
-def conversation_key(messages):
-    return content_hash('\x1f'.join(f"{m['role']}:{m['content']}" for m in messages))
+def conversation_key(messages, context=None):
+    # The same question and reply with another context is another example.
+    text = '\x1f'.join(f"{m['role']}:{m['content']}" for m in messages)
+    return content_hash(text + '\x1f' + json.dumps(context, sort_keys=True) if context else text)
 
 
 def deduplicate(examples):
     """Drop exact duplicate conversations (case/whitespace-insensitive); keeps the first."""
     seen, kept, dropped = set(), [], Counter()
     for example in examples:
-        key = conversation_key(example['messages'])
+        key = conversation_key(example['messages'], example.get('context'))
         if key in seen:
             dropped[example['source']] += 1
             continue
