@@ -82,9 +82,12 @@ recorded separately; it is not represented by the base Ollama digest.
   --backend llama --url http://127.0.0.1:11436 \
   --adapter-bundle models/elyrii-lora-bundle \
   --tokenizer-dir /path/to/generation-tokenizer \
-  --model mistral:7b-instruct \
+  --model mistral:7b-instruct --prompt-version 2 \
   --output /tmp/journal-recall-lora.json
 ```
+
+`--prompt-version` defaults to `PROMPT_VERSION` (1 if unset), as in the bridge. Use the
+version the adapter was trained with.
 
 Use this against the local server launched above, with the same filesystem paths.
 The evaluator checks `/lora-adapters` for the exact adapter and scale, `/props` for

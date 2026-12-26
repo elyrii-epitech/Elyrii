@@ -71,14 +71,15 @@ suite("Journal extraction PostgreSQL", () => {
         expect(await repo.complete(response(job, [{ ...proposal(), certainty: "uncertain" }, { ...proposal(), subject: "other" }, { ...proposal(), assertion: "quoted" }, { ...proposal(), assertion: "negated" }, { ...proposal(), assertion: "hypothetical" }]))).toBe("completed");
         expect(await database.select().from(schema.userMemoriesTable).where(eq(schema.userMemoriesTable.userId, owner))).toHaveLength(0);
     });
-    test("edits, deletion and forget-all fence awaiting results", async () => {
-        for (const action of ["edit", "delete", "forget"]) {
-            const entry = await create(); const job = await claim();
-            if (action === "edit") await journal.updateEntryForUser(entry.id, owner, { content: "Changed" });
-            if (action === "delete") await journal.softDeleteEntryForUser(entry.id, owner);
-            if (action === "forget") await new ContextRepository(owner, database).forgetAll();
-            expect(await repo.complete(response(job))).toBe("discarded");
-        }
+    // Isolate each action so a later claim cannot pick up the edit's new revision.
+    test.each(["edit", "delete", "forget-all"])("%s discards an awaiting journal result", async (action) => {
+        const entry = await create();
+        const job = await claim();
+        expect(job.source).toMatchObject({ id: entry.id, revision: entry.contextRevision });
+        if (action === "edit") await journal.updateEntryForUser(entry.id, owner, { content: "Changed" });
+        if (action === "delete") await journal.softDeleteEntryForUser(entry.id, owner);
+        if (action === "forget-all") await new ContextRepository(owner, database).forgetAll();
+        expect(await repo.complete(response(job))).toBe("discarded");
         expect(await database.select().from(schema.userMemoriesTable).where(eq(schema.userMemoriesTable.userId, owner))).toHaveLength(0);
     });
     test("model and publish failures retry with bounded attempts; stale attempts ignored", async () => {

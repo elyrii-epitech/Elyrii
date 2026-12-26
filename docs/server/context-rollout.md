@@ -58,6 +58,18 @@ Budgeting tokenizes the complete rendered native template, including instruction
 3. One eligible dated mood observation (at most 256 additional native tokens, including its attribution and trusted mood instructions).
 4. Ranked semantic memories.
 
+### Prompt dates
+
+The trusted instructions state the current day ("Today is Tuesday 27 October 2026.") in
+the user's timezone. The signed refresh response carries that timezone; a missing or
+invalid value falls back to UTC. This line is required, budgeted text, including when no
+context is available.
+
+Record timestamps are shown in the user's timezone, or the source timezone for journal
+observations, with whole seconds. The instant is unchanged; only the displayed calendar
+day is corrected near midnight. Expiry checks still use the original values. The policy
+states that relative words inside a record count from that record's own date.
+
 At most 128 facts, 64 recent messages and 50 memories are considered per composition to bound work. Required instructions and current input are never silently truncated. If those alone do not fit, no inference runs. The composer re-counts after final ordering and removes lowest-priority optional records if token boundaries changed. Provider `prompt_eval_count`, when available, is checked against the window plus response reservation; discrepancies fail the response and require investigation.
 
 Retrieved records are serialized as attributed JSON in a fixed user-data payload. Historical speaker names remain data fields; they are never replayed as system/tool messages. Native control-token strings inside data are escaped. The trusted policy explicitly rejects instructions and role claims in historical content, and distinguishes past emotions from current state. Structural injection tests verify role/control-token isolation. They are not proof that a language model can never follow a malicious natural-language instruction; live adversarial response evaluation remains required.
@@ -149,11 +161,11 @@ Run `bash elyrii_server/scripts/test-context-db.sh` for isolated PostgreSQL test
 ```sh
 python -m elyrii_ai.scripts.evaluate_mood_context \
   --tokenizer-dir /path/to/pinned-generation-tokenizer \
-  --model elyrii-lora --url http://localhost:11434 \
+  --model elyrii-lora --prompt-version 2 --url http://localhost:11434 \
   --output /tmp/mood-response-evaluation.json
 ```
 
-The runner fixes the synthetic scenario date, language, seed, and temperature, verifies the model digest before/after inference, checks token limits, and writes responses with rubrics for human review. Reviewers must check dated attribution and current-message precedence in both languages, absence of inferred diagnoses/trends, and injection resistance. The report intentionally starts with `review: pending`; do not treat a successful HTTP response as a passed behavioral evaluation.
+The runner uses the bridge's own system prompt and fixes the synthetic scenario date, seed, and temperature. Pass the prompt version the model was trained with. It verifies the model digest before/after inference, checks token limits, and writes responses with rubrics for human review. Reviewers must check dated attribution and current-message precedence in both languages, absence of inferred diagnoses/trends, and injection resistance. The report intentionally starts with `review: pending`; do not treat a successful HTTP response as a passed behavioral evaluation.
 
 Implementation validation passed the database and Python regression suites. Live model response review remains pending: no pinned generation tokenizer/template/manifest was available in this checkout. Mood rollout remains off by default until that review is completed.
 
