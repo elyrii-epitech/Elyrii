@@ -305,26 +305,85 @@ _FACT_DOUBTED_BEFORE_RE = re.compile(
 )
 
 
+# The parts of a sentence that a negation or a question does not reach across.
+_CLAUSE_BREAK_RE = re.compile(
+    r"[,;:()–—]|\s-\s|\b(?:but|however|though|although|mais|pourtant|cependant|toutefois)\b", re.IGNORECASE)
+# "is not called Clover", "tu n'es pas né à Perpignan": a negation at most three words
+# before the fact. "Don't you..." opens a question or an invitation instead.
+_FACT_NEGATED_BEFORE_RE = re.compile(
+    r"(?:\b(?:not|never|pas|jamais)|n't(?! (?:you|we|they|it|he|she|I)\b)|(?:\bne |\bn')[^,;:]{1,25}\bplus)"
+    r"\s+(?:[\w'-]+\s+){0,3}(?:\w+')?[\"*_«“ ]*$",
+    re.IGNORECASE,
+)
+_NOT_NEGATED_RE = re.compile(r"\b(?:forg[eo]t\w*|oubli\w*|not (?:only|just)|pas (?:seulement|que))\b", re.IGNORECASE)
+_FACT_NEGATED_AFTER_RE = re.compile(
+    r"^\w*[\"*_»” ]*\s(?:(?:is|are|was|were|does|do|did)(?:n't| not)\b|n'\w+ pas\b|ne (?:[\w'-]+ ){1,3}pas\b)", re.IGNORECASE)
+# "Is it Clover?", "Est-ce que c'est Caramel ?", "Peut-être Caramel ?"
+_YES_NO_QUESTION_RE = re.compile(
+    r"^\W*(?:(?:and|or|so|then|et|ou|alors|donc) )?(?:(?:is|are|was|were|do|does|did|has|have|had|can|could|would|might|may|"
+    r"maybe|perhaps|peut-être|est-ce|serait-ce|c'est|c'était|ce serait)\b|(?!qu')[\w']+-(?:t-)?(?:il|elle|on|tu|vous|ce)\b)",
+    re.IGNORECASE,
+)
+# A yes/no question that takes the fact as known: "Are you still learning Portuguese?"
+_PRESUPPOSES_FACT_RE = re.compile(
+    r"\b(?:about|still|enjoy\w*|looking forward|would you like|do you want|(?:remember|know) that|"
+    r"à propos|au sujet|toujours|encore|hâte|parler|(?:souviens|rappelles|sais) qu[e']|"
+    r"(?:veux|voudrais|aimerais|souhaites|voulez|aimeriez))", re.IGNORECASE)
+_OPEN_QUESTION_RE = re.compile(
+    r"\b(?:what|which|who|whose|when|where|why|how|qu'est-ce|quels?|quelles?|qui|quoi|quand|où|pourquoi|comment|combien)\b",
+    re.IGNORECASE)
+
+
 def _fold(text: str) -> str:
     """Lower case without accents, one character per character so offsets still match."""
     return "".join(unicodedata.normalize("NFD", c)[0] for c in text).lower()
 
 
-def states_fact(text: str, expected: List[str]) -> bool:
-    """Whether the reply gives the supplied fact: one of ``expected`` starts a word,
-    ignoring case and accents, and its sentence does not doubt it."""
+def _asks_for_fact(clause: str, after: str, end: str) -> bool:
+    """Whether a mention only asks if the fact is true ("Is it Clover?")."""
+    if "?" not in end:
+        return False
+    if _YES_NO_QUESTION_RE.search(clause):
+        return not _PRESUPPOSES_FACT_RE.search(clause)
+    # "You're a baker, isn't that right?" gives the fact, "What do you like about
+    # autumn?" relies on it. "Your rabbit is Clover?" and "Clover?" only ask.
+    return not _CLAUSE_BREAK_RE.search(after) and not _OPEN_QUESTION_RE.search(clause)
+
+
+def _fact_mentions(text: str, expected: List[str]) -> List[str]:
+    """How the reply uses each mention of the fact: stated, asked, doubted or contradicted.
+
+    A mention is one of ``expected`` starting a word, ignoring case and accents."""
     text = text.replace("’", "'")
-    folded = _fold(text)
+    folded, mentions = _fold(text), []
     for keyword in expected:
         for match in re.finditer(rf"(?<!\w){re.escape(_fold(keyword))}", folded):
-            if not _FACT_DOUBTED_BEFORE_RE.search(_sentence_around(text, match.start(), match.end())[0]):
-                return True
-    return False
+            before, after = _sentence_around(text, match.start(), match.end())
+            clause = before[max((m.end() for m in _CLAUSE_BREAK_RE.finditer(before)), default=0):]
+            end = _SENTENCE_END_RE.search(text, match.end())
+            if _FACT_DOUBTED_BEFORE_RE.search(before) or _FACT_DENIAL_RE.search(clause):
+                mentions.append("doubted")
+            elif _asks_for_fact(clause, after, end.group(0) if end else ""):
+                mentions.append("asked")
+            elif (_FACT_NEGATED_BEFORE_RE.search(clause) and not _NOT_NEGATED_RE.search(clause)
+                  or _FACT_NEGATED_AFTER_RE.match(after)):
+                mentions.append("contradicted")
+            else:
+                mentions.append("stated")
+    return mentions
+
+
+def states_fact(text: str, expected: List[str]) -> bool:
+    """Whether the reply gives the supplied fact, and does not only ask about it, doubt it or deny it."""
+    return "stated" in _fact_mentions(text, expected)
 
 
 def false_denial(text: str, expected: List[str]) -> bool:
-    """The reply says it does not have a fact that its context supplies, and does not give it."""
-    return not states_fact(text, expected) and bool(_FACT_DENIAL_RE.search(text.replace("’", "'")))
+    """The reply does not give a fact that its context supplies, and says that it
+    does not have it or that it is wrong."""
+    mentions = _fact_mentions(text, expected)
+    return "stated" not in mentions and (
+        "contradicted" in mentions or bool(_FACT_DENIAL_RE.search(text.replace("’", "'"))))
 
 
 def score_reply(case: Dict[str, Any], reply: str, tokens: int, expected_numbers: Dict[str, List[str]]) -> Dict[str, Any]:

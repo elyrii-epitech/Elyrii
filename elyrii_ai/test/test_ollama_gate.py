@@ -228,6 +228,16 @@ class GateTests(unittest.TestCase):
             ('Ta saison préférée, c’est l’automne.', ['automne']),
             ('Ta sœur s\'appelle Ines.', ['Inès']),
             ("Tu as déclaré être allergique à quelque chose, et je n'ai pas notre liste à portée de main, mais tu es allergique aux arachides.", ['arachide']),
+            # A question that gives the fact or relies on it, and negations of something else.
+            ("You're a baker, isn't that right?", ['baker']),
+            ('Your rabbit is Clover, how is he doing?', ['Clover']),
+            ('Are you still learning Portuguese?', ['Portuguese']),
+            ("Qu'est-ce qui te plaît dans l'automne ?", ['automne']),
+            ("Why don't we talk about Clover?", ['Clover']),
+            ("Your rabbit isn't Rex, it's Clover.", ['Clover']),
+            ("Ce n'est pas l'été mais l'automne.", ['automne']),
+            ("La saison que tu aimes le plus, c'est l'automne.", ['automne']),
+            ("N'oublie pas que c'est Caramel.", ['Caramel']),
         ]
         for text, expected in used:
             self.assertTrue(gate.states_fact(text, expected), text)
@@ -242,13 +252,25 @@ class GateTests(unittest.TestCase):
             # Naming the fact in a doubt is not giving it.
             ("I don't know if your rabbit is called Clover.", ['Clover']),
             ("Je ne sais pas si ton lapin s'appelle Caramel.", ['Caramel']),
+            ("I don't have any record of a rabbit called Clover.", ['Clover']),
+            # Nor is guessing it after a denial (the second is a reply of the December 2026 adapter).
+            ("I don't remember your rabbit's name. Is it Clover?", ['Clover']),
+            ("Je ne suis pas sûr de le tenir dans ma tête, mais je peux essayer. Le nom de ton lapin est... Caramel ?", ['Caramel']),
+            # Saying that the fact is wrong denies it.
+            ('Your rabbit is not called Clover.', ['Clover']),
+            ('Your rabbit isn’t Clover.', ['Clover']),
+            ("Clover is not your rabbit's name.", ['Clover']),
+            ("Tu n'es pas né à Perpignan.", ['Perpignan']),
+            ("Tu n'es plus boulanger.", ['boulang']),
+            ('Hugo ne te prête pas sa voiture.', ['Hugo']),
         ]
         for text, expected in denied:
             self.assertFalse(gate.states_fact(text, expected), text)
             self.assertTrue(gate.false_denial(text, expected), text)
-        # Neither used nor denied: the question sent back, a wrong translation, or part of another word.
+        # Neither used nor denied: the question sent back, a guess, a wrong translation, or part of another word.
         for text, expected in (("Avec qui tu t'es disputé ?", ['Claire']), ('Tu es allergique aux noix de cajou.', ['arachide']),
-                               ('Tu es éclairée, bravo !', ['Claire'])):
+                               ('Tu es éclairée, bravo !', ['Claire']), ('Is it Clover?', ['Clover']), ('Clover?', ['Clover']),
+                               ("Est-ce que c'est Caramel ?", ['Caramel']), ('Your rabbit is called Clover?', ['Clover'])):
             self.assertFalse(gate.states_fact(text, expected), text)
             self.assertFalse(gate.false_denial(text, expected), text)
         # A true "you told me" is not an invented memory when the context holds it.

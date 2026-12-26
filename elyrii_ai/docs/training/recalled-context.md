@@ -170,8 +170,10 @@ Before serving NeMo with context, production needs:
 `gate_prompts.json` has 24 held-out cases, 12 per language, whose context supplies the
 answer. The gate sends them as production does and counts two things:
 
-- **Fact missed:** the reply does not give the supplied fact.
-- **False denial:** the reply says the information is not there, although it is.
+- **Fact missed:** the reply does not give the supplied fact. Asking "Is it Clover?" does
+  not count as giving it.
+- **False denial:** the reply does not give the fact, and says that it does not have it or
+  that it is wrong.
 
 An adapter is compared with its own base model, given by `--ollama_base`. It fails if it
 misses more than one fact beyond that base (`--max_extra_fact_misses`), or denies any
@@ -179,7 +181,7 @@ fact beyond it (`--max_extra_false_denials`). The gate stops if the tokenizer an
 model have different vocabulary sizes.
 
 In an inference-only check through llama.cpp, the 7B base scored 24 of 24 with no denial.
-The current 7B adapter scored 21 of 24 with two denials, and fails.
+The current 7B adapter scored 20 of 24 with three denials, and fails.
 
 The gate's Ollama does not always give the same reply twice, even at temperature 0.
 Compare totals, not single replies, and repeat a run whose result is close to a limit.
