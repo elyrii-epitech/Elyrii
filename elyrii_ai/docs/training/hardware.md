@@ -151,8 +151,8 @@ The peak came from the evaluation. Desktop programs used about 1,100 MiB more, f
 9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
 so this figure does not replace a run there.
 
-The NeMo figures are from the same day and use the settings of the NeMo branch, which are
-not on this branch: frozen embeddings kept in the compute type, `--eval_batch 1` and
+The NeMo figures are from the same day and use the settings of `BASE_MODEL=nemo`: frozen
+embeddings kept in the compute type, `--eval_batch 1` and
 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Without them NeMo ran out of memory on
 the VM. Two steps read the 32 longest rows (1,322 to 1,532 tokens).
 
@@ -163,7 +163,7 @@ this:
 - With the 7B, real and random weights needed the same memory: 6.32 GiB allocated in
   training and 6.22 GiB in evaluation.
 - At 1,024 tokens in FP16, the test model used 11,644 MiB while training. The real NeMo
-  run on the VM used 11,531 MiB.
+  run on the VM used 11,571 MiB.
 
 The VM has 14,919 MiB free once the production Ollama is stopped, so NeMo should fit there
 with about 1,600 MiB to spare. On the RTX 5080 the whole card reached 15,591 of 16,303 MiB
@@ -195,6 +195,43 @@ evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1536`, `BATCH=
 and `GRAD_ACC=16`; `MAX_STEPS=1` checks that the steps run, not that memory suffices. The wrapper
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
+
+## Mistral Nemo 12B (under test)
+
+`BASE_MODEL=nemo` switches `run_pipeline.sh` and `run_sweep.sh` from Mistral 7B to
+Mistral-Nemo-Instruct-2407 (`base_model.sh` holds the pinned revision, the gate's
+Ollama base and the memory settings). Use new data and output directories: the
+vocabulary differs, and `train.py` refuses data tokenised for another base model.
+Eval losses of the two base models are not comparable for the same reason. Compare
+them on the behaviour gate and the evaluation.
+
+```bash
+# The gate Ollama needs the base model once:
+curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral-nemo:12b-instruct-2407-q4_K_M"}'
+
+BASE_MODEL=nemo PROCESSED_DATA_DIR=output/nemo/data OUTPUT_DIR=output/nemo/lora \
+EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_pipeline.sh
+```
+
+Measured on the Quadro RTX 5000 VM with the sweep B config at **1,024 tokens** (276 steps):
+11,571 MiB peak, about 3 h 10 for data preparation, training and the gate, then 45 minutes
+of evaluation. The default limit is now 1,536 tokens, which needs more memory and time and
+has not been run on the VM: see [measured training memory](#measured-training-memory). The
+production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
+
+- `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
+  float32, which takes 5.4 GB with Nemo's 131k vocabulary.
+- `--eval_batch 1`.
+
+FP16 gradients overflowed on 2 of the 276 steps. The loss scaler skips such steps, and
+`training_summary.json` counts them as `clipping.overflow_steps`.
+
+To serve a Nemo adapter with `docker-compose-vm.yml`, put it in `elyrii_lora/` and set
+`OLLAMA_BASE_MODEL=mistral-nemo:12b-instruct-2407-q4_K_M` and the matching
+`PROMPT_VERSION`. Persistent context and summaries also need Nemo's tokenizer
+(`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts a space
+before earlier replies in a conversation, which the model's own template does not; the
+gate only covers single-turn prompts, so check multi-turn replies separately.
 
 ## Evaluation on the VM
 

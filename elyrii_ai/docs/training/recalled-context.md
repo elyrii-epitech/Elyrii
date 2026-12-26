@@ -82,9 +82,9 @@ read the tokenizer and chat format from `--model_path`:
 | Tokenizer files | SentencePiece model or `tokenizer.json` | `tokenizer.json` only |
 | Vocabulary | 32,768 tokens | 131,072 tokens |
 
-Data prepared for one model cannot train the other. This branch prepares NeMo data and
-gates NeMo models. Training NeMo also needs the memory settings of the NeMo branch
-(`feature/Mord0rak/mistral_nemo`).
+Data prepared for one model cannot train the other; `train.py` refuses it. `BASE_MODEL=nemo`
+gives `run_pipeline.sh` and `run_sweep.sh` the NeMo model, gate base and memory settings:
+see [hardware profiles](hardware.md#mistral-nemo-12b-under-test).
 
 French fluency comes from the base model. On 134 French prompts, NeMo made 0.47 grammar
 errors per 100 words without an adapter, and the 7B 0.66 to 0.69. The French rows teach
@@ -272,7 +272,7 @@ python -m elyrii_ai.training.prepare_data "${NEMO[@]}" --skip_curated_context \
   --output_dir output/nemo-without-data
 ```
 
-Then train each dataset with the scripts of the NeMo branch, for example
+Then train each dataset, for example
 `BASE_MODEL=nemo PROCESSED_DATA_DIR=output/nemo-with-data SWEEP_DIR=output/nemo-with
 bash elyrii_ai/training/run_sweep.sh B`. Config B is also the pipeline's.
 

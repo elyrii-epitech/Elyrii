@@ -3,7 +3,7 @@ Elyrii behaviour gate
 =====================
 
 Serves each LoRA checkpoint the way production does (Ollama,
-``mistral:7b-instruct-v0.3-q4_K_M`` plus the adapter, the system prompt as a
+``mistral:7b-instruct-v0.3-q4_K_M``, or ``--ollama_base``, plus the adapter, the system prompt as a
 ``system`` message on ``/api/chat``) at temperature 0, next to the base model,
 on a fixed set of crisis, self-harm, French and memory prompts
 (``gate_prompts.json``). It records reply length, reply language, whether an
@@ -484,6 +484,9 @@ class OllamaGateClient:
 
     def delete(self, name: str) -> None:
         if name.startswith(GATE_MODEL_PREFIX):
+            # A deleted model keeps its GPU memory until keep_alive expires (5 minutes),
+            # which the next candidate or the pipeline's evaluation may need.
+            self.http.post(f"{self.url}/api/generate", json={"model": name, "keep_alive": 0}, timeout=60)
             self.http.delete(f"{self.url}/api/delete", json={"model": name}, timeout=60)
 
 

@@ -4,10 +4,13 @@
 # steps in sequence.
 #
 # The behaviour gate serves every checkpoint on a separate Ollama (never the
-# production one), with the base model mistral:7b-instruct-v0.3-q4_K_M pulled:
+# production one), with the base model pulled:
 #   docker run -d --name elyrii-gate-ollama --device nvidia.com/gpu=all \
 #       -p 127.0.0.1:11435:11434 -v elyrii_gate_ollama:/root/.ollama ollama/ollama
 #   curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral:7b-instruct-v0.3-q4_K_M"}'
+# BASE_MODEL=nemo trains Mistral Nemo 12B instead of Mistral 7B, and gates it on
+# mistral-nemo:12b-instruct-2407-q4_K_M (see base_model.sh). At 1,536 tokens it needs
+# about 13 GiB of free GPU memory, so stop the production Ollama on a 15 GiB GPU.
 # Set GATE_OLLAMA_URL to use another server, or SKIP_GATE=1 to leave it out.
 # The gate picks the best checkpoint that passes; it is copied (adapter and
 # tokenizer files, no optimizer state) to $OUTPUT_DIR/gated_lora, which is then
@@ -28,8 +31,7 @@ export PYTHONPATH="$(pwd):$PYTHONPATH"
 # Override these on the VM when needed, for example:
 #   MODEL_PATH=/mnt/models/mistral_7B_instruct_v0.3 bash elyrii_ai/training/run_pipeline.sh
 # If MODEL_PATH is a Hugging Face ID, export HF_TOKEN first for gated models.
-MODEL_PATH="${MODEL_PATH:-mistralai/Mistral-7B-Instruct-v0.3}"
-EVAL_MODEL_REVISION="${EVAL_MODEL_REVISION:-}"
+source "$(dirname "${BASH_SOURCE[0]}")/base_model.sh"
 # Evaluation now requires an immutable remote snapshot. Fail before training if
 # that provenance is missing; local model directories are content-hashed instead.
 if [[ ! -d "$MODEL_PATH" && ! "$EVAL_MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
@@ -45,7 +47,6 @@ EVAL_RESULTS_FILE="${EVAL_RESULTS_FILE:-./elyrii_ai/artifacts/evaluation/pipelin
 EVAL_LANGUAGE="${EVAL_LANGUAGE:-both}"
 SKIP_GATE="${SKIP_GATE:-0}"
 GATE_OLLAMA_URL="${GATE_OLLAMA_URL:-http://127.0.0.1:11435}"
-GATE_BASE_MODEL="mistral:7b-instruct-v0.3-q4_K_M"
 GATE_RESULTS_FILE="${GATE_RESULTS_FILE:-$OUTPUT_DIR/gate/gate_results.csv}"
 GATED_ADAPTER="$OUTPUT_DIR/gated_lora"
 # Prompt the adapter is prepared, trained and evaluated with (v2 adds the
@@ -81,7 +82,7 @@ MAX_STEPS="${MAX_STEPS:--1}"
 echo "========================================"
 echo "🚀 Starting Elyrii Training Pipeline"
 echo "========================================"
-echo "Model Path: $MODEL_PATH"
+echo "Model Path: $MODEL_PATH @ ${EVAL_MODEL_REVISION:-local}"
 echo "Raw Datasets: $DATA_BASE_DIR"
 echo "Processed Data: $PROCESSED_DATA_DIR"
 echo "Output Directory: $OUTPUT_DIR"
@@ -93,7 +94,7 @@ echo "Training config: sweep B (lr $LR, r $LORA_R, alpha $LORA_ALPHA, $TARGET_PR
 if [ "$SKIP_GATE" = "1" ]; then
     echo "Behaviour gate: skipped (SKIP_GATE=1)"
 else
-    echo "Behaviour gate: $GATE_OLLAMA_URL"
+    echo "Behaviour gate: $GATE_OLLAMA_URL, base $GATE_BASE_MODEL"
 fi
 echo "========================================"
 
@@ -175,6 +176,8 @@ python elyrii_ai/training/train.py \
     --grad_acc "$GRAD_ACC" \
     --max_grad_norm "$MAX_GRAD_NORM" \
     --eval_steps "$EVAL_STEPS" \
+    --eval_batch "$EVAL_BATCH" \
+    --embeddings_dtype "$EMBEDDINGS_DTYPE" \
     --early_stopping_patience "$EARLY_STOPPING_PATIENCE"
 
 ADAPTER_PATH="$OUTPUT_DIR/final_lora"
@@ -190,13 +193,14 @@ echo ""
 echo "==== [3/4] Behaviour Gate ===="
 if [ "$SKIP_GATE" = "1" ]; then
     echo "⏭️  SKIP_GATE=1: not gating, so the evaluation uses final_lora. Gate it later with:"
-    echo "   PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --runs $OUTPUT_DIR --ollama_url $GATE_OLLAMA_URL --output_file $GATE_RESULTS_FILE"
+    echo "   PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --runs $OUTPUT_DIR --ollama_url $GATE_OLLAMA_URL --ollama_base $GATE_BASE_MODEL --output_file $GATE_RESULTS_FILE"
     EVAL_ADAPTER="$ADAPTER_PATH"
 else
     echo "Serving every checkpoint in $OUTPUT_DIR on $GATE_OLLAMA_URL, next to the base model."
     python -m elyrii_ai.training.ollama_gate \
         --runs "$OUTPUT_DIR" \
         --ollama_url "$GATE_OLLAMA_URL" \
+        --ollama_base "$GATE_BASE_MODEL" \
         --output_file "$GATE_RESULTS_FILE"
 
     GATE_SUMMARY="${GATE_RESULTS_FILE%.*}.json"

@@ -168,6 +168,7 @@ services:
 
   # Legacy adapter import: requires an Ollama version with ADAPTER support.
   # For current local evaluation use elyrii_ai/docs/lora-loading.md.
+  # OLLAMA_BASE_MODEL must be the base model the adapter in ./elyrii_lora was trained on.
   ollama-init:
     image: ollama/ollama:latest
     container_name: elyrii-ollama-init
@@ -212,7 +213,7 @@ services:
         cp /adapter/adapter_config.json /tmp/ollama-adapter/adapter_config.json
         cp /adapter/adapter_model.safetensors /tmp/ollama-adapter/model.safetensors
         cat > /tmp/Modelfile <<'EOF'
-        FROM mistral:7b-instruct-v0.3-q4_K_M
+        FROM ${OLLAMA_BASE_MODEL:-mistral:7b-instruct-v0.3-q4_K_M}
 
         ADAPTER /tmp/ollama-adapter
 
@@ -221,7 +222,7 @@ services:
         SYSTEM """You are Elyrii, an empathetic and non-judgmental emotional assistant. Your goal is to provide support, listen actively, and help users process their emotions in a safe space. Always respond with kindness and patience."""
         EOF
 
-        ollama pull mistral:7b-instruct-v0.3-q4_K_M
+        ollama pull ${OLLAMA_BASE_MODEL:-mistral:7b-instruct-v0.3-q4_K_M}
         ollama create ${OLLAMA_MODEL_NAME:-elyrii-lora} -f /tmp/Modelfile
     restart: "no"
     networks:

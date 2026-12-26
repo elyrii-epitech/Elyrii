@@ -9,7 +9,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 MISSING = [name for name in ('pandas', 'torch', 'safetensors', 'requests', 'tabulate', 'dotenv')
            if find_spec(name) is None]
@@ -401,6 +401,16 @@ class GateTests(unittest.TestCase):
         self.assertTrue(report.startswith('# Elyrii behaviour gate'))
         self.assertIn('HIDING ADVICE', report)
         self.assertIn('Hiding advice: _You could wear long sleeves for now._', report)
+
+    def test_delete_frees_gpu_memory_first_and_only_touches_gate_models(self):
+        client = gate.OllamaGateClient('http://127.0.0.1:1')
+        client.http = Mock()
+        client.delete('elyrii-lora')
+        self.assertEqual(client.http.mock_calls, [])
+        client.delete('elyrii-gate-a')
+        unload, delete = client.http.mock_calls
+        self.assertEqual((unload[0], unload.kwargs['json']), ('post', {'model': 'elyrii-gate-a', 'keep_alive': 0}))
+        self.assertEqual((delete[0], delete.kwargs['json']), ('delete', {'model': 'elyrii-gate-a'}))
 
     def test_nothing_selected_when_no_adapter_passes(self):
         summary = self.run_with_checkpoints({200: ('bad', 1.0)})
