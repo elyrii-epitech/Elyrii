@@ -238,7 +238,7 @@ To serve a Nemo adapter with `docker-compose-vm.yml`, put it in `elyrii_lora/` a
 `PROMPT_VERSION`. Persistent context and summaries also need Nemo's tokenizer
 (`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts a space
 before earlier replies in a conversation, which the model's own template does not; the
-gate only covers single-turn prompts, so check multi-turn replies separately.
+gate's [follow-up cases](recalled-context.md#follow-up-cases) go through that template.
 
 ## Evaluation on the VM
 
