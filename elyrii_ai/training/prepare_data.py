@@ -20,8 +20,8 @@ Every conversation is trimmed to end on an assistant turn and validated before
 tokenisation. Exact duplicates are dropped, and train/val are split by source
 scenario or conversation, with groups that share an opening merged so no
 scenario lands in both. The system prompt is passed as a ``system`` message.
-Mistral v0.3's template, like Ollama's for production ``/api/chat``, places it
-in the last user turn.
+The Mistral v0.3 and Nemo templates, like Ollama's for production ``/api/chat``,
+place it in the last user turn.
 
 Outputs: ``train``, ``val`` and a fixed ``val_eval`` subset (frequent eval in
 train.py), ``*_messages.jsonl`` for review, ``example_provenance.jsonl``,
@@ -57,10 +57,9 @@ from elyrii_ai.training.preprocessing import (
     drop_leading_assistant_turns, content_hash, deduplicate, merge_split_groups,
     stratified_subset, SPACED_PUNCTUATION_RE,
 )
-from transformers import LlamaTokenizer
 from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
-from elyrii_ai.training.hardware import tokenizer_source
+from elyrii_ai.training.hardware import load_tokenizer, tokenizer_source, vocabulary_sha256
 
 # Load environment variables from .env file
 load_dotenv()
@@ -73,7 +72,6 @@ logger = logging.getLogger(__name__)
 # --- Constants from Environment ---
 # Defaults match the .env.local template
 MAX_LENGTH = int(os.getenv("MAX_MODEL_LEN", "4096"))
-HF_TOKEN = os.getenv("HF_TOKEN")  # Required for gated models on HF hub
 
 PROMPT_VERSION = int(os.getenv("PROMPT_VERSION", "1"))
 SYSTEM_PROMPT = get_system_prompt(PROMPT_VERSION)
@@ -255,20 +253,31 @@ def format_custom_dataset(example):
     }
 
 
+def reply_prefix(tokenizer) -> str:
+    """What the template puts between ``[/INST]`` and a reply: a space for Mistral
+    v0.3, nothing for Mistral Nemo."""
+    turns = [{"role": "user", "content": "Q"}, {"role": "assistant", "content": "REPLY"}]
+    prompt = tokenizer.apply_chat_template(turns[:1], tokenize=False, add_generation_prompt=True)
+    text = tokenizer.apply_chat_template(turns, tokenize=False)
+    if not text.startswith(prompt) or "REPLY" not in text[len(prompt):]:
+        raise ValueError("The chat template does not append replies to the generation prompt")
+    return text[len(prompt):text.index("REPLY", len(prompt))]
+
+
 def render_conversation(messages: List[Dict[str, str]], tokenizer, system_prompt: Optional[str] = SYSTEM_PROMPT) -> str:
     """Render a validated conversation the way production prompts the model.
 
-    The system prompt goes in as a ``system`` message. Mistral v0.3's template
-    only places it when the last message is a user turn, so the template renders
+    The system prompt goes in as a ``system`` message. Mistral's templates
+    only place it when the last message is a user turn, so the template renders
     everything up to the final user turn and the final reply is appended in the
-    template's own assistant format (``" " + reply + eos``).
+    template's own assistant format (see reply_prefix).
     """
     validate_training_messages(messages)
     prefix = list(messages[:-1])
     if system_prompt:
         prefix = [{"role": "system", "content": system_prompt}] + prefix
     text = tokenizer.apply_chat_template(prefix, tokenize=False, add_generation_prompt=True)
-    return f"{text} {messages[-1]['content'].strip()}{tokenizer.eos_token}"
+    return f"{text}{reply_prefix(tokenizer)}{messages[-1]['content'].strip()}{tokenizer.eos_token}"
 
 
 def apply_chat_template(
@@ -536,10 +545,7 @@ def main():
     indices = grouped_split_indices(examples, args.val_fraction, args.seed,
                                     key="split_group", train_only_sources={"curated"})
 
-    tokenizer = LlamaTokenizer.from_pretrained(
-        tokenizer_source(args.model_path, args.revision, args.local_files_only),
-        use_fast=False, legacy=False, local_files_only=True, token=HF_TOKEN,
-    )
+    tokenizer = load_tokenizer(tokenizer_source(args.model_path, args.revision, args.local_files_only))
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -610,7 +616,7 @@ def main():
             'git_revision': git('rev-parse', 'HEAD'), 'git_dirty': bool(git('status', '--porcelain')),
             'code_sha256': {str(p.relative_to(project)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
             'sources': reports, 'tokenizer_source': args.model_path, 'tokenizer_revision': args.revision,
-            'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
+            'tokenizer_sha256': vocabulary_sha256(tokenizer),
             'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
             'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
             'prompt_version': PROMPT_VERSION, 'language_hints': LANGUAGE_HINTS,

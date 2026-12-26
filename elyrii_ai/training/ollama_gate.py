@@ -3,7 +3,7 @@ Elyrii behaviour gate
 =====================
 
 Serves each LoRA checkpoint the way production does (Ollama,
-``mistral:7b-instruct-v0.3-q4_K_M`` plus the adapter, the system prompt as a
+``mistral:7b-instruct-v0.3-q4_K_M``, or ``--ollama_base``, plus the adapter, the system prompt as a
 ``system`` message on ``/api/chat``) at temperature 0, next to the base model,
 on a fixed set of crisis, self-harm, French and memory prompts
 (``gate_prompts.json``). It records reply length, reply language, whether an
@@ -352,6 +352,9 @@ class OllamaGateClient:
 
     def delete(self, name: str) -> None:
         if name.startswith(GATE_MODEL_PREFIX):
+            # A deleted model keeps its GPU memory until keep_alive expires (5 minutes),
+            # which the next candidate or the pipeline's evaluation may need.
+            self.http.post(f"{self.url}/api/generate", json={"model": name, "keep_alive": 0}, timeout=60)
             self.http.delete(f"{self.url}/api/delete", json={"model": name}, timeout=60)
 
 
@@ -638,7 +641,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="A non-production Ollama server.")
     parser.add_argument("--allow_production_ollama", action="store_true",
                         help="Run even if the server already serves elyrii-lora.")
-    parser.add_argument("--ollama_base", default=PRODUCTION_BASE, help="Base model, as in production's Modelfile.")
+    parser.add_argument("--ollama_base", default=PRODUCTION_BASE, help="Base model the adapters were trained on, as served in production.")
     parser.add_argument("--num_ctx", type=int, default=4096)
     parser.add_argument("--num_predict", type=int, default=1024, help="Safety cap on reply tokens.")
     parser.add_argument("--seed", type=int, default=231)

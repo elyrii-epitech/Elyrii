@@ -182,10 +182,11 @@ def model_preflight(model, revision, settings, environment, cases=None, system_p
     if not isinstance(limit, int) or limit <= 0:
         raise EvaluationError('Model must declare max_position_embeddings')
     params = parameter_count(source)
-    from transformers import AutoConfig, AutoTokenizer
+    from transformers import AutoConfig
+    from .hardware import load_tokenizer
     AutoConfig.from_pretrained(source, local_files_only=True)
     try:
-        tokenizer = AutoTokenizer.from_pretrained(source, use_fast=False, local_files_only=True)
+        tokenizer = load_tokenizer(source)
         if not tokenizer.chat_template or tokenizer.eos_token_id is None:
             raise EvaluationError('Tokenizer requires a chat template and EOS token')
         lengths = []

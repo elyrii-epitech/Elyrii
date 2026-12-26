@@ -2,7 +2,7 @@
 Elyrii Training Script
 ======================
 
-This script fine-tunes a Mistral-7B model using QLoRA (Quantized Low-Rank Adaptation)
+This script fine-tunes a Mistral 7B or Nemo 12B model using QLoRA (Quantized Low-Rank Adaptation)
 for the Elyrii emotional assistant.
 
 It expects a dataset prepared by `prepare_data.py` containing tokenized chat sessions.
@@ -29,7 +29,6 @@ from typing import Any, Dict, List, Sequence
 
 from transformers import (
     AutoModelForCausalLM,
-    AutoTokenizer,
     BitsAndBytesConfig,
     EarlyStoppingCallback,
     Trainer,
@@ -45,7 +44,9 @@ from peft import (
 )
 from datasets import load_from_disk
 from dotenv import load_dotenv
-from elyrii_ai.training.hardware import resolve_dtype, validate_sequence_lengths, tokenizer_source
+from elyrii_ai.training.hardware import (
+    load_tokenizer, resolve_dtype, tokenizer_source, validate_sequence_lengths, vocabulary_sha256,
+)
 
 try:
     from elyrii_ai.training.adapter_checks import (
@@ -259,12 +260,14 @@ class ElyriiTrainer(Trainer):
         return super()._maybe_log_save_evaluate(tr_loss, grad_norm, *args, **kwargs)
 
     def clipping_stats(self) -> Dict[str, Any]:
-        norms = list(self.grad_norms.values())
+        # The fp16 loss scaler skips steps whose gradients overflow (inf/nan norm).
+        norms = [norm for norm in self.grad_norms.values() if np.isfinite(norm)]
         limit = self.args.max_grad_norm
         clipped = sum(norm > limit for norm in norms) if limit and limit > 0 else 0
         return {
             "max_grad_norm": limit,
             "steps_with_grad_norm": len(norms),
+            "overflow_steps": len(self.grad_norms) - len(norms),
             "clipped_steps": clipped,
             "clip_rate": round(clipped / len(norms), 4) if norms else None,
             "grad_norm_median": float(np.median(norms)) if norms else None,
@@ -312,6 +315,30 @@ def fixed_eval_subset(data_dir: str, val_ds, size: int, seed: int):
     # Length-sorted batches waste less padding with a larger eval batch.
     lengths = [len(ids) for ids in subset["input_ids"]]
     return subset.select(sorted(range(len(subset)), key=lengths.__getitem__))
+
+
+def check_prepared_tokenizer(data_dir: str, tokenizer) -> None:
+    """Refuse data tokenised for another base model: its token IDs would mean other text."""
+    path = os.path.join(data_dir, "preprocessing_manifest.json")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as stream:
+        manifest = json.load(stream)
+    prepared = manifest.get("tokenizer_sha256")
+    if prepared and prepared != vocabulary_sha256(tokenizer):
+        raise ValueError(f"{data_dir} was tokenised for {manifest.get('tokenizer_source')}, not for this base "
+                         "model. Run prepare_data.py again with the --model_path you train.")
+
+
+def keep_embeddings_in(model, dtype: torch.dtype) -> None:
+    """Undo prepare_model_for_kbit_training's float32 cast of the embeddings and lm_head.
+
+    Both are frozen. With Mistral Nemo's 131k vocabulary they hold 671M parameters
+    each, and in float32 (5.4 GB) training does not fit on a 15 GiB GPU.
+    """
+    for module in (model.get_input_embeddings(), model.get_output_embeddings()):
+        module.to(dtype)
+    torch.cuda.empty_cache()
 
 
 def data_identity(data_dir: str) -> Dict[str, Any]:
@@ -428,6 +455,9 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument('--dtype', choices=['auto', 'float16', 'bfloat16', 'float32'], default='auto')
+    parser.add_argument('--embeddings_dtype', choices=['float32', 'compute'], default='float32',
+                        help='Dtype of the frozen embeddings and lm_head: float32 (peft default) or the '
+                             'compute dtype, which Mistral Nemo needs to fit on a 15 GiB GPU')
     parser.add_argument('--max_seq_length', type=int, help='Reject longer prepared rows; does not truncate them')
     parser.add_argument('--optim', choices=['paged_adamw_8bit', 'adamw_torch'], default='paged_adamw_8bit')
     parser.add_argument('--max_steps', type=int, default=-1, help='Optional bounded training smoke run')
@@ -451,15 +481,13 @@ def main():
     logger.info(f"Data directory: {args.data_dir}")
     logger.info(f"Output directory: {args.output_dir}")
 
-    # Use AutoTokenizer for better compatibility
-    tokenizer = AutoTokenizer.from_pretrained(
-        tokenizer_source(args.model_id, args.revision, args.local_files_only),
-        use_fast=False, local_files_only=True)
+    tokenizer = load_tokenizer(tokenizer_source(args.model_id, args.revision, args.local_files_only))
 
     # Mistral/Llama tokenizers often lack a pad token.
     # Setting it to eos_token is a standard workaround.
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+    check_prepared_tokenizer(args.data_dir, tokenizer)
 
     try:
         train_ds = load_from_disk(os.path.join(args.data_dir, "train"))
@@ -510,6 +538,9 @@ def main():
     model = prepare_model_for_kbit_training(
         model, use_gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False})
+
+    if args.embeddings_dtype == "compute":
+        keep_embeddings_in(model, compute_dtype)
 
     if args.target_modules:
         target_modules = [
@@ -602,9 +633,10 @@ def main():
 
     clipping = trainer.clipping_stats()
     logger.info(
-        "Gradient clipping: %s of %s steps above max_grad_norm=%s (clip rate %s, median norm %.3f)",
+        "Gradient clipping: %s of %s steps above max_grad_norm=%s (clip rate %s, median norm %.3f); "
+        "%s more steps skipped on gradient overflow",
         clipping["clipped_steps"], clipping["steps_with_grad_norm"], clipping["max_grad_norm"],
-        clipping["clip_rate"], clipping["grad_norm_median"] or float("nan"),
+        clipping["clip_rate"], clipping["grad_norm_median"] or float("nan"), clipping["overflow_steps"],
     )
 
     # load_best_model_at_end restored the checkpoint with the lowest eval loss.

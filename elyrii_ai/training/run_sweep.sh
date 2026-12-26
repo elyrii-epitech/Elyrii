@@ -15,13 +15,14 @@
 #   PROCESSED_DATA_DIR=./data/v3 MODEL_PATH=... EVAL_MODEL_REVISION=... \
 #     bash elyrii_ai/training/run_sweep.sh [A B C]
 # The gate needs a separate Ollama (see elyrii_ai/training/ollama_gate.py);
-# set GATE_OLLAMA_URL, or SKIP_GATE=1 to train only.
+# set GATE_OLLAMA_URL, or SKIP_GATE=1 to train only. BASE_MODEL=nemo sweeps
+# Mistral Nemo 12B instead of Mistral 7B (see base_model.sh); prepare the data
+# with the same base model.
 set -euo pipefail
 export PYTHONPATH="$(pwd):${PYTHONPATH:-}"
 export SETUPTOOLS_USE_DISTUTILS=stdlib
 
-MODEL_PATH="${MODEL_PATH:-mistralai/Mistral-7B-Instruct-v0.3}"
-EVAL_MODEL_REVISION="${EVAL_MODEL_REVISION:-}"
+source "$(dirname "${BASH_SOURCE[0]}")/base_model.sh"
 PROCESSED_DATA_DIR="${PROCESSED_DATA_DIR:?Set PROCESSED_DATA_DIR to a prepare_data.py output (with val_eval)}"
 SWEEP_DIR="${SWEEP_DIR:-./output/sweep}"
 COMPUTE_DTYPE="${COMPUTE_DTYPE:-auto}"
@@ -98,14 +99,17 @@ PY
         --target_preset "${PRESET[$config]}" \
         --max_grad_norm 1.0 \
         --eval_steps 200 \
+        --eval_batch "$EVAL_BATCH" \
+        --embeddings_dtype "$EMBEDDINGS_DTYPE" \
         --early_stopping_patience 2
 done
 
 if [ "${SKIP_GATE:-0}" = "1" ]; then
-    echo "SKIP_GATE=1: not gating. Later: PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --runs ${RUNS[*]}"
+    echo "SKIP_GATE=1: not gating. Later: PROMPT_VERSION=$PROMPT_VERSION python -m elyrii_ai.training.ollama_gate --ollama_base $GATE_BASE_MODEL --runs ${RUNS[*]}"
     exit 0
 fi
 python -m elyrii_ai.training.ollama_gate \
     --runs "${RUNS[@]}" \
     --ollama_url "$GATE_OLLAMA_URL" \
+    --ollama_base "$GATE_BASE_MODEL" \
     --output_file "$SWEEP_DIR/gate/gate_results.csv"

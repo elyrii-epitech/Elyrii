@@ -130,6 +130,41 @@ and `GRAD_ACC=16`; `MAX_STEPS=1` permits a bounded training smoke. The wrapper
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
 
+## Mistral Nemo 12B (under test)
+
+`BASE_MODEL=nemo` switches `run_pipeline.sh` and `run_sweep.sh` from Mistral 7B to
+Mistral-Nemo-Instruct-2407 (`base_model.sh` holds the pinned revision, the gate's
+Ollama base and the memory settings). Use new data and output directories: the
+vocabulary differs, and `train.py` refuses data tokenised for another base model.
+Eval losses of the two base models are not comparable for the same reason. Compare
+them on the behaviour gate and the evaluation.
+
+```bash
+# The gate Ollama needs the base model once:
+curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral-nemo:12b-instruct-2407-q4_K_M"}'
+
+BASE_MODEL=nemo PROCESSED_DATA_DIR=output/nemo/data OUTPUT_DIR=output/nemo/lora \
+EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_pipeline.sh
+```
+
+Measured on the Quadro RTX 5000 VM with the sweep B config (20 steps, 1,024 tokens):
+11.5 GiB peak and about 40 s per step, so about 3 h 10 of training per epoch. The
+production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
+
+- `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
+  float32, which takes 5.4 GB with Nemo's 131k vocabulary.
+- `--eval_batch 1`.
+
+FP16 gradients overflowed on 3 of the 20 steps. The loss scaler skips such steps, and
+`training_summary.json` counts them as `clipping.overflow_steps`.
+
+To serve a Nemo adapter with `docker-compose-vm.yml`, put it in `elyrii_lora/` and set
+`OLLAMA_BASE_MODEL=mistral-nemo:12b-instruct-2407-q4_K_M` and the matching
+`PROMPT_VERSION`. Persistent context and summaries also need Nemo's tokenizer
+(`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts a space
+before earlier replies in a conversation, which the model's own template does not; the
+gate only covers single-turn prompts, so check multi-turn replies separately.
+
 ## Evaluation on the VM
 
 After training, use a fresh run directory and the produced adapter:
