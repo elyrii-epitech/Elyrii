@@ -147,8 +147,9 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --report_file output/nemo-dry-run.json --dry_run
 ```
 
-GPU memory for NeMo at 1,536 tokens is still open. For the model's own replies, see
-[NeMo base recall](#nemo-base-recall).
+At 1,536 tokens NeMo needs up to 13,324 MiB for training, measured on the RTX 5080: see
+[measured training memory](hardware.md#measured-training-memory). For the model's own
+replies, see [NeMo base recall](#nemo-base-recall).
 
 ### What production would need to serve NeMo
 
@@ -276,9 +277,10 @@ Then train each dataset with the scripts of the NeMo branch, for example
 bash elyrii_ai/training/run_sweep.sh B`. Config B is also the pipeline's.
 
 The NeMo run of 26 December 2026 is not an exact baseline: it used 1,024 tokens. Train
-the run without context rows again at the limit of the other run. NeMo peaked at 11.5 of
-15 GB at 1,024 tokens; 1,536 is not measured. If memory runs out, the NeMo limit can go
-down to 1,323 tokens without losing a curated row, in both runs.
+the run without context rows again at the limit of the other run. At 1,536 tokens
+NeMo should fit on the VM, with the production Ollama stopped: see
+[measured training memory](hardware.md#measured-training-memory). If memory still runs
+out, the NeMo limit can go down to 1,323 tokens without losing a curated row, in both runs.
 
 ### Reading the result
 

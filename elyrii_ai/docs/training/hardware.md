@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) for the 7B |
+| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -142,13 +142,32 @@ record it here for each host.
 |---|---|---:|---|
 | Mistral 7B v0.3 | RTX 5080 | 1,536 | 8,154 MiB for the training process |
 | Mistral 7B v0.3 | Quadro RTX 5000 VM | 1,536 | Not measured |
-| Mistral NeMo 12B | Either host | 1,536 | Not measured |
+| Mistral NeMo 12B | RTX 5080 | 1,536 | 13,024 MiB in BF16, 13,324 MiB in FP16, for the training process |
+| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | Not measured; about 13,300 MiB expected |
 
 The RTX 5080 run is the smoke test above, on 26 December 2026: BF16, training rows of
 1,240 to 1,536 tokens, then validation rows of up to 1,226 tokens with `--eval_batch 4`.
 The peak came from the evaluation. Desktop programs used about 1,100 MiB more, for
 9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
 so this figure does not replace a run there.
+
+The NeMo figures are from the same day and use the settings of the NeMo branch, which are
+not on this branch: frozen embeddings kept in the compute type, `--eval_batch 1` and
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Without them NeMo ran out of memory on
+the VM. Two steps read the 32 longest rows (1,322 to 1,532 tokens).
+
+**NeMo's real weights were not used.** The test model had the same shape and random
+weights, because memory depends on the shape and not on the values. Two checks support
+this:
+
+- With the 7B, real and random weights needed the same memory: 6.32 GiB allocated in
+  training and 6.22 GiB in evaluation.
+- At 1,024 tokens in FP16, the test model used 11,644 MiB while training. The real NeMo
+  run on the VM used 11,531 MiB.
+
+The VM has 14,919 MiB free once the production Ollama is stopped, so NeMo should fit there
+with about 1,600 MiB to spare. On the RTX 5080 the whole card reached 15,591 of 16,303 MiB
+with a desktop open: close other GPU programs first.
 
 For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
 and keep the microbatch at one. If only the evaluation exceeds memory, pass
