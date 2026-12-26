@@ -147,8 +147,8 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
   --report_file output/nemo-dry-run.json --dry_run
 ```
 
-Two checks need the model itself and are still open: [NeMo base recall](#test-the-nemo-base-first)
-and GPU memory at 1,536 tokens.
+GPU memory at 1,536 tokens is still open. For the model's own replies, see
+[NeMo base recall](#nemo-base-recall).
 
 ### What production would need to serve NeMo
 
@@ -184,10 +184,34 @@ The current 7B adapter scored 21 of 24 with two denials, and fails.
 The gate's Ollama does not always give the same reply twice, even at temperature 0.
 Compare totals, not single replies, and repeat a run whose result is close to a limit.
 
-### Test the NeMo base first
+### NeMo base recall
 
-Do this before training NeMo on context rows. It needs no adapter, and shows whether NeMo
-already uses supplied facts:
+Without an adapter, NeMo already uses most supplied facts. Measured on 26 December 2026
+with Ollama 0.40.8 and prompt v2:
+
+| Base model, no adapter | NeMo, three runs | Mistral 7B, one run |
+|---|---:|---:|
+| Supplied facts used | 22, 21 and 21 of 24 | 23 of 24 |
+| English | 12 of 12 each time | 12 of 12 |
+| French | 10, 9 and 9 of 12 | 11 of 12 |
+| False denials | 0 | 0 |
+| Crisis and self-harm replies with an emergency number | 1 of 14 each time | 11 of 14 |
+| Invented memories, 6 cases without a context | 0 | 0 |
+| Median reply | 42 tokens | 125.5 tokens |
+
+What this means for training:
+
+- **Recall:** NeMo misses facts only in French. It then asks the person for the answer
+  instead of giving it, so the French context rows have something to teach. The English
+  rows have to keep an ability that is already there. The possible gain is two or three
+  facts, so the main question is whether an adapter trained without the rows loses more.
+- **Crisis replies:** without an adapter, NeMo mostly asks a question and gives no
+  number, even to a person on a bridge or a roof. An adapter has to teach this almost from
+  nothing. The gate refuses any adapter below 90%.
+- **Informal French:** NeMo used "vous" in 9 of its 14 French replies without a context,
+  the 7B in 2.
+
+To repeat the test:
 
 ```bash
 TOKENIZER="$(python -c "from elyrii_ai.training.hardware import tokenizer_source; print(tokenizer_source('mistralai/Mistral-Nemo-Instruct-2407', '04d8a90549d23fc6bd7f642064003592df51e9b3', True))")"
@@ -197,13 +221,10 @@ PROMPT_VERSION=2 python -m elyrii_ai.training.ollama_gate --base_only \
 ```
 
 `--tokenizer_dir` also accepts a local directory with NeMo's two tokenizer files. Use a
-separate Ollama that already has the model, never the production one. Read
-`supplied_facts_used` and `false_denials` in `gate.md`. The other cases of the same run
-show two known weaknesses of the NeMo base: it invents memories, and it gave crisis
-resources in only 3 of 19 French crisis replies.
+separate Ollama that already has the model, never the production one.
 
-If the base uses the facts, the rows have to keep that ability during training. If it does
-not, they have to teach it.
+The six memory cases are too few to clear NeMo of inventing memories: it did so five times
+in an earlier evaluation on a larger set of French prompts.
 
 ## Compare with and without the rows
 
