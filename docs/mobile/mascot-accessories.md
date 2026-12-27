@@ -46,7 +46,7 @@ thresholds are preserved.
 
 The dressing room shares Home's 3D model. Color, accessory, and scene tabs scroll
 beneath a preview that stays mounted. Closing discards the draft. Saving writes
-the outfit, then the local scene. If the scene write fails, the dressing room
+the outfit, then the scene. If the scene cannot be saved, the dressing room
 restores the previous outfit and stays open with an error.
 
 The eight palettes in `MascotThemes.all` recolor model materials. Velvet, Satin,
@@ -54,10 +54,11 @@ and Porcelain finishes adjust rendering. Free colors in an existing outfit
 remain until a palette is selected. Restoring the original look resets the
 default model in the draft.
 
-Arches, Hills, and Waves scenes are immediately available. Clearing requires
-ten completed challenges. Hills shows dawn in light mode. `AccueilActivities`
-encrypts the scene in an account-specific document. It is not sent to the
-server, which does not recognize that field.
+The scenes Arches, Collines and Vagues are immediately available. Clairière
+requires ten completed challenges. `AccueilActivities` keeps the scene in an
+encrypted document for each account, and sends it to the server with the other
+Home activities. The server refuses Clairière below ten completed challenges.
+See [Home in the app](../server/frontend-home.md).
 
 Local saves use `elyrii_mascot_theme_<userId>`,
 `elyrii_mascot_customization_<userId>`, and `elyrii_mascot_appearance_<userId>`.
@@ -66,16 +67,17 @@ session can migrate legacy global keys once; `elyrii_mascot_legacy_owner`
 prevents another account from inheriting them. Legacy Lucas accessory IDs are
 normalized without losing the outfit. A cache from his local studio synchronizes
 before reading a possible default server look;
-`elyrii_mascot_schema_version_<userId>` marks this migration. The old workshop
-screen and `/mascot-customization` route are removed. The server stores colors
-and finish in `personality.customization`, validated by
-`modules/user/mascot.validation.ts`. The existing merge preserves other
-personality traits.
+`elyrii_mascot_schema_version_<userId>` marks this migration.
+
+The server stores the palette and the equipped pieces. **It does not store the finish
+or old free colors**: the app sends them, but the server ignores them. They stay on the
+device, so on another phone Elyrii has the same palette and outfit with the default
+finish.
 
 Server writes are sequential. On network failure, the look stays saved on the
 device; `elyrii_mascot_pending_sync_<userId>` prevents stale server state from
-replacing it on reopening. The UI offers synchronization retry, also attempted
-on loading.
+replacing it on reopening. The app sends it again when it next loads or saves the
+look. There is no retry button.
 
 Session changes invalidate the previous account's pending loads, drafts, and
 synchronizations. Challenge progression and dashboard statistics reset; the
@@ -86,7 +88,7 @@ without changing real progression or sending choices to the server.
 
 Source: `origin/feature/lucas-debize/mascott-customisation-color-accessory`,
 commits `cdc5ece` and `37bd94d`, reviewed at tip `1b6e6c2`. The integration
-includes Spirits, preference isolation, equipped-zone indicators, and three
+includes preference isolation, equipped-zone indicators, and three
 distinctive models: graduation cap, laurel crown, and glowing sparkle.
 Equivalent accessories map to catalog pieces through aliases. The sparkle is
 reduced and moved to the cheek to preserve the gaze; the laurel is simplified
@@ -111,7 +113,7 @@ are converted into the parent's frame to preserve rest alignment; adapted
 pieces use an explicit `CTRL_head` local offset. Both skins and all 16 mascot
 animations are retained.
 
-The assembled wardrobe weighs 3,778,356 bytes and contains 81,302 triangles,
+The assembled wardrobe weighs 3,896,948 bytes and contains 81,302 triangles,
 including hidden accessories. The most detailed visible outfit has 69,800 triangles.
 
 Accessory materials are transparent in MASK mode by default. The 319
@@ -183,12 +185,11 @@ python3 scripts/mascot/serve_studio.py
 # http://127.0.0.1:8766/wardrobe
 ```
 
-The app demo opens the dressing room from Home. The old
-`preview_mascot_studio.dart` tool was removed with the workshop. Shipped portraits
+The app demo opens the dressing room from Home. Shipped portraits
 are in `elyrii_app/assets/accessory_portraits/`. Review images generated in
 `scripts/mascot/previews/` stay local.
 
 `test/dashboard_mood_system_test.dart` covers canceling, previewing, and saving
 outfits/scenes. Provider tests cover offline restoration, sessions, and
-synchronization ordering. Local activity tests cover the Clearing lock and
+synchronization ordering. Local activity tests cover the Clairière lock and
 account-scoped persistence. Asset tests verify model variants.

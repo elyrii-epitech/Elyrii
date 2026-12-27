@@ -21,7 +21,10 @@ The revision above identifies the snapshot used for the November 2026 smoke
 check. Select the immutable revision matching your adapter's training provenance;
 an adapter with no recorded revision cannot prove which revision it trained on.
 Both compared arms nevertheless use exactly the same requested base/tokenizer
-snapshot. Remote model IDs require a full 40-character commit SHA. The training pipeline wrapper now requires `EVAL_MODEL_REVISION` for remote models and fails before training if it is absent; this selects evaluation provenance and does not change the trainer's revision selection. Local model
+snapshot. Remote model IDs require a full 40-character commit SHA. `run_pipeline.sh`
+passes one revision to preprocessing, training and evaluation. `base_model.sh` sets it for
+the two supported base models; with another remote `MODEL_PATH`, set
+`EVAL_MODEL_REVISION`, or the script stops before training. Local model
 directories are supported and their contents are hashed instead. The adapter's
 `base_model_name_or_path` must match `--model_path` exactly; an explicitly recorded
 adapter revision must match `--revision`. Only causal-LM LoRA with unchanged shared
@@ -115,9 +118,10 @@ python -m elyrii_ai.training.evaluate \
 Saved judging verifies journal record checksums (the whole-file hash for historical v1 runs) and reads its actual conversations, including
 generated history. It does not load a generation model or change the manifest or
 its parameters. Gemini has been removed; `--no_gemini` is an accepted no-op.
-`--generation_only` skips **all** scoring, and normal runs default to generation only. Future local rubric judges should consume
-these same artifacts, in a subsequent process/stage. Reports and release gates
-remain #286; sampled and greedy results must not be combined into a quality claim.
+`--generation_only` skips **all** scoring. Without it, a run also applies the CPU
+[behavioral checks](behavior.md). The [optional local judge](local-judge.md) and the
+[release report](release.md) read these same artifacts in a later stage. Sampled and
+greedy results must not be combined into a quality claim.
 
 ## Reproducibility and validation
 

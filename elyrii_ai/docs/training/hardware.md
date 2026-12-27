@@ -103,11 +103,11 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
 The default limit rose from 1,024 to 1,536 tokens, which the
 [recalled-context rows](recalled-context.md) need: they take up to 1,428 tokens with the
 7B. Activation memory grows with the longest row, so test that row before a long run. The
-context and everyday rows also add about 31% more training tokens, so expect a longer run.
+context and everyday rows also add about 35% more training tokens, so expect a longer run.
 
 `--max_steps 1` on the full dataset is not a valid test: it reads 16 random rows, and
-has only about a 14% chance of reading one above 1,400 tokens. Build a small dataset
-from the longest rows instead:
+has only about a 13% chance of reading one above 1,400 tokens with the 7B. Build a small
+dataset from the longest rows instead:
 
 ```bash
 PREPARED=output/prepared-1536 SMOKE=output/smoke-1536 python - <<'PY'
@@ -222,9 +222,10 @@ EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_
 Measured on the Quadro RTX 5000 VM with the sweep B config at **1,024 tokens** (276 steps):
 11,571 MiB peak, about 3 h 10 for data preparation, training and the gate, then 45 minutes
 of evaluation. The default limit is now 1,536 tokens, which needs more memory: see
-[measured training memory](#measured-training-memory). With all the curated rows, expect
-about 3 h 50 of training and 5 hours in total, estimated from the speed of this run. The
-production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
+[measured training memory](#measured-training-memory). With the 133 curated rows of
+26 December 2026, expect about 3 h 50 of training and 5 hours in total, estimated from the
+speed of this run. The 32 follow-up rows added since then raise the training tokens by 8%.
+The production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
 
 - `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
   float32, which takes 5.4 GB with Nemo's 131k vocabulary.

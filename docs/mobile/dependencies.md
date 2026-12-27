@@ -25,7 +25,8 @@ Flutter **3.47.4** / Dart **3.13.3** are used locally and in CI;
 | flutter_timezone, timezone | Device time zone and calendar-based reminder scheduling |
 | package_info_plus | Installed version/build number for display and diagnostics |
 | share_plus | User-initiated native sharing of exports and diagnostics, with an iPad-compatible origin |
-| uuid, url_launcher, cupertino_icons | Correlation/resource IDs, external resources, and icons |
+| uuid, url_launcher | Correlation/resource IDs and external resources |
+| cupertino_icons, material_symbols_icons | Icons; Material Symbols are used for moods and the journal |
 | flutter_test, integration_test, flutter_lints | Unit/widget tests, native integration, and static analysis |
 | flutter_launcher_icons, flutter_native_splash | Icon and splash generation from source assets |
 

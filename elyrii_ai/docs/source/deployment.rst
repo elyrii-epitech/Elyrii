@@ -1,16 +1,22 @@
-Deployment Guide
-================
+vLLM Prototype: Deployment
+==========================
 
-This guide covers deploying Elyrii AI in various environments.
+.. warning::
 
-Local Development
------------------
+   This page describes the unused vLLM prototype. To deploy the AI that the app uses, follow
+   the hosting guide in the main documentation site. The prototype's controller has no
+   authentication: do not expose it.
+
+Run the commands from the repository root.
+
+Local Client
+------------
 
 1. Install dependencies:
 
 .. code-block:: bash
 
-   pip install -r requirements.txt
+   pip install -r elyrii_ai/requirements.txt
 
 2. Set environment variables:
 
@@ -20,19 +26,24 @@ Local Development
    export VLLM_BASE_URL=http://localhost:8000/v1
    export AI_MODEL=mistralai/Mistral-7B-Instruct-v0.2
 
-3. Run the application:
+3. Send a message:
 
 .. code-block:: python
 
-   from ai import AI
+   from elyrii_ai.ai import AI
+   from elyrii_ai.ai_config import AIConfig
 
-   ai = AI()
+   config = AIConfig.from_env()
+   ai = AI(base_url=config.vllm_base_url, model=config.model_name, timeout=config.timeout)
    response = ai.send_message("Hello!")
+   completion = ai.generate_completion("Once upon a time")
 
 Fly.io Deployment
 -----------------
 
-The project includes Fly.io configuration for GPU-powered deployments.
+The project includes the Fly.io configuration of the prototype. ``fly_controller.toml``
+still points to ``elyrii_ai/ControllerDockerfile``, which has moved to
+``elyrii_ai/controller/ControllerDockerfile``. Correct the path before deploying.
 
 GPU Machine Setup
 ~~~~~~~~~~~~~~~~~
@@ -64,7 +75,7 @@ Build Docker Image
 
 .. code-block:: bash
 
-   docker build -f Dockerfile -t elyrii-ai:latest .
+   docker build -f elyrii_ai/Dockerfile -t elyrii-ai:latest .
 
 Run Container
 ~~~~~~~~~~~~~
@@ -86,9 +97,6 @@ Check Service Health
 
 .. code-block:: python
 
-   from ai import AI
-
-   ai = AI()
    is_healthy = ai.check_health()
    print(f"Service healthy: {is_healthy}")
 

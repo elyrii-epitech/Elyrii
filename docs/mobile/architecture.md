@@ -44,7 +44,7 @@ authenticated WebSocket to the gateway.
    account changes and disposed of with its owner.
 
 Global providers cover theme, authentication, journal, chat, gamification,
-profile/settings, mascot, dashboard, and journeys.
+profile/settings, mascot, dashboard, Home activities, and journeys.
 
 `AppRouter` uses `StatefulShellRoute.indexedStack` for six branches: Home,
 Challenges, Journal, Meditation, Coach, and Chat. Guards handle authentication
@@ -55,12 +55,12 @@ and releases its viewer after 15 seconds.
 
 Resolution order: explicit argument, `ELYRII_API_URL`, legacy `BASE_URL`, then
 a local address in development only. Other environments require an explicit
-HTTPS URL. The default local port is **3001**, overridable with `ELYRII_API_PORT`.
+HTTPS URL. The default local port is **3000**, overridable with `ELYRII_API_PORT`.
 The Android emulator uses `10.0.2.2`; iOS uses `localhost`. Supply the appropriate
 URL explicitly:
 
 ```bash
-flutter run --dart-define=ELYRII_API_URL=http://127.0.0.1:3001
+flutter run --dart-define=ELYRII_API_URL=http://127.0.0.1:3000
 ```
 
 All REST services go through the gateway. Chat opens `/chat/ws`. Service health
@@ -96,16 +96,20 @@ events for seven days, with an event name, category and timestamp only.
   stable cursors; entries and drafts use account-scoped encrypted SQLite. Legacy
   cache reads are filtered by `userId`. A 401/403 remains an error and cannot
   become a cached success. Logout also invalidates in-flight journal requests
-  and clears memory state. Server pagination support remains a release dependency.
+  and clears memory state.
 - **Journal editor**: only one save is in flight; a revision entered during the
   request still needs saving. A failed request does not produce a saved status.
   `JournalAutosave` schedules a draft after 200 ms, remote saving after two
   seconds and follow-up writes after 500 ms. Closing pauses remote saves.
-- **Challenges** — Each challenge ID can have one command in flight per session.
+- **Challenges**: each challenge ID can have one command in flight per session.
   Starting or accepting a challenge waits for an ongoing read before refreshing.
   A change of account invalidates that refresh. Rejected proposals stay hidden
   even if a pending read returns them again.
-- **Preferences**: theme and customization use SharedPreferences.
+- **Preferences**: theme, vibrations and mascot customization are saved on the server
+  (`/user/settings`, `/user/mascot`) and cached in SharedPreferences. The server does not
+  keep the finish of the accessories: it stays on the device.
+- **Home**: checked activities, answers and the scene are saved with `/user/home`, with an
+  encrypted copy on the device. See [Home activities](../server/frontend-home.md).
 - **Journeys**: the editorial catalog lives in
   `features/parcours/data/journey_catalog.dart`. `JourneyProvider` retains one
   active, paused, or completed program. `ConnectedJourneyRepository` uses
@@ -130,14 +134,15 @@ Unsent drafts and local-only messages remain scoped to this device.
 The native WebSocket uses the Bearer header and sends
 `{message, requestId, messageId, conversationId}`. Each send/retry attempt gets a new
 `requestId`, while the stored message ID stays stable. A response
-`{type, message, requestId, conversationId}` is accepted only when both IDs
-match a pending attempt. Duplicate and late responses are ignored; failures
-and timeouts allow explicit retry. Switching conversations preserves the draft
-and blocks sending while loading.
+`{type, message, requestId, conversationId, messageId, createdAt}` is accepted only when
+its request and conversation IDs match a pending attempt. `type` is `reply` or `error`.
+Duplicate and late responses are ignored; failures and timeouts (340 seconds) allow
+explicit retry. Switching conversations preserves the draft and blocks sending while
+loading.
 
-Verify correlation against the deployed gateway, including retry after a
-disconnect. Track the result in
-[#265](https://github.com/elyrii-epitech/Elyrii/issues/265). In SQLite, metadata
+The server side is described in [Chat in the app](../server/frontend-chat.md). Before a
+release, check it against the deployed server, including a retry after a disconnect
+([issue 265](https://github.com/elyrii-epitech/Elyrii/issues/265) is still open). In SQLite, metadata
 uses `INSERT OR IGNORE` followed by `UPDATE` within a transaction. Do not use
 `REPLACE`: deleting the parent conversation would cascade-delete its messages.
 

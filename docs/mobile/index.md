@@ -12,9 +12,11 @@ flutter pub get --enforce-lockfile
 flutter run -d DEVICE_ID
 ```
 
-In development, the gateway uses port 3001 (`10.0.2.2` on the Android emulator,
-`localhost` on the iOS simulator). For a physical phone, provide a reachable
-gateway with `--dart-define=ELYRII_API_URL=https://YOUR_GATEWAY`.
+In development, the app looks for the server on port 3000 (`10.0.2.2` on the Android
+emulator, `localhost` on the iOS simulator). For a physical phone, give an address that
+the phone can reach with `--dart-define=ELYRII_API_URL=https://YOUR_GATEWAY`.
+
+In these pages, the **gateway** is the address of the [Elyrii server](../server/index.md).
 
 ## Documentation
 
@@ -30,6 +32,7 @@ gateway with `--dart-define=ELYRII_API_URL=https://YOUR_GATEWAY`.
 | [Release](release.md) | Migration, service configuration, and native validation |
 | [Accessibility](accessibility.md) | Automated tests and TalkBack/VoiceOver protocol |
 | [Meditation](meditation.md) | Catalog, durations, guidance, and API contract |
+| [Server contracts](../server/index.md#features-of-the-app) | What each screen exchanges with the server |
 | [Customization](mascot-accessories.md) | Wardrobe, progression, and asset rebuilding |
 | [Mascot motion](velours-motion.md) | Clips, transitions, and generation |
 

@@ -1,12 +1,12 @@
 # Meditation
 
 The library shows a lake beneath a purple sky, four durations, and three editorial
-shelves. Its title shares the alignment of Garden, Journal, and Journeys, without
+shelves. Its title is aligned like those of Défis, Journal, and Coach, without
 a subtitle. The **3, 5, 10, or 15 min** capsule starts the content below the title
 and stays pinned beneath the compact title on scroll. It filters the featured
-practice and shelves. The all-practices section is no longer shown. Tapping an
-exercise expands its card toward the center of the screen. This preview shows
-its name, actual rhythm, and advice. Starting uses the capsule's duration.
+practice and shelves. The play button of a practice starts it right away with the
+capsule's duration. Tapping the rest of the card or row opens a preview in the center of
+the screen, with the name, the actual rhythm, some advice, and a start button.
 Sound is enabled by default and can be toggled from the session header. The
 device remembers an explicit sound choice for later sessions.
 
@@ -44,8 +44,8 @@ is available after saving.
 
 The library offers only the capsule's four durations, without custom input.
 Home and journey-step durations remain supported by the controller within its
-**1–1,439 minute** range. A journey step opens the practice preview with one of
-its suggested durations. All sheets share `AppSheetRoute`.
+**1–1,439 minute** range. A Coach step starts the session directly with the duration
+of that step. All sheets share `AppSheetRoute`.
 
 ## Practices and sessions
 
@@ -69,7 +69,8 @@ step across a proportion of the total duration, including settling in and the
 final return. It does not impose a breathing cadence. Pause freezes time and
 the current step. Resume continues from that point. Guidance is text-only.
 
-Session titles remain between stop and pause controls. Long instructions scroll.
+The bar of a session holds, in order, the close button, the title, the sound button and
+the pause button. Long instructions scroll.
 The summary omits the breathing cycles counter for written guidance practices.
 
 ## References and review status
@@ -92,22 +93,20 @@ the organizations below.
 | [NCCIH: meditation and mindfulness](https://www.nccih.nih.gov/health/meditation-and-mindfulness-effectiveness-and-safety) | General context; descriptions make no treatment promises |
 | [NCCIH: yoga](https://www.nccih.nih.gov/health/yoga-what-you-need-to-know) | General yoga context; does not validate the 6–6 rhythm or specific Ujjayi instructions |
 
-**Practice reference review is incomplete.** The previous October 3, 2026 review
-reported HTTP 403 responses when accessing professional sources. This redesign
-does not revalidate them. Screenshots do not establish editorial approval by
-these organizations or a professional.
+**Practice reference review is incomplete.** The October 3, 2026 review got HTTP 403
+responses from professional sources, and they have not been checked again since. This
+list does not mean that these organizations or a professional approved the scripts.
 
 ## Session API contract
 
 The client sends an exercise ID and the selected integer duration to
 `POST /meditation/sessions/start`. It requires all 12 native catalog IDs and
-durations of **1–1,439 minutes** for every exercise. A compatible catalog should
-publish these bounds as `minDurationMinutes` and `maxDurationMinutes`, while
-retaining legacy IDs `breathing-5m`, `body-scan-10m`, and `grounding-15m`.
-Library curation remains local.
+durations of **1–1,439 minutes** for every exercise. The server publishes these bounds as
+`minDurationMinutes` and `maxDurationMinutes`. The app itself decides which practices the
+library shows.
 
-The server catalog in `elyrii_server/modules/meditation/meditation.catalog.ts`
-contains the 12 native IDs and their duration bounds. Validate the deployed
+The server catalog is `elyrii_server/modules/meditation/meditation.catalog.ts`. It also
+keeps three older IDs: `breathing-5m`, `body-scan-10m`, and `grounding-15m`. Validate the deployed
 gateway with a real test account, including cancellation, completion and
 the optional feeling. The timer continues locally during a network failure.
 
@@ -117,7 +116,7 @@ is canceled; one arriving after the session ends is completed. Synchronization
 failures are shown in the summary.
 
 The payload still uses `durationMinutes`; the database retains the integer
-`duration_minutes` column. The frontend adds no database migration.
+`duration_minutes` column.
 
 ## Verification
 
@@ -130,5 +129,5 @@ responses and synchronization failures.
 Compare the deployed catalog with all 12 Flutter IDs and duration bounds when
 releasing the app. Frontend fixtures cannot verify the deployed gateway.
 
-Widget tests replace the 3D model with its test surface. Browser checks cover
-the 3D rendering, lake, and sheets separately.
+Widget tests replace the 3D model with a test surface, so check the 3D rendering, the lake
+and the sheets on a device.

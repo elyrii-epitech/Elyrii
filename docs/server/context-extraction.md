@@ -1,10 +1,15 @@
 # Asynchronous context extraction
 
-Issue #223 connects persisted user messages to the candidate extractor from #222.
-It does not add retrieval, change response prompts, or delay replies while waiting
-for extraction. The chat path retains its persisted source ID and request ID.
-The server's existing Kafka consumer enablement also starts the extraction outbox
-and result consumer, with independent Kafka clients and connection retries.
+After each user message is saved, an AI worker looks for facts and memories worth
+keeping. The server checks its proposals and stores the valid ones. Replies never wait
+for this work.
+
+**This runs by default, for every user.** It starts with the Kafka consumers, even when
+persistent context is off. What it stores only reaches a reply when
+[persistent context](context-rollout.md) is on. Users can correct or forget it through the
+[context API](context-lifecycle.md).
+
+The server uses separate Kafka clients for this work, with their own reconnections.
 
 ## Deployment
 
@@ -99,9 +104,10 @@ or validity, incompatible classification, and mismatched source IDs are rejected
 The whole proposal batch is validated before any writes.
 
 Only certain proposals are persisted: the current storage DTO cannot represent
-the certainty of tentative statements without losing that metadata. The server
-computes short-term expiry from `ContextPolicy` (48 hours by default, with existing
-configured bounds). Identical facts are deduplicated by key and canonical JSON
+the certainty of tentative statements without losing that metadata. A short-term memory
+expires 48 hours after the message or the event it describes, whichever came first.
+Processing it late does not extend this: a proposal that has already expired is skipped.
+Identical facts are deduplicated by key and canonical JSON
 value. Identical memories are deduplicated by readable content, retention and event
 instant; repeating an existing memory does not extend its expiry.
 
@@ -112,18 +118,19 @@ out of order. A changed fact supersedes the old row and inserts a new active row
 within the same transaction. Completion and deduplication marks commit atomically
 with every candidate write; an intermediate failure rolls everything back.
 
-Distinct memory text is not automatically assumed to correct another memory: #222
-does not supply an authoritative target ID. Explicit memory corrections continue
-through `ContextRepository.correctMemory`, which preserves the superseded record,
-deletes its embeddings, and now fences previously queued extraction. Fact
-corrections through `replaceFact` also fence pending work. No semantic matching or
-retrieval is introduced to guess correction targets.
+A chat proposal never replaces a fact that comes from the journal, or a fact changed after
+the message was sent. It also skips any key that the user corrected or asked to forget.
+
+Distinct memory text is not automatically assumed to correct another memory: the
+extractor does not say which one it would replace, and the server does not guess. Users
+correct a fact or a memory through the [context API](context-lifecycle.md), which also
+discards their pending extraction.
 
 ## Forgetting
 
 Deleting a fact/memory, or transitioning it to `deleted`, increments the user's
-context generation via database triggers. `ContextRepository.forgetAll()` also
-increments it explicitly so forgetting works even while all context is still
+context generation via database triggers. Forgetting everything (`DELETE /context/all`)
+also increments it, so it works even while all context is still
 pending. Claims/results from an earlier generation are discarded. New user
 statements snapshot the new generation and can introduce fresh context.
 
@@ -148,7 +155,7 @@ Database tests exercise atomic persistence, publish failure, abandoned leases,
 bounded model failure, replay, competing dispatchers, concurrent/out-of-order
 corrections, duplicate proposals, partial-write rollback, ownership, retention,
 source/user deletion, forgetting and embedding invalidation. Server contract tests
-reuse all #222 fixtures. Worker tests mock inference and publishing, including
+reuse all the extractor fixtures. Worker tests mock inference and publishing, including
 publish failure and valid empty results. These do not claim real-model extraction
 accuracy; the model-backed evaluation procedure remains in the AI extraction docs.
 

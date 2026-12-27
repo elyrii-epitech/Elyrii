@@ -1,8 +1,8 @@
-# Journal integration with the new frontend
+# Journal in the app
 
-The journal runs on `feature/rafael-sapalo/frontend-backend-integration`, based
-on `cleanup/frontend-dev-pr`. The existing inline composer, reader, edit sheet,
-mood picker, search and navigation retain their design.
+How the app and the server save, read and delete journal notes. Released with version
+4.0.0. What Elyrii can remember from a note is described in
+[journal extraction](journal-extraction.md) and [journal recall](journal-recall.md).
 
 ## Contracts
 
@@ -19,10 +19,12 @@ mood picker, search and navigation retain their design.
   UUID `clientRequestId`. The editor retains one request ID per draft. Concurrent
   retries return the same note, even if the first response was lost. Later
   text/title/mood revisions are then saved with `PUT /journal/:id`. Replays do
-  not repeat journal-created quest/activity hooks. A retry of a deleted note
+  not count the note twice for challenges and activity. A retry of a deleted note
   returns 409 and cannot resurrect it.
-- Read, update and soft delete use `GET/PUT/DELETE /journal/:id`. Another
+- Read, update and delete use `GET/PUT/DELETE /journal/:id`. Another
   account receives 404. The backend derives ownership from the access token.
+- **Deleting a note hides it everywhere, but its row stays in the database** with a
+  deletion date, until the account is deleted.
 - Cache and draft data stay encrypted and account scoped. A failed remote save
   keeps the draft; it never presents a draft as a server-confirmed note. Page
   refreshes reconcile only the cached range proven complete by that page, so
@@ -30,16 +32,13 @@ mood picker, search and navigation retain their design.
   Malformed page metadata cannot remove a confirmed local copy.
 - Deleting an account also removes its journal entries, tags and media/join
   records in the account deletion transaction.
-- Search retains its existing behavior over loaded entries; it is not a new
-  full-history server search service.
+- Search only covers the notes loaded on the phone. There is no search on the server.
 
 ## Migration
 
-`0007_journal_mobile_contracts.sql` adds a nullable request UUID, a unique
+Migration `0007_journal_mobile_contracts` adds a nullable request UUID, a unique
 account/request index, and the cursor index. Existing notes stay intact and
-legacy clients can omit the request UUID. Apply ordered migrations through
-`bun run db:migrate` on the intended development/staging backend before using
-this frontend. No migration has been applied to a shared or production database.
+older clients can omit the request UUID. Apply it with `bun run db:migrate`.
 
 ## Reproducible local verification
 
@@ -48,12 +47,10 @@ cd elyrii_server
 POSTGRES_BINDIR=/opt/homebrew/opt/postgresql@17/bin bun run test:journal
 ```
 
-This shared connected runner starts disposable PostgreSQL and a local API,
-runs auth/profile/mood plus journal HTTP regressions and the actual Dart
-providers, then stops its services. It applies the baseline schema, context
-generation column, recovery migration and journal migration. It does not
-validate the separate pgvector/AI migration chain; use the existing
-`scripts/test-context-db.sh` workflow for that.
+This is the same command as `test:auth-profile-mood`. It starts disposable PostgreSQL
+and a local API, runs the account, mood and journal HTTP checks and the actual Dart
+providers, then stops its services. It does not validate the separate pgvector/AI
+migration chain; use `scripts/test-context-db.sh` for that.
 
 To also exercise the actual native journal screens, supply an already-booted,
 dedicated simulator (the test uses disposable accounts and native credentials):

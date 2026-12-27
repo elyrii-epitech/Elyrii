@@ -1,7 +1,7 @@
-# Password reset by email (#296)
+# Password reset by email
 
-Backend-only implementation; the existing mobile screens and JSON contract are unchanged.
-All URLs below are relative to the gateway.
+The app asks for the email address, then for the code it receives and a new password.
+The paths below are relative to the server's address.
 
 1. `POST /auth/password-reset/request` with `{"email":"user@example.com"}`.
    Returns `202` with the same message for registered and unknown addresses. Delivery
@@ -38,11 +38,11 @@ SMTP debug logging and attachment file/URL access are disabled. The plain-text
 French template includes the code, lifetime, and instructions to ignore an
 unsolicited request; it never includes a password or tracking link.
 
-## Existing webhook
+## Webhook
 
-Use `PASSWORD_RESET_MAIL_PROVIDER=webhook`, `PASSWORD_RESET_MAIL_WEBHOOK` and
-`PASSWORD_RESET_MAIL_SECRET` to retain the existing integration. If `SMTP_HOST` is
-absent, the webhook remains the default. The URL must use HTTPS and contain no
+Instead of SMTP, a webhook can send the email: set `PASSWORD_RESET_MAIL_PROVIDER=webhook`,
+`PASSWORD_RESET_MAIL_WEBHOOK` and `PASSWORD_RESET_MAIL_SECRET`. The webhook is the default
+when `SMTP_HOST` is absent. The URL must use HTTPS and contain no
 credentials, query, or fragment. Redirects fail; a non-2xx response or a 10-second
 timeout invalidates the issued code. JSON remains
 `{"template":"password-reset","to":"user@example.com","code":"...","expiresInMinutes":15}`
@@ -50,8 +50,8 @@ with `Authorization: Bearer <server-secret>`.
 
 ## Persistence and validation
 
-Apply the server migrations through `0013_password_changed_at.sql`, including
-`0006_native_auth_recovery.sql`.
+This needs the migrations `0006_native_auth_recovery` and `0013_password_changed_at`
+(`bun run db:migrate`).
 Only SHA-256 code hashes reach PostgreSQL. Issuance has an atomic one-minute
 per-account cooldown, and a new code replaces the old one. Confirmation consumes
 the hash, updates the Argon2id password, advances `password_changed_at` and

@@ -8,9 +8,13 @@ configuration and native checks before distribution.
 
 Verify token renewal, email activation, recovery, account export, paginated
 journals, correlated chat replies and meditation completion against the target
-gateway. See [the integration guide](../server/frontend-auth-profile-mood.md).
-The [AI reporting endpoint](https://github.com/elyrii-epitech/Elyrii/issues/268)
-still needs implementation and an assigned moderation process.
+gateway. What each feature exchanges with it is described in the
+[server guides](../server/index.md#features-of-the-app).
+
+**Reporting an AI reply does not work yet.** The app calls `POST /user/ai-reports`, which
+the server does not have ([issue 268](https://github.com/elyrii-epitech/Elyrii/issues/268)).
+It also needs people in charge of moderation: see
+[the proposal](#ai-reporting-and-moderation-not-implemented).
 
 ## Mobile build configuration
 
@@ -44,23 +48,23 @@ Use public client IDs only. Mail, signing and OAuth secrets belong outside the a
 
 | Dart define | Configuration |
 | --- | --- |
-| `ELYRII_OPTIONAL_LAST_NAME=true` | Allow registration without `lastName` only after deploying a compatible gateway (see `3879433`). The default keeps the field required. |
+| `ELYRII_OPTIONAL_LAST_NAME=false` | Ask for the last name at sign-up. By default the app does not ask for it, and the server accepts accounts without one. |
 | `ELYRII_TERMS_URL` and `ELYRII_PRIVACY_URL` | Approved public HTTPS pages. Check both signup and Settings. Without them the app explains that the full documents are unavailable. |
 | `ELYRII_GOOGLE_SERVER_ID` | Google web client ID matching the gateway audience. Register each Android package and signing certificate with Google. |
-| `ELYRII_GOOGLE_IOS_ID` | Additional iOS client ID for the registered bundle. Configure its reversed URL scheme below. |
-| `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. |
+| `ELYRII_GOOGLE_IOS_ID` | Additional iOS client ID for the registered bundle. Its reversed URL scheme is configured below. |
+| `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. The server must set `APPLE_CLIENT_ID` to the bundle ID. |
 
-Check the challenge contract when changing gateways. Automatic completion
-should create a flower after synchronization. If the gateway instead leaves
-satisfied challenges active, it must support
-`POST /challenge/active/:userChallengeId/complete`. Confirm that one tap creates
-one flower and that reopening the garden preserves it.
+The server never completes a challenge by itself: the app sends
+`POST /challenge/active/:userChallengeId/complete` when the user taps
+“Valider le défi”. Confirm that one tap creates one flower and that reopening the
+garden preserves it.
 
-For iOS, create the ignored `ios/Flutter/Identity.xcconfig` at build time.
-For Google set `ELYRII_GOOGLE_REVERSED_CLIENT_ID` to the exact
-`REVERSED_CLIENT_ID` from the iOS client configuration. For Apple set
-`ELYRII_ENTITLEMENTS = Runner/RunnerApple.entitlements`. Omit the line for
-each disabled provider. Confirm the built URL scheme and signed entitlements.
+For Google on iOS, `dart run tool/configure_google_sign_in.dart` writes the URL scheme in
+the ignored `ios/Flutter/GoogleSignIn.xcconfig`: see
+[Sign in with Google](../server/google-oauth.md#mobile-and-vps-configuration). For Apple,
+create the ignored `ios/Flutter/Identity.xcconfig` with
+`ELYRII_ENTITLEMENTS = Runner/RunnerApple.entitlements`. Confirm the built URL scheme and
+signed entitlements.
 Test consent, cancellation, repeat login, private relay and account deletion
 on a device before enabling a provider for users.
 
@@ -68,80 +72,54 @@ on a device before enabling a provider for users.
 
 1. Back up the database and test restoration in staging. Measure index creation
    time on representative data; standard index creation can lock writes.
-2. Obtain and review the backend implementation's additive migration, then
-   apply it through the deployment migration mechanism before enabling the
-   new backend. The previously documented
-   `20261010_frontend_reliability.sql` is absent from this PR and must not be
-   treated as a shipped migration. Never use the test CI's
-   `drizzle-kit push --force` as a production migration procedure.
+2. Apply the migrations of `elyrii_server/migrations` before the new backend
+   starts. The Compose files do it by themselves; elsewhere, use
+   `bun run db:migrate` (see [Database](../server/database.md)). Never use
+   `drizzle-kit push --force` on a production database.
 3. Deliver the backend and check existing/new routes with staging accounts.
    Without pagination parameters, the journal must preserve its legacy array
    format; new clients request pages of 100 with sorting and cursors.
-4. Configure mail, moderator access, and gateway limits below, then deliver the
+4. Configure mail and its limits below, then deliver the
    tested native app signed for each platform.
 5. Verify idempotent creation, challenge effects, paginated reads, owner-scoped
-   exports, reporting, recovery, and meditation saving from the app.
+   exports, recovery, and meditation saving from the app.
 
 Creation UUIDs must be unique per account; older rows may retain a null request
 ID. Journal cursors must use millisecond-truncated dates and UUIDs, with a
 matching index, to avoid PostgreSQL/JavaScript precision-related omissions.
 
 An app/backend rollback can retain additive columns, tables, and indexes.
-Do not delete notes, reports, or recovery tokens through an improvised rollback.
-Operations must cover access, backups, and retention for new reports; their
-legal description remains deferred at the user's request.
+Do not delete notes or recovery tokens through an improvised rollback.
 
-## Password recovery requirements
+## Password recovery and activation email
 
-Configure on the server:
+The server sends the recovery code by SMTP or through a webhook, and the activation link
+through a webhook. The settings are described in
+[Password reset](../server/password-reset.md) and
+[activation and mail](../server/frontend-auth-profile-mood.md#activation-and-mail).
 
-| Variable | Required contract |
-| --- | --- |
-| `PASSWORD_RESET_MAIL_WEBHOOK` | HTTPS URL without username, password, query, or fragment; redirects rejected. |
-| `PASSWORD_RESET_MAIL_SECRET` | Server secret passed to the webhook through `Authorization: Bearer …`, never to the app. |
-| `PASSWORD_RESET_TRUSTED_PROXY_IPS` | Optional comma-separated list of exact IPs of proxies actually connected to the server. |
+Test in staging, with a real mail provider (the automated tests never send a real message):
 
-The webhook should receive a JSON POST:
+- an unknown address gets the same answer as a known one;
+- the message arrives, with a code that can be copied;
+- an expired or already used code is refused, and so is a code whose message failed;
+- two confirmations at the same time change the password only once;
+- after the change, the older sessions are signed out and the new password works.
 
-```json
-{
-  "template": "password-reset",
-  "to": "test-account@example.invalid",
-  "code": "random-single-use-base64url-code",
-  "expiresInMinutes": 15
-}
-```
+The server accepts 10 code requests and 30 confirmations per IP address and per 15 minutes,
+and sends at most one code per minute to an account. The first two limits live in the
+memory of one server process: with several processes, add a shared limit in front of them.
 
-The template must display a copyable code and its lifetime, without logging it
-or embedding it in a tracking URL. The webhook should acknowledge acceptance
-with 2xx within a 10-second timeout. Delivery failures must invalidate the issued
-hash and expose only a generic technical category. Missing configuration should
-return 503 with an accurate message. Once configured, valid requests should
-return 202 uniformly for known and unknown addresses; acceptance does not prove
-email delivery.
+Behind a proxy, set `PASSWORD_RESET_TRUSTED_PROXY_IPS` to its exact address, and check that:
 
-Codes should use 256 random bits, be stored only as SHA-256 hashes, expire after
-15 minutes, and be consumed atomically once. New passwords must be 12–128
-characters and hashed with Argon2id. Confirmation should remove the account's
-refresh sessions; existing access tokens may remain valid until expiry.
-Automatic renewal and email activation changes remain outside this scope.
+- the proxy replaces the `X-Real-IP` header sent by the client;
+- a client cannot bypass the limits with its own header;
+- all visitors are not counted as one.
 
-Test in staging: unknown address, successful delivery, unavailable webhook,
-expired code, two concurrent confirmations, repeated requests, and login after
-confirmation. Automated fixtures have not sent real messages.
+## AI reporting and moderation (not implemented)
 
-Proposed public-route limits are 1 KiB for requests and 4 KiB for confirmations,
-with per-process quotas of 10 / 30 requests per 15-minute window. The identity
-map should be capped at 10,000 and reject additional identities when full.
-A one-minute SQL cooldown per account should protect issuance across instances.
-An in-memory IP quota is not distributed; add shared gateway/mail-provider limits.
-
-Use Bun's actual peer address. Accept `X-Real-IP` only if that peer is explicitly
-trusted and the value is one valid IP. The proxy must overwrite client-supplied
-headers. Verify that arbitrary headers cannot bypass limits and that proxy
-configuration does not group all visitors under a single quota.
-
-## AI reporting and moderation requirements
+This is the proposed contract for
+[issue 268](https://github.com/elyrii-epitech/Elyrii/issues/268).
 
 `POST /user/ai-reports` requires a session, selected response, and reason. Derive
 the owner from the session; client-supplied owner, status, or history must never
@@ -206,10 +184,13 @@ checks every native ELF segment for 16 KiB pages, checks the ZIP with
 produces an unsigned technical release artifact; iOS distribution still requires
 the organization's certificates, profiles, capabilities, and Xcode validation.
 
-The committed iOS identity remains `dev`'s `com.eip.elyrii`. Personal test
+The **Android Release APK** workflow builds a signed APK each time the app changes on
+`main`. It temporarily accepts plain HTTP: see [CI/CD](ci-cd.md#signed-release-apk).
+
+The committed iOS identity is `com.eip.elyrii`. Personal test
 identities must stay in local configuration.
 
-Browser validation and host Flutter tests do not verify native binaries or
+Flutter tests on a computer do not verify native binaries or
 signing. Release validation must run separately with the required tools/secrets.
 ELF fixtures prove the check's behavior, not the final APK's compatibility.
 
