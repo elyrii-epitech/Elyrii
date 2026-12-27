@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { avatarFileName, deleteReplacedAvatar, deleteUserAvatars, isDeletedAvatar } from "./avatar-files";
+import { avatarFileName, deleteReplacedAvatar, deleteUserAvatars, isReplacedAvatar } from "./avatar-files";
 
 const user = crypto.randomUUID(), other = crypto.randomUUID();
 const newName = (owner: string, extension = "png") => `${owner}-${crypto.randomUUID()}.${extension}`;
@@ -102,10 +102,10 @@ describe("deleteUserAvatars", () => {
     });
 });
 
-test("isDeletedAvatar only recognizes the user's own missing pictures", async () => {
-    const saved = await save(newName(user));
-    expect(await isDeletedAvatar(user, addressOf(newName(user)), folder)).toBe(true);
-    for (const address of [addressOf(saved), addressOf(newName(other)), "https://api.dicebear.com/9.x/adventurer/png", null, undefined]) {
-        expect(await isDeletedAvatar(user, address, folder), String(address)).toBe(false);
+test("isReplacedAvatar recognizes the user's own uploads, except the current one", () => {
+    const old = addressOf(newName(user)), name = newName(user), current = addressOf(name);
+    for (const picture of [current, null, "https://api.dicebear.com/9.x/adventurer/png"]) expect(isReplacedAvatar(user, old, picture)).toBe(true);
+    for (const address of [current, addressOf(name, "https://new-host.example"), addressOf(newName(other)), "https://api.dicebear.com/9.x/adventurer/png", null, undefined]) {
+        expect(isReplacedAvatar(user, address, current), String(address)).toBe(false);
     }
 });

@@ -22,10 +22,13 @@ export function avatarFileName(address: string | null | undefined): string | nul
     }
 }
 
-/** A client can save any address, even another user's picture: the name must start with their ID. */
-function ownFileName(userId: string, address: string | null | undefined): string | null {
+/**
+ * True if the address is one of the user's own uploads, but not their current picture. Clients can
+ * send any address, even another user's picture, so the name must start with the user's ID.
+ */
+export function isReplacedAvatar(userId: string, address: string | null | undefined, current: string | null) {
     const name = avatarFileName(address);
-    return name?.startsWith(`${userId}-`) ? name : null;
+    return name !== null && name.startsWith(`${userId}-`) && name !== avatarFileName(current);
 }
 
 /**
@@ -37,18 +40,13 @@ function logFailure(error: unknown) {
     if (code !== "ENOENT") console.error(`[Avatars] Unused picture not deleted: ${code}`);
 }
 
-/** True if the address is one of the user's own uploads and its file is gone. */
-export async function isDeletedAvatar(userId: string, address: string | null | undefined, folder = AVATAR_UPLOAD_DIR) {
-    const name = ownFileName(userId, address);
-    return name !== null && !(await Bun.file(`${folder}/${name}`).exists());
-}
-
 /** Deletes the picture that `current` replaced, if it is one of the user's own uploads. */
 export async function deleteReplacedAvatar(
     userId: string, previous: string | null, current: string | null, folder = AVATAR_UPLOAD_DIR,
 ) {
-    const name = ownFileName(userId, previous);
-    if (name && name !== avatarFileName(current)) await unlink(`${folder}/${name}`).catch(logFailure);
+    if (isReplacedAvatar(userId, previous, current)) {
+        await unlink(`${folder}/${avatarFileName(previous)}`).catch(logFailure);
+    }
 }
 
 /** Deletes every picture of a deleted account, including older ones that are still on the disk. */

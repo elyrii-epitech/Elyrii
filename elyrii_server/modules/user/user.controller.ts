@@ -9,7 +9,7 @@ import QuestLogic from "../quest/quest.logic";
 import AuthRepository from "../../repository/auth.repository";
 import QuestRepository from "../../repository/quest.repository";
 import UserExportRepository from "../../repository/user-export.repository";
-import { AVATAR_UPLOAD_DIR, deleteReplacedAvatar, deleteUserAvatars, isDeletedAvatar } from "../../utils/avatar-files";
+import { AVATAR_UPLOAD_DIR, deleteReplacedAvatar, deleteUserAvatars, isReplacedAvatar } from "../../utils/avatar-files";
 
 const updateSettingsValidation = z.object({
     themeMode: z.enum(["LIGHT", "DARK", "SYSTEM"]).optional(),
@@ -104,10 +104,10 @@ class UserController {
             const body = ctx.req.valid("json");
 
             try {
-                // The app sends back the picture it knows, which may have been replaced since.
-                if (await isDeletedAvatar(userId, body.pfp)) delete body.pfp;
-
-                const updated = await this.userRepository.updateUser(userId, body);
+                // The app sends back the picture it knows. If it was replaced since, its file is
+                // deleted: keep the current picture.
+                const updated = await this.userRepository.updateUser(userId, currentPfp =>
+                    isReplacedAvatar(userId, body.pfp, currentPfp) ? { ...body, pfp: currentPfp } : body);
                 if (!updated) {
                     return ctx.json({ error: "User not found" }, 404);
                 }
@@ -144,7 +144,7 @@ class UserController {
             await Bun.write(filePath, avatar);
 
             const pfp = `${publicBaseUrl(ctx)}/uploads/avatars/${filename}`;
-            const updated = await this.userRepository.updateUser(userId, { pfp });
+            const updated = await this.userRepository.updateUser(userId, () => ({ pfp }));
             if (!updated) {
                 // The account was deleted during the upload.
                 await deleteUserAvatars(userId);

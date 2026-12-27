@@ -121,14 +121,35 @@ connected("uploaded pictures through the running API", () => {
         expect(await pictureStatus(current)).toBe(200);
     });
 
+    test("a profile form sent during an upload cannot bring back the replaced picture", async () => {
+        const owner = await newAccount();
+        const old = await upload(owner);
+        const requestsWaiting = async (count: number) => {
+            const waiting = sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            while ((await db.execute(waiting)).rows.length < count) await Bun.sleep(5);
+        };
+        let newer!: Promise<string>, form!: Promise<any>;
+        await db.transaction(async tx => {
+            // Both requests wait for this lock, then PostgreSQL lets them continue in the same order.
+            await tx.select({id: userTable.id}).from(userTable).where(eq(userTable.id, owner.id)).for("update");
+            newer = upload(owner, false);
+            await requestsWaiting(1);
+            form = saveProfile(owner, {bio: "Written elsewhere", pfp: old});
+            await requestsWaiting(2);
+        });
+        const current = await newer;
+        expect(await form).toMatchObject({bio: "Written elsewhere", pfp: current});
+        expect(await pictureStatus(current)).toBe(200);
+    });
+
     test("another user's picture survives, whatever address an account saves", async () => {
         const victim = await newAccount(), other = await newAccount();
         const picture = await upload(victim);
         const { pathname } = new URL(picture);
         for (const pfp of [picture, `https://elsewhere.example${pathname}`, `${base}/uploads/avatars/${other.id}-/../${pathname.split("/").at(-1)}`]) {
-            await saveProfile(other, {pfp});
+            expect((await saveProfile(other, {pfp})).pfp).toBe(pfp);
             await upload(other);
-            await saveProfile(other, {pfp});
+            expect((await saveProfile(other, {pfp})).pfp).toBe(pfp);
             await saveProfile(other, {pfp: null});
             expect(await pictureStatus(picture)).toBe(200);
         }
