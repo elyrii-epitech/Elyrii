@@ -11,7 +11,7 @@ const context = await retrieval.retrieve(authenticatedUserId, {
     query: message,
     currentMessageId: persisted.id,
 });
-// Pass message separately as the current input when composing a future prompt.
+// The result does not contain the current message: give it to the prompt separately.
 ```
 
 The owner comes from authenticated server identity, never request JSON. `currentMessageId` must be supplied when the current input is already persisted. Omit it only when retrieval precedes persistence. Conversation IDs are always scoped to the owner.
@@ -22,6 +22,9 @@ The owner comes from authenticated server identity, never request JSON. `current
 - **`continuity`**: the current conversation's summary and a bounded chronological tail of uncovered recent messages. The persisted current input and later messages are excluded. A summary that already covers the current input is omitted, and the recent tail is loaded from raw history instead. An unknown, deleted, wrong-owner or wrong-conversation current ID yields empty continuity rather than a broader fallback. `truncated` reports that older uncovered messages were omitted by the recent-message limit.
 - **`memories`**: eligible past experiences with exact cosine similarity scores, immutable model IDs, readable content, content revision, source message IDs, origin, event time, validity, expiry and creation/update timestamps.
 - **`semanticStatus`**: `ok` includes a successful search with no sufficiently relevant results; `unavailable` means query embedding or vector lookup failed. Facts and continuity are still loaded on semantic failure. A database failure that also prevents loading those sections propagates to the caller.
+- **`moodObservation`** (optional): the latest recent mood record, only with `ENABLE_MOOD_CONTEXT=true`. See [dated mood context](context-rollout.md#dated-mood-log-context-229).
+
+Facts and memories also carry their `source` (`chat` or `journal`, ID, version and original date). Those from the journal add the date found in the note (`eventDate`), its exact words (`temporalExpression`) and the time zone (`sourceTimezone`). **They are left out unless `ENABLE_JOURNAL_RECALL=true`**: see [journal recall](journal-recall.md).
 
 ## Semantic search
 
@@ -29,7 +32,7 @@ Query encoding uses the same digest-pinned `embeddinggemma:300m`, raw-v1 input a
 
 Exact pgvector cosine search filters ownership, active status, validity, expiry, model identity, dimensions, registry enablement and matching content revision before ranking and limiting. A materialized CTE preserves that filtering boundary. The distance operation also has a `CASE` dimension/nonzero-norm guard, so optimizer predicate ordering cannot cause an unrelated mixed-dimension row to fail the request. No ANN index is added.
 
-Normalized text duplicates (case and whitespace) and memories sharing source provenance are collapsed before top-k. Final assembly removes memories whose source is already represented by a returned fact, recent message, the current input or the selected conversation summary. It can therefore return fewer than top-k; it does not add lower-relevance replacements. This is deterministic overlap suppression, not a claim of general semantic paraphrase detection.
+Normalized text duplicates (case and whitespace) and memories from the same chat message are collapsed before top-k. Memories from the same journal note are not. Final assembly removes memories whose source is already represented by a returned fact, recent message, the current input or the selected conversation summary. It can therefore return fewer than top-k; it does not add lower-relevance replacements. This is deterministic overlap suppression, not a claim of general semantic paraphrase detection.
 
 ## Races and consistency
 
@@ -39,7 +42,7 @@ The lower-level repository is internal; callers should use the service, which va
 
 ## Configuration
 
-The selected model must already be registered and its eligible memories embedded using the #225 pipeline. The server needs the same `EMBEDDING_MODEL_DIGEST` and `EMBEDDING_AI_BASE_URL` as the worker. The VM Compose configuration passes the provider URL and these settings to the server:
+The selected model must already be registered and its eligible memories embedded by the [embedding pipeline](memory-embeddings.md). The server needs the same `EMBEDDING_MODEL_DIGEST` and `EMBEDDING_AI_BASE_URL` as the worker. The VM Compose configuration passes the provider URL and these settings to the server:
 
 | Variable | Default | Allowed range |
 | --- | --- | --- |

@@ -1,6 +1,8 @@
 # Budgeted context rollout
 
-Persistent context is integrated into the server-to-AI chat path behind **`ENABLE_PERSISTENT_CONTEXT=false` by default**. Both the server and bridge must run the new version and use the same flag. Disabling it restores the ordinary `/api/chat` path, with the duplicate-current-input fix retained. Apply migrations through `0006_mood_context_suppression` before deploying mood context; lifecycle migration 0005 and the earlier context migrations remain prerequisites.
+With persistent context, a reply can use what Elyrii remembers: facts and preferences, the conversation summary, past experiences and the latest mood record. **It is off by default** (`ENABLE_PERSISTENT_CONTEXT=false`), and the server and the AI bridge must use the same value. When it is off, the bridge uses the ordinary `/api/chat` path, with the recent messages only.
+
+Run `bun run db:migrate` before turning it on. It applies every migration needed, in the right [order](database.md#order).
 
 ## Request and privacy boundary
 
@@ -22,7 +24,7 @@ The bridge **does not trust queued sections or queued history when the feature i
 
 Fresh context is a point-in-time snapshot; a later deletion cannot retract an already submitted inference request. AI responses carry their source ID and a hash of the input actually used; the server rechecks that source under the owner lock before saving or delivering the answer. A corrected, suppressed or deleted source therefore cannot receive a late answer or seed future summaries with it. No cached Kafka context is used as a fallback. Tickets contain IDs and an expiry, not message text; treat them as credentials and keep the bridge/server connection on a trusted network or TLS. The bridge needs the server URL but **does not need the signing secret**.
 
-The initial retrieval deadline defaults to four seconds. Refresh has an outer server deadline and a three-second retrieval sub-deadline, with a five-second HTTP deadline at the bridge. A successful source check with unavailable retrieval returns `sections: null`, allowing budgeted current-input-only chat. If the source itself cannot be verified, the bridge asks the user to send a new message instead of submitting potentially deleted queued text. Missing tokenizer artifacts likewise return a temporary-unavailability response; they never cause unbudgeted inference in the enabled path. Oversized current input receives an explicit request to shorten or split it.
+The initial retrieval deadline defaults to four seconds. Refresh has an outer server deadline and a three-second retrieval sub-deadline, with a five-second HTTP deadline at the bridge. A successful source check with unavailable retrieval returns `sections: null`, allowing budgeted current-input-only chat. If the source itself cannot be verified, the bridge asks the user to send a new message instead of submitting potentially deleted queued text. Missing tokenizer artifacts likewise return a temporary-unavailability response; they never cause unbudgeted inference in the enabled path. These two answers have the outcome `error`: the app shows them, the server does not save them, and a retry generates a new reply. Oversized current input receives an explicit request to shorten or split it, sent as an ordinary reply.
 
 Optional initial Kafka sections are capped at 250 KB, and refreshed sections at 500 KB. Larger sections fall back to the verified current input. History failures and extraction/embedding outages do not prevent dispatching the user's input. Underlying database work may finish after a request deadline, but its late result is not attached to that request.
 
@@ -89,11 +91,13 @@ Retrieved records are serialized as attributed JSON in a fixed user-data payload
 | `CONTEXT_SERVER_URL` | bridge | VM uses the server service; AI-only Compose uses the host gateway |
 | `AI_MODEL` / `OLLAMA_MODEL_NAME` | deployment | Must exactly match manifest and serving tag |
 
-Set up embedding generation, retention cleanup and the matching retrieval model first. Upgrade both components while the flag is off, provision reviewed artifacts, run the evaluations below, then enable for a controlled deployment cohort. Roll back by disabling the flag on both components. No Flutter UI is added.
+Set up embedding generation, retention cleanup and the matching retrieval model first. Upgrade both components while the flag is off, provision reviewed artifacts, run the evaluations below, then turn it on in a test deployment first: the switch applies to every user of a server. Roll back by disabling the flag on both components. The app has no setting for it.
+
+Only `docker-compose-vm.yml` passes these variables to the server.
 
 ## Metrics and evaluation gates
 
-Structured `chat_context` logs contain stage, elapsed milliseconds, outcome and numeric counts only. Stages cover retrieval, refresh, composition and generation. Composition records input tokens, reserved/window tokens, dropped records and selected-memory count (zero identifies empty recall). Failure outcomes distinguish configuration failure, unavailable refresh, oversized input and generation failure. Raw chat logging and SQL-exception logging in the affected dispatch/persistence paths have been removed. HTTP access logs contain paths, not ticket bodies or message text.
+Structured `chat_context` logs contain stage, elapsed milliseconds, outcome and numeric counts only. Stages cover retrieval, refresh, composition and generation. Composition records input tokens, reserved/window tokens, dropped records and selected-memory count (zero identifies empty recall). Failure outcomes distinguish configuration failure, unavailable refresh, oversized input and generation failure. Message text and SQL errors are never logged on these paths. HTTP access logs contain paths, not ticket bodies or message text.
 
 Run the reproducible synthetic pipeline with Docker and a Python environment containing `requirements-bridge.txt`:
 
@@ -121,8 +125,7 @@ The evaluation set covers:
 
 The checked-in [synthetic measurements](context-rollout-evaluation.json) are regression evidence using a small local test tokenizer and mocked providers. They are **not production latency, retrieval-quality or model-safety measurements**.
 
-**Enablement review is pending.** Before changing the default, a deployment reviewer must record the artifact digests, actual tokenizer results, live prompt/output token counts, p50/p95 retrieval and generation latency, relevant/unrelated recall quality in English and French, and adversarial-response results. Repeat deletion/correction tests with queued requests, verify failure/rollback behavior, and document the accepted latency/error thresholds and reviewer/date. No production tokenizer artifacts or live generation evaluation were available for this implementation; the feature remains off.
-
+**Enablement review is pending.** Before changing the default, a deployment reviewer must record the artifact digests, actual tokenizer results, live prompt/output token counts, p50/p95 retrieval and generation latency, relevant/unrelated recall quality in English and French, and adversarial-response results. Repeat deletion/correction tests with queued requests, verify failure/rollback behavior, and document the accepted latency/error thresholds and reviewer/date. The live evaluations made so far only cover [journal recall](journal-recall.md#verification-and-review), which failed, and [prompt dates](journal-recall.md#date-handling-follow-up-2026-12-26). The feature remains off.
 
 ## Dated mood-log context (#229)
 
@@ -144,7 +147,7 @@ The supported tracker values are `verySad`, `sad`, `neutral`, `happy`, and `very
 
 Freshness is `observedAt <= now < observedAt + configured window`, computed in SQL from the source timestamp, not from lookup time. Exactly at the end, it is omitted. The default 48 hours is an initial product policy, not a claim about how long an emotion lasts. Timestamp-without-time-zone tracker storage follows the application's UTC convention; output explicitly uses UTC with six fractional digits. The user's validated IANA timezone is only for display/relative dates (UTC fallback for invalid settings), never for shifting eligibility. The bridge preserves the instants and rechecks future/expiry boundaries before composition.
 
-The global persistent-context switch and independent mood switch must both be on. `privacyMode=STRICT` excludes mood context. Migration 0006 adds `mood_logs.context_suppressed`; forget-all marks existing tracker rows as excluded without deleting them, and a trigger makes this exclusion durable. A new check-in can be eligible again. Deleting a tracker log removes it from subsequent refreshes. Existing suppressed/deleted current chat inputs cannot refresh any context.
+The global persistent-context switch and independent mood switch must both be on. `privacyMode=STRICT` excludes mood context. The migration `0006_mood_context_suppression` adds `mood_logs.context_suppressed`; forget-all marks existing tracker rows as excluded without deleting them, and a trigger makes this exclusion durable. A new check-in can be eligible again. Deleting a tracker log removes it from subsequent refreshes. Existing suppressed/deleted current chat inputs cannot refresh any context.
 
 Every retrieval, including signed prompt-time refresh, performs a fresh mood lookup after embedding/assembly. No Kafka mood snapshot is a fallback. Mood lookup runs outside the facts/continuity transaction and has a 250 ms attachment deadline; failure, invalid configuration, timeout, or absence leaves other usable context intact. A late result is ignored. As with other context, refresh is a point-in-time read: deletion after refresh cannot retract a submitted inference request.
 
@@ -167,11 +170,11 @@ python -m elyrii_ai.scripts.evaluate_mood_context \
 
 The runner uses the bridge's own system prompt and fixes the synthetic scenario date, seed, and temperature. Pass the prompt version the model was trained with. It verifies the model digest before/after inference, checks token limits, and writes responses with rubrics for human review. Reviewers must check dated attribution and current-message precedence in both languages, absence of inferred diagnoses/trends, and injection resistance. The report intentionally starts with `review: pending`; do not treat a successful HTTP response as a passed behavioral evaluation.
 
-Implementation validation passed the database and Python regression suites. Live model response review remains pending: no pinned generation tokenizer/template/manifest was available in this checkout. Mood rollout remains off by default until that review is completed.
+The database and Python regression suites pass. The live review of the model's responses is still to do, and mood context stays off by default until then.
 
 ## Journal recall (#231)
 
 See [Journal recall](journal-recall.md) for typed attribution, current-source checks,
 shared prompt budgets, exact duplicate limits, lifecycle behavior and opt-in rollout.
 The journal recall switch excludes both facts and memories while preserving enabled
-chat and mood context. Live model review remains pending.
+chat and mood context. **It failed its live reviews: keep it off.**

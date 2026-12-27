@@ -24,7 +24,7 @@ export const contextSourceVersions = pgTable("context_source_versions", {
         (${t.kind} = 'journal' AND ${t.journalEntryId} = ${t.sourceId} AND ${t.journalEntryId} IS NOT NULL AND ${t.chatMessageId} IS NULL))`),
 ]);
 
-/** Journal lifecycle outbox; #230 will consume eligible create/update events. */
+/** Journal lifecycle outbox. Journal extraction consumes its eligible create/update events. */
 export const contextSourceEvents = pgTable("context_source_events", {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull(),

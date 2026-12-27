@@ -1,13 +1,8 @@
-# Challenges integration with the new frontend
+# Challenges in the app
 
-Branch: `feature/rafael-sapalo/frontend-backend-integration`, based on
-`cleanup/frontend-dev-pr`. The existing challenge cards, action buttons,
-progress indicators, monthly garden, flower details and navigation are retained.
-A transparent Material surface fixes the native expandable-list ink assertion
-without changing layout, spacing or colors.
-The dashboard answer keeps its existing fade, with distinct outgoing animation
-keys so a quickly restored or rolled-back mood cannot trigger a duplicate-key
-assertion while advancing challenge activity.
+How the app and the server work together for challenges and the monthly garden.
+Released with version 4.0.0. The suggestions written by the AI have their own page:
+[challenge generation](quest-generation.md).
 
 ## Connected behavior
 
@@ -24,9 +19,14 @@ assertion while advancing challenge activity.
 - Accept/reject commands use the owned assignment ID. Matching retries are
   idempotent; conflicting transitions return 409 and foreign IDs return 404.
   An AI template cannot be acquired through the public SYSTEM start endpoint.
-- Start and accept reconcile existing activity immediately. The existing
-  all-time and rolling-period condition semantics remain in place; an account
-  that already meets a goal can complete it as soon as it starts.
+- A challenge counts what the person does after starting it. An accepted
+  suggestion also counts the activity already recorded in its rolling day, week or
+  month, because its target is set from that count. Challenges started before this
+  rule keep counting all past activity.
+- Completing a challenge is always a request:
+  `POST /challenge/active/:userChallengeId/complete`, sent by “Valider le défi”. The
+  server checks the conditions again and answers 409 when they are not met. A retry
+  returns the same completed challenge.
 - Mutation responses include joined template details. Proposal definitions are
   validated against the supported condition types, positive integer targets
   and ALL/ANY aggregation. ANY progress uses the best condition; confirmed
@@ -37,7 +37,8 @@ assertion while advancing challenge activity.
 Mood and journal writes reconcile challenge progress before acknowledging the
 write. A progress failure preserves the committed mood/note and is retried by
 the first active/completed history read. Journal retries count the persisted
-note once; edits and deletion refresh still-active conditions.
+note once; edits and deletion refresh the conditions that are not met yet. A
+condition that was met stays met until the challenge is completed.
 
 Progress updates compare the assignment's previous state under account and row
 locks. Older work cannot overwrite newer progress or a terminal completion.
@@ -52,13 +53,11 @@ completed record takes precedence if parallel list reads overlap a transition.
 Account deletion also removes unshared private AI proposal templates. SYSTEM
 templates and templates still assigned to another account are retained.
 
-No new database migration is needed for this milestone. The normal migrations
-already required by the integration branch still apply; the test fixture is
-not a deployment migration recipe.
+The test fixture is not a deployment recipe: use `bun run db:migrate`.
 
 ## Reproducible local checks
 
-The [F27 monthly garden acceptance check](quest-generation.md#monthly-garden-acceptance-check)
+The [monthly garden acceptance check](quest-generation.md#monthly-garden-acceptance-check)
 starts with a fictional account, requests a challenge through the mobile tab
 and follows its assignment through completion, refresh and session restoration.
 
@@ -69,11 +68,12 @@ POSTGRES_BINDIR=/opt/homebrew/opt/postgresql@17/bin bun run test:challenges
 
 The scoped runner starts disposable PostgreSQL and the real HTTP API, runs the
 challenge contracts and real Dart providers, then stops its services. It uses
-the same shared fixture as the previous auth/journal milestones. Kafka and the
-AI model are not needed: proposal fixtures enter through the authenticated
-proposal API. This validates proposal handling, not live AI generation.
+the same shared fixture as the account and journal checks. Kafka and the AI model
+are not needed: proposal fixtures enter through `POST /challenge/proposals`. That
+route only works outside production, with `ALLOW_DIRECT_QUEST_PROPOSALS=true`, which
+the runner sets. This validates proposal handling, not live AI generation.
 
-To exercise the actual new iOS screens, supply a dedicated booted simulator:
+To exercise the iOS screens, supply a dedicated booted simulator:
 
 ```sh
 POSTGRES_BINDIR=/opt/homebrew/opt/postgresql@17/bin \
@@ -84,12 +84,11 @@ bun run test:challenges
 
 The native flow accepts and rejects proposals, starts a system challenge,
 records two moods through the dashboard, checks partial and completed progress,
-and rebuilds app state to verify the persisted garden. The optional hold leaves
+completes the challenge and rebuilds app state to verify the persisted garden. The optional hold leaves
 the garden visible for the simulator browser. This is bootstrap verification,
 not a force-kill/relaunch or physical-device test.
 
-The baseline auth/profile/mood and journal regression flow remains available
-through `bun run test:auth-profile-mood`.
+`bun run test:auth-profile-mood` checks accounts, moods and the journal.
 
 ## Verification on 2026-11-10
 

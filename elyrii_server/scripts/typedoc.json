@@ -4,7 +4,11 @@
   "entryPoints": [
     "../modules/auth",
     "../modules/chat",
+    "../modules/coach",
+    "../modules/context",
     "../modules/journal",
+    "../modules/meditation",
+    "../modules/notification",
     "../modules/quest",
     "../modules/user",
     "../repository",

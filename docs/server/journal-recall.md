@@ -1,12 +1,15 @@
 # Journal recall
 
-Journal-derived stable facts and preferences now use the existing direct facts
-layer; experiences use existing PostgreSQL memories and revision-aware embeddings.
-Recall is opt-in and uses the same optional prompt allocation as chat context.
+Journal recall lets replies use facts and memories that come from the journal. **It is off
+by default, and failed its [live reviews](#verification-and-review): keep it off.**
+
+Journal-derived stable facts and preferences use the direct facts layer; experiences use
+PostgreSQL memories and revision-aware embeddings. Recall uses the same optional prompt
+allocation as chat context.
 There is no whole-journal injection, journal-as-chat replay, new datastore or
 journal summary. Current-conversation summaries and recent messages remain scoped
-to that conversation. This depends on migrations 0007/0008; no new migration is
-needed for recall.
+to that conversation. This depends on the migrations `0007_journal_source_foundation` and
+`0008_journal_extraction`; recall adds none.
 
 ## Enablement and rollback
 
@@ -35,9 +38,10 @@ schema will need an explicit source-by-source policy; it is not supported here.
 Semantic search filters owner, lifecycle status, validity/expiry, model digest and
 dimensions, and embedding content revision before similarity ranking and top-k.
 Journal records additionally require an existing owner-scoped backing entry and
-source version, the current journal revision, an active/non-excluded version, a
-non-suppressed/non-deleted entry, and a finite original observation time no later
-than retrieval time. Final assembly repeats these checks and verifies that the
+source version, the current journal revision, an active version, a non-deleted entry,
+and a finite original observation time no later than retrieval time. The entry must not be
+excluded either, except for the records that the user corrected: see
+[user lifecycle](#user-lifecycle). Final assembly repeats these checks and verifies that the
 ranked memory revision and vector update timestamp still match.
 
 The signed prompt-time refresh retrieves again from current database state. Queued
@@ -63,8 +67,8 @@ Expired temporary sadness is not recalled. Durable events may remain eligible ye
 later, but must pass the relevance threshold to enter selected memories. The trusted
 prompt policy treats all journal material as historical untrusted data, forbids
 instructions/role changes within it, and gives the current explicit user statement
-precedence over conflicting historical claims. A live model evaluation is still
-needed to establish whether a particular model follows that policy.
+precedence over conflicting historical claims. The live reviews below show that the models
+tested so far do not follow it reliably.
 
 ## Matching and budget limits
 
@@ -96,10 +100,11 @@ to queued snapshots.
 ## User lifecycle
 
 The existing context inspection endpoints identify the journal source and revision.
-Correction retains provenance and updates the row, but excludes the underlying
-journal from further automatic processing. Because recall requires a non-excluded
-source, that corrected journal-derived row remains inspectable but is withheld from
-automatic recall. There is no re-enable-source endpoint in this version.
+Correcting a fact or a memory keeps its link to the entry, and excludes the entry from
+further automatic processing. **The corrected record can still be recalled.** It follows the
+recall switch, and stops being used when the entry is edited or deleted. The other records
+from that entry, which the user did not correct, are withheld. There is no endpoint to
+include an excluded entry again.
 
 Forgetting derived context excludes the journal durably and removes its derived
 rows; it **does not delete the original journal entry**. Source edits invalidate the
@@ -225,5 +230,6 @@ cases 15 times each on the trained adapter with prompt v2:
 
 This removes misdating but does not make recall reliable: most replies still omit the
 date, French remains weak, and the eight temperature-0 cases still give 3 pass,
-1 partial, 4 fail. The next step is context-grounded training examples, especially
-in French. The graded trained-adapter report above predates this fix.
+1 partial, 4 fail. The graded trained-adapter report above predates this fix. The next step
+is to train on context-grounded examples. They are written, but no adapter has been trained
+with them yet: see [recalled-context examples](../ai/training/recalled-context.md).

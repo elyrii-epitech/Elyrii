@@ -1,128 +1,66 @@
-# Elyrii Server Documentation
+# Elyrii server
 
-This repository contains the Elyrii server with microservices architecture and auto-generated documentation using TypeDoc.
+The server is one application, written in TypeScript with [Hono](https://hono.dev) and run
+by [Bun](https://bun.sh). It answers the app over HTTP and a WebSocket, stores everything in
+PostgreSQL, and gives the slow AI work to Python workers through Kafka.
 
-## Services
+To start it, change its settings or run its tests, follow the
+[server README](https://github.com/elyrii-epitech/Elyrii/tree/main/elyrii_server). When it
+runs, `/swagger` shows most of the HTTP routes. The workers have
+[their own section](../ai/index.md).
 
-- **Auth Service**: Handles authentication and authorization
-- **Chat Service**: Manages real-time messaging and chat functionality  
-- **Gateway Service**: API gateway for routing and request handling
+## Database
 
-## Documentation
+- [Database](database.md): start PostgreSQL, apply or add a migration, test
 
-- [Database migrations](database.md)
-- [Journal context source foundation](journal-source-foundation.md)
-- [Journal extraction](journal-extraction.md)
-- [Journal recall](journal-recall.md)
-- [Local LoRA adapter loading](../ai/lora-loading.md)
+## Accounts
 
-### Generating Documentation
+- [Accounts, profile and mood](frontend-auth-profile-mood.md): sign-up, sessions, activation
+  email, profile and daily mood
+- [Sign in with Google](google-oauth.md)
+- [Password reset](password-reset.md): code by email, SMTP or webhook, and
+  [HTTPS on a VPS](password-reset.md#https-for-a-vps-ip-or-domain)
 
-To generate the complete documentation for all services:
+## Features of the app
 
-```bash
-# Install dependencies (if not already installed)
-bun install
+- [Home](frontend-home.md)
+- [Chat](frontend-chat.md)
+- [Journal](frontend-journal.md)
+- [Challenges](frontend-challenges.md) and [challenge generation](quest-generation.md)
+- [Coach](frontend-coach.md)
+- [Meditation](frontend-meditation.md)
+- [Settings and account export](frontend-settings.md)
 
-# Generate documentation for all services
-bun run docs:build
+## Memory
 
-# Or simply
-bun run docs
+Elyrii can remember facts, preferences and events, and use them in a later reply:
+
+```text
+chat message or journal note
+        |
+        |  extraction by an AI worker, checked by the server
+        v
+facts and memories  -->  embeddings (search by meaning)
+        |                        |
+        +-----------+------------+
+                    v
+   context retrieval  <--  conversation summary, latest mood
+                    |
+                    v
+        prompt of the next reply
 ```
 
-### Viewing Documentation
+**Only the extraction from chat runs by default.** The other steps have their own switch, and
+replies use none of it until `ENABLE_PERSISTENT_CONTEXT` is `true`.
 
-After generation, you can view the documentation locally:
-
-```bash
-# Serve the documentation locally
-bun run docs:serve
-```
-
-Then open http://localhost:8080 in your browser.
-
-### Individual Service Documentation
-
-You can also generate documentation for individual services:
-
-```bash
-# Auth service only
-bun run docs:auth
-
-# Chat service only  
-bun run docs:chat
-
-# Gateway service only
-bun run docs:gateway
-```
-
-## Project Structure
-
-```
-elyrii_server/
-├── services/
-│   ├── auth/           # Authentication service
-│   ├── chat/           # Chat service
-│   └── gateway/        # API Gateway service
-├── docs/
-│   ├── index.html      # Documentation landing page
-│   └── api/            # Generated TypeDoc documentation
-├── package.json        # Root package configuration
-├── typedoc.json        # TypeDoc configuration
-└── docker-compose.yml  # Docker orchestration
-```
-
-## Development
-
-Each service can be run independently:
-
-```bash
-# Run auth service
-cd services/auth && bun run dev
-
-# Run chat service  
-cd services/chat && bun run dev
-
-# Run gateway service
-cd services/gateway && bun run dev
-```
-
-Or use Docker Compose to run all services:
-
-```bash
-docker-compose up
-```
-
-## TypeDoc Configuration
-
-The documentation is configured with:
-- Automatic API documentation from TypeScript source
-- Service-level documentation separation
-- Navigation links between services
-- Full type information and JSDoc comments support
-- Code examples from comments
-
-### Adding Documentation Comments
-
-Use JSDoc comments in your TypeScript files:
-
-```typescript
-/**
- * Authenticates a user with credentials
- * @param username - The user's username
- * @param password - The user's password
- * @returns Authentication token if successful
- * @example
- * ```typescript
- * const token = await authenticate('user@example.com', 'password123');
- * ```
- */
-export async function authenticate(username: string, password: string): Promise<string> {
-  // Implementation
-}
-```
-
-## License
-
-[Your License Here]
+| Guide | What it covers | Default |
+|---|---|---|
+| [Context extraction](context-extraction.md) | Facts and memories found in chat | On |
+| [Journal sources](journal-source-foundation.md) | How a memory keeps its link to a note | Always recorded |
+| [Journal extraction](journal-extraction.md) | Facts and memories found in the journal | Off, failed its quality review |
+| [Rolling summaries](rolling-summaries.md) | One summary per conversation | Off |
+| [Memory embeddings](memory-embeddings.md) | Vectors used to search memories | Off |
+| [Context retrieval](context-retrieval.md) | Choosing what matters for a message | Follows persistent context |
+| [Journal recall](journal-recall.md) | Using journal memories in replies | Off, failed its live reviews |
+| [Context rollout](context-rollout.md) | Persistent context, mood context and prompt limits | Off |
+| [Context lifecycle](context-lifecycle.md) | Reading, correcting, forgetting and cleaning up | Routes on. Cleanup is on in the VM stack |

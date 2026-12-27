@@ -1,16 +1,14 @@
-# Meditation integration with the new frontend
+# Meditation in the app
 
-Branch: `feature/rafael-sapalo/frontend-backend-integration`, based on
-`cleanup/frontend-dev-pr`. The library, duration capsule, previews, breathing
-animation, written guidance, pause controls and summary retain their design.
-The existing summary error area gains a retry action when saving fails.
+How the app and the server record meditation sessions. Released with version 4.0.0. The
+practices themselves are described in [Meditation](../mobile/meditation.md).
 
 ## Connected behavior
 
-The backend catalogue now recognizes all 12 exercise IDs shipped by Flutter,
-including the nine curated library practices and dashboard/journey entry points.
+The backend catalogue has the 12 exercise IDs of the app: the nine practices of the
+library, and those started from Home or Coach.
 Native practices accept whole-minute durations from 1 to 1439, matching the
-controller; the library keeps its existing 3/5/10/15-minute choices. The three
+controller; the library offers 3, 5, 10 and 15 minutes. The three
 legacy audio program IDs and their fixed durations remain supported. Native
 guidance stays on the device and does not depend on the legacy audio URLs.
 
@@ -26,7 +24,7 @@ Authenticated routes:
 
 The mobile controller assigns a UUID once per local session. Start retries use
 the same ID, so a lost acknowledgement cannot create duplicate history rows.
-The UUID uses the existing database primary key; no migration is required.
+The UUID is the primary key of the session.
 Conflicting type/duration or ownership under the same ID returns 409.
 
 Complete/cancel transitions lock the account and session. Matching retries
@@ -55,9 +53,8 @@ Sessions remain on the backend across app bootstrap and repository recreation.
 Finished sessions contribute once to the existing meditation count and activity
 streak; summary mood is attached to that session, not posted as a dashboard mood.
 
-The retry action is available while the summary is open. This milestone does
-not add a durable offline completion outbox or resume an interrupted timer after
-process termination.
+When saving fails, the summary offers “Réessayer” while it is open. There is no
+offline queue for unsaved sessions, and closing the app ends the running session.
 
 ## Reproducible local checks
 
