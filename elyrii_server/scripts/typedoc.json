@@ -39,7 +39,6 @@
   "githubPages": true,
   "hideBreadcrumbs": false,
   "hideInPageTOC": false,
-  "publicPath": "/api/",
   "namedAnchors": true,
   "allReflectionsHaveOwnDocument": true
 }
