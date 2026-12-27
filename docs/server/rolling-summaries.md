@@ -1,9 +1,10 @@
 # Rolling conversation summaries
 
-Issue #224 adds asynchronous conversation continuity without changing the response
-prompt or retrieving semantic memories. A versioned worker combines the prior
-summary with a contiguous prefix of newly covered messages. The server commits
-the text and `through_message_id` together with task completion.
+The server keeps one rolling summary per conversation, written in the background by an AI
+worker. **Summaries are off by default**, and replies only use them when
+[persistent context](context-rollout.md) is on. The worker combines the prior summary with
+a contiguous prefix of newly covered messages. The server commits the text and
+`through_message_id` together with task completion.
 
 ## Deployment and tokenizer configuration
 
@@ -107,6 +108,10 @@ job rebuilds from surviving messages with no prior summary. Existing summary
 reads return null immediately after the mutation commits. No stale summary is
 served during rebuilding or inference failure; raw surviving history remains.
 
+Messages that the user asked to forget are never summarized. When a memory from the
+conversation expires, its message is left out too, and the summary is withheld until the
+[cleanup job](context-lifecycle.md#expiry-and-cleanup) has it rebuilt.
+
 Deleting a summary fences pending work. `ContextRepository.forgetAll()` fences
 summary jobs even if no summary has been saved yet. User deletion cascades tasks.
 Repository result writes use a user lock followed by the conversation task lock;
@@ -123,8 +128,9 @@ and is ordered ascending. It returns `summary`, `messages`, `revision`,
 The default page size is 200, capped at 500. Use `nextCursor` to read a longer tail.
 If either history or summary changes between pages, the cursor is rejected and
 the caller must restart; late inserts cannot silently disappear behind a cursor.
-Consumers must not concatenate overlapping pages from different versions. Final
-prompt assembly and any smaller final-context budget are intentionally separate.
+Consumers must not concatenate overlapping pages from different versions. The space
+given to the summary in a reply is decided later, during
+[prompt assembly](context-rollout.md).
 
 ## Delivery and failures
 
@@ -146,8 +152,8 @@ failures retain the previous valid summary and uncovered messages.
 Inspect `conversation_summary_tasks.status`, `last_error`, `attempts` and
 `next_attempt_at` for operations. Correct model/tokenizer/input configuration before
 retrying terminal tasks. A source edit automatically schedules a rebuild. There
-is no public administrative retry endpoint in this issue; do not manipulate task
-revision/coverage fields to force a stale result through.
+is no administrative retry endpoint; do not manipulate task revision/coverage fields to
+force a stale result through.
 
 ## Summary quality and verification
 
@@ -155,7 +161,7 @@ revision/coverage fields to force a stale result through.
 untrusted data, preserves speaker attribution, uncertainty, temporal reference,
 negation and corrections, and forbids inventing user facts. Summaries remain
 model-generated descriptions of a conversation, not verified personal facts.
-They must remain untrusted context in future prompt assembly.
+The reply prompt also treats them as untrusted context.
 
 Run:
 

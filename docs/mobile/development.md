@@ -27,13 +27,17 @@ without embedded credentials or a loopback address. A release build without an
 environment argument selects production; it does not silently target the local
 development gateway.
 
-On the frontend/backend integration branch, native sessions retain the rotating
-refresh token in secure storage. Concurrent authenticated requests share one
-refresh; a request rejected with 401 is replayed at most once. See
-[auth, profile and mood integration](../server/frontend-auth-profile-mood.md)
-for the local connected test and backend/mail prerequisites.
+The app keeps the rotating refresh token in secure storage. Concurrent
+authenticated requests share one refresh; a request rejected with 401 is replayed
+at most once. See
+[accounts, profile and mood](../server/frontend-auth-profile-mood.md)
+for the tests that run the app against a real local server, and for the email settings.
 
-Android/iOS allow HTTP only for local renderer and development exceptions.
+Plain HTTP is only allowed to the device itself, which the 3D renderer needs, and in
+development to the emulator's host (Android) or the local network (iOS). **Temporary
+exception:** Android release builds also accept plain HTTP to the current server, until
+it has HTTPS. The files to restore are marked `TODO(https-restore)`.
+
 The Android application ID is `com.elyrii.elyrii_app`; release signing requires
 `android/key.properties`. Do not commit credentials. The iOS CI target is a
 debug simulator application.
@@ -49,8 +53,8 @@ unlocks reset on account changes, entry into demo mode, and logout.
 
 Journal entries/drafts and chat messages/titles use SQLite and AES-GCM. Keys
 are stored in Keychain/Keystore. The test adapter injects SQLite FFI; this does
-not replace plugin verification on iOS/Android. Chat retains the native Bearer
-header; the required server contract must be delivered separately.
+not replace plugin verification on iOS/Android. Chat sends the access token in the
+native `Authorization: Bearer` header, never in the URL.
 
 Use the shared accessible controls for labels, keyboard access, and reduced
 motion. Build unbounded histories with lazy slivers. Use `MediaQuery.disableAnimationsOf(context)` to respect reduced motion.

@@ -1,18 +1,21 @@
-# F27 challenge generation
+# Challenge generation
+
+How the AI suggests a personal challenge. How challenges are then followed and completed
+is described in [Challenges in the app](frontend-challenges.md).
 
 ## Opening Challenges
 
 On opening or returning to the Challenges tab, the signed-in app refreshes its
-lists and independently sends `POST /challenge/proposals/generate`. Resuming
+lists (at most every 30 seconds) and independently sends `POST /challenge/proposals/generate`. Resuming
 the app on that tab does the same. Demo sessions skip the command. Pull to
 refresh and `GET /challenge/proposals` only read the lists.
 
 The command uses the authenticated user ID and server-side profile. It takes
 the same PostgreSQL account lock as proposal creation and transitions, then
 reserves one request before publishing to Kafka. Concurrent opens on other
-devices see that reservation. Apply migration `0012_quest_generation_cooldown`
-after `0011_quest_generation_requests`. Earlier manual requests have a null
-`requested_at` and stay outside the automatic schedule.
+devices see that reservation. The reservation comes from the migrations
+`0011_quest_generation_requests` and `0012_quest_generation_cooldown`. Requests made
+before the second one have a null `requested_at` and stay outside the automatic schedule.
 
 - An existing pending proposal blocks generation for as long as it remains pending.
 - A successful request starts a 24-hour cooldown measured from the request time.
@@ -21,8 +24,11 @@ after `0011_quest_generation_requests`. Earlier manual requests have a null
   try again, including after a provider skip, timeout or lost Kafka acknowledgement.
   Results arriving after expiry are discarded.
 - The command returns 202 with the request ID when queued, 200 when skipped,
-  and 503 if dispatch fails. The app keeps generation errors separate from
-  list and action errors. Refresh after delivery to see the suggestion.
+  and 503 if dispatch fails. It is always skipped when the Kafka consumers are off
+  (`ENABLE_KAFKA_CONSUMERS`). The app keeps generation errors separate from
+  list and action errors.
+- After a 202, the app reloads its lists after 2, 5, 10 and 15 seconds, then four times
+  every 30 seconds, until the suggestion appears.
 
 `QuestRepository.reserveGenerationJob` builds a v1 job only for the owner of an
 eligible request. The job carries the registered version, request ID and user ID
@@ -30,7 +36,7 @@ plus a context containing the saved wellness goal, display language and two
 rolling seven-day counts. The worker consumes `elyrii.ai.quest-requests.v1`
 and publishes the v1 result to `elyrii.ai.quest-proposals` keyed by request ID.
 The server rechecks privacy, pending and rejected proposals, and the selected
-weekly count before persisting the result through the #291 transaction.
+weekly count before saving the proposal and its assignment in one transaction.
 If the count changed during generation, the server discards the stale result.
 
 ## Selection and privacy
@@ -60,6 +66,10 @@ on. A failed offset commit is logged as `outcome=commit_failed`. The job is
 then redelivered, and the API reports the repeated result as `duplicate`.
 
 ## Fictional sample review, 2026-12-13
+
+These results predate the “Valider le défi” button: at that time, a challenge was
+completed as soon as its target was reached. Today it becomes ready, and the person
+completes it.
 
 The local evaluation used Ollama 0.40.8 with `AI_MODEL=mistral:7b-instruct`
 (Q4_K_M, digest `6577803aa9a036369e481d648a2baebb381ebc6e897f2bb9a766a2aa7bfbc1cf`)
@@ -98,7 +108,7 @@ entry.
 
 ### Results on 2026-12-13
 
-These results came from a widget-level garden harness (router, challenge
+As above, these runs predate the “Valider le défi” button. They came from a widget-level garden harness (router, challenge
 cards, dashboard and monthly garden at 412 × 915) that is not in the
 repository. The commands above cover generation, delivery and acceptance,
 not the garden screens.

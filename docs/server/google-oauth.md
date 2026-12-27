@@ -1,8 +1,10 @@
-# Google account authentication (#295)
+# Sign in with Google
 
-The current Flutter design is preserved. The existing native Google SDK flow
-now handles authenticated linking for existing email accounts. The backend exchanges a
-Google **ID token** for the same Elyrii access/refresh session as password login.
+The app signs in with the native Google SDK, on Android and iOS. The backend exchanges a
+Google **ID token** for the same Elyrii access/refresh session as password login. An
+existing email account can be linked after its password is checked. **The button only
+appears in builds that set the Google client IDs**: see
+[mobile and VPS configuration](#mobile-and-vps-configuration).
 
 ## Server configuration
 
@@ -20,9 +22,9 @@ are cached for 10 minutes, with a 5-second fetch timeout and a 30-second cooldow
 between rotation-triggered fetches. The certificate URL is fixed in server code;
 token-supplied key URLs are not used.
 
-The mobile team must configure Google's iOS bundle/Android package and signing
-certificates, request an ID token for the configured backend audience, and send
-it to the gateway over HTTPS. This endpoint accepts JSON from the native client;
+In the Google project, register the iOS bundle, the Android package and its signing
+certificates. The app requests an ID token for the configured backend audience and sends
+it to the server over HTTPS. This endpoint accepts JSON from the native client;
 it is not a Google browser redirect/callback or an authorization-code exchange.
 
 ## Login and signup
@@ -51,18 +53,17 @@ For Gmail addresses and Google Workspace accounts with a signed hosted domain
 (`hd`), a new identity creates a verified account and OAuth association in one transaction.
 The local password is a random, Argon2id-hashed value and is never returned.
 Advisory transaction locks and existing unique indexes prevent duplicate users
-or inconsistent associations under concurrent first sign-in. No migration is
-needed beyond the existing OAuth tables.
+or inconsistent associations under concurrent first sign-in.
 
 For other Google accounts, `email_verified` can reflect past control of a
 third-party mailbox. A first signup returns `403 GOOGLE_EMAIL_SIGNUP_REQUIRED`
 without creating a user, an OAuth link or a session. Register with the same
 address using Elyrii's email/password flow, confirm the activation email, then
-choose Google again and complete the password step below. An unverified Elyrii
+choose Google again and complete the password step below. The app shows these steps. An unverified Elyrii
 account cannot link a third-party address even when development settings allow
 password login. It receives `403 GOOGLE_EMAIL_VERIFICATION_REQUIRED` and can
-request another activation email. Configure the existing verification mailer
-and HTTPS `PUBLIC_URL` for this flow.
+request another activation email. This flow needs the verification mailer and an
+HTTPS `PUBLIC_URL`.
 
 ## Existing Elyrii accounts
 
@@ -112,7 +113,7 @@ and mobile/provider validation; these tests do not claim that external check.
 Token verification follows [Google's backend authentication guidance](https://developers.google.com/identity/sign-in/android/backend-auth)
 and uses [jose](https://github.com/panva/jose) for signature and JWT claim checks.
 
-## Changeable mobile and VPS configuration
+## Mobile and VPS configuration
 
 The VM and standalone Compose files forward `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_IDS` from the deployment environment. Keep these in a protected,
@@ -136,8 +137,9 @@ both `EMAIL_VERIFICATION_MAIL_*` entries to use the recovery webhook settings.
 Keep mail secrets out of the Flutter build.
 
 Copy `elyrii_app/config/auth.example.json` to `config/auth.local.json` inside the
-Flutter app. Set `ELYRII_API_URL`, `ELYRII_GOOGLE_SERVER_ID` (web/server audience)
-and `ELYRII_GOOGLE_IOS_ID` (an iOS client registered for `com.eip.elyrii`). Then:
+Flutter app. Set `ELYRII_API_URL`, `ELYRII_ENV`, `ELYRII_GOOGLE_SERVER_ID` (web/server
+audience) and `ELYRII_GOOGLE_IOS_ID` (an iOS client registered for `com.eip.elyrii`;
+Android builds do not need it). Then:
 
 ```sh
 cd elyrii_app

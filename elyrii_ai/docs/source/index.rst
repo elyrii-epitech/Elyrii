@@ -1,61 +1,23 @@
-Welcome to Elyrii AI Documentation
-===================================
+Elyrii AI API Reference
+=======================
 
-Elyrii AI is a Python module for interacting with vLLM-powered AI models through an OpenAI-compatible API.
-It provides high-throughput inference with efficient batching and supports both streaming and non-streaming responses.
+This reference is generated from the Python code in ``elyrii_ai``. The guides about the
+architecture, hosting, training and evaluation are in the AI section of the main
+documentation site.
 
-Features
---------
+What the app uses
+-----------------
 
-* **OpenAI-compatible API**: Drop-in replacement for OpenAI's API using local models
-* **High-throughput inference**: Efficient batching with vLLM backend
-* **Streaming support**: Real-time response streaming for better UX
-* **Conversation history**: Automatic management of chat context
-* **Cloud-agnostic**: Works with Fly.io, AWS, GCP, Azure, and local deployments
-* **Health monitoring**: Built-in health checks and model availability detection
+The app gets its replies from ``kafka_bridge.py``. It reads messages from Kafka and asks a
+model served by Ollama. The background workers work the same way: ``quest_worker.py``,
+``extraction_worker.py``, ``journal_extraction_worker.py``, ``summary_worker.py`` and
+``embedding_worker.py``.
 
-Quick Start
------------
+.. note::
 
-Installation
-~~~~~~~~~~~~
-
-.. code-block:: bash
-
-   pip install -r requirements.txt
-
-Basic Usage
-~~~~~~~~~~~
-
-.. code-block:: python
-
-   from ai import AI
-
-   # Initialize the AI client
-   ai = AI(
-       base_url="http://localhost:8000/v1",
-       model="mistralai/Mistral-7B-Instruct-v0.2"
-   )
-
-   # Send a message
-   response = ai.send_message("Hello, how are you?")
-   print(response)
-
-   # Generate a completion
-   completion = ai.generate_completion("Once upon a time")
-   print(completion)
-
-Configuration
-~~~~~~~~~~~~~
-
-The module supports flexible configuration through environment variables:
-
-.. code-block:: bash
-
-   export VLLM_BASE_URL="http://localhost:8000/v1"
-   export AI_MODEL="mistralai/Mistral-7B-Instruct-v0.2"
-   export AI_TEMPERATURE="0.7"
-   export AI_MAX_TOKENS="2048"
+   ``elyrii_ai.ai``, ``elyrii_ai.ai_config`` and ``elyrii_ai.controller`` belong to a first
+   prototype that ran vLLM on Fly.io. The app does not use them, and they are not
+   maintained. :doc:`configuration` and :doc:`deployment` describe this prototype only.
 
 Contents
 --------
@@ -65,9 +27,9 @@ Contents
    :caption: Documentation
 
    api
+   extraction
    configuration
    deployment
-   extraction
 
 Indices and tables
 ==================

@@ -10,10 +10,11 @@ Keep practical safety information where it is relevant.
 
 | Object or action | French label | Rule |
 | --- | --- | --- |
-| Authentication | Compte, Se connecter, Créer un compte, Essayer la démo | Keep account operations explicit. |
+| Authentication | Compte, Se connecter, Créer un compte, Explorer sans compte, Essayer la démo | Keep account operations explicit. |
 | Mood scale | Très mal, Mal, Bof, Bien, Très bien | Keep the same five values across Home, onboarding, Journal, and session summaries. |
 | Daily actions | Activités du jour | Do not hide available actions because of a low mood. |
 | Challenge navigation | Défis | The monthly garden still represents completed challenges. |
+| Completing a challenge | Prêt à valider, Valider le défi | The user completes it with one tap; it never completes by itself. |
 | Guided multi-step section | Coach | Individual sequences remain programs; internal routes, types, and persistence keys still use journey/parcours identifiers. |
 | Journal item | Note | Use Enregistrer, Rechercher, Supprimer, Annuler, and Exporter consistently. |
 | Mascot customization | Apparence d’Elyrii | Includes colors, accessories, finishes, and scenery. |
@@ -36,16 +37,15 @@ of existing notes. Existing text written by users is never rewritten.
 Built-in program text has content version 2. The repository can refresh a v1
 snapshot only when its identity, ordered steps, durations, and action targets
 still match. Progress, status, ownership, revision, and timestamps remain intact.
-An unknown or structurally different snapshot is retained. No backend contract
-or persistence schema is added for this editorial update.
+An unknown or structurally different snapshot is retained.
 
 `AccountInformation` supplies the same factual service/data explanation before
 registration and in Settings. These explanations identify unpublished legal
 documents and do not claim to replace them. The strict-privacy switch is hidden
 until an actual enforcement behavior exists; existing stored values and API
 fields remain compatible. Export, deletion, account access, emergency contacts,
-and the existing clinical boundaries retain their behavior. Backend blockers
-listed in [Features](features.md#backend-readiness) remain unresolved.
+and the existing clinical boundaries retain their behavior. Reports about AI replies
+cannot be sent yet: see [Features](features.md#mobile-features).
 
 ## Reproduce review captures
 
@@ -62,7 +62,7 @@ arrival, registration, recovery, four onboarding steps, Home and its overlays,
 Challenges, Journal and its editor/data sheet, Meditation, Coach and a program step,
 Chat, Profile, avatars, Settings, account data, Review, a running session, and
 its summary. Each page is hosted independently, without the global navigation
-dock. The Journal includes empty and populated states using the same plum composer.
+dock. The Journal includes empty and populated states using the same composer.
 Tapping it expands the shared editor in place without pushing a route; autosave
 and account-scoped drafts keep the same persistence behavior. Optional
 `--dart-define=WORDING_CAPTURE_MOTION=true` records intermediate rendered frames

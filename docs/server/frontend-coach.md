@@ -1,17 +1,12 @@
-# Coach integration with the new frontend
+# Coach in the app
 
-Branch: `feature/rafael-sapalo/frontend-backend-integration`, based on
-`cleanup/frontend-dev-pr`.
-
-The new Coach tab is the guided-programs screen in `features/parcours`. Its
-catalogue, cards, topic filters, program and step sheets, confirmation controls,
-journal/meditation links and completion presentation retain their design. The
-storage note and error copy now describe account synchronization accurately.
+How the app and the server work together for the guided programs of the Coach tab.
+Released with version 4.0.0. In the app's code, the tab is `features/parcours`.
 
 ## Backend contracts
 
-The existing `/coach/sessions` prompt/response API remains available. The new
-tab uses these authenticated program endpoints instead:
+The tab uses these authenticated program endpoints. The older `/coach/sessions`
+prompt/response API is still there, but the app does not use it:
 
 - `GET /coach/catalog`: the same three version-2 programs shipped by Flutter,
   including all editorial text and journal/meditation actions.
@@ -36,13 +31,14 @@ Foreign enrollment IDs return 404; account deletion cascades to all enrollments.
 Confirmed new step completions update the existing activity streak. They do not
 grant challenge rewards or create synthetic legacy coaching responses.
 
-Journal notes and meditation sessions opened from Coach use their existing
-connected flows. Returning from an activity does not automatically complete a
-step: the existing “Terminer l’étape” confirmation remains required.
+Journal notes and meditation sessions opened from Coach use their usual screens. A
+step linked to a practice is completed by the app when the session runs to its end
+(“Étape validée en fin de séance”). Every other step, journal steps included, needs
+“Terminer l’étape”.
 
 ## Device progress and offline behavior
 
-Real accounts now load the catalogue and progression from the backend. If the
+Real accounts load the catalogue and progression from the backend. If the
 account has no server program, the client imports its existing encrypted local
 enrollment. Identity, status, count and revision survive migration; timestamps
 are normalized to UTC milliseconds. Known structurally unchanged version-1
@@ -64,20 +60,11 @@ Requests check both the expected account owner and API session generation.
 An old account's pending read or queued command cannot become the replacement
 account's progress. Local purge/export operations retain their account scope.
 
-## Required database migration
+## Database migration
 
-Apply `0009_coach_journeys.sql` through the normal server migration command before
-using the new endpoints in a deployed environment:
-
-```sh
-cd elyrii_server
-bun run db:migrate
-```
-
-It adds `coach_journeys`, its ownership foreign key, progress constraints and
-current-program unique index. It does not rewrite existing coaching sessions.
-The migration is registered in `migrations/meta/_journal.json`.
-No deployed database was changed by this milestone.
+Migration `0009_coach_journeys` adds `coach_journeys`, its ownership foreign key,
+progress constraints and current-program unique index. It does not rewrite existing
+coaching sessions. Apply it with `bun run db:migrate`.
 
 ## Reproducible local checks
 
@@ -88,8 +75,7 @@ POSTGRES_BINDIR=/opt/homebrew/opt/postgresql@17/bin bun run test:coach
 
 The runner starts disposable local PostgreSQL and the real HTTP API, applies the
 coach migration, checks program contracts and real Dart providers, then stops
-its services. Kafka and the AI model are not required. The default
-auth/profile/mood/journal runner remains available.
+its services. Kafka and the AI model are not required.
 
 For native screens, supply a dedicated booted simulator:
 
@@ -100,8 +86,8 @@ HOLD_COACH_QA_FRAME=true \
 bun run test:coach
 ```
 
-The native flow chooses a program, opens and completes linked meditation and
-journal activities, explicitly completes steps, pauses/resumes, confirms a
+The native flow chooses a program, completes a linked meditation step and a journal
+step, pauses/resumes, confirms a
 replacement program, and restores server progress after removing only the
 fixture account's local journey cache. The optional hold exposes the completed
 program in the simulator browser. This is bootstrap verification rather than a
