@@ -35,6 +35,9 @@ services:
         - PASSWORD_RESET_MAIL_WEBHOOK
         - PASSWORD_RESET_MAIL_SECRET
         - PASSWORD_RESET_TRUSTED_PROXY_IPS
+    volumes:
+      # Must match AVATAR_UPLOAD_DIR. Anything outside a volume is lost with the container.
+      - avatar_data:/app/uploads/avatars
     networks:
       - elyrii_net
     depends_on:
@@ -129,6 +132,8 @@ volumes:
   redpanda_data:
   pg_data:
     name: elyrii_pg_data
+  avatar_data:
+    name: elyrii_avatar_data
 
 networks:
   elyrii_net:

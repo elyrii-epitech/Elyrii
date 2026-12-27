@@ -70,8 +70,9 @@ Local use needs no settings. These are the main ones:
 | `AVATAR_UPLOAD_DIR` | `./uploads/avatars` | Where avatars are stored |
 
 - **A Compose file only passes the variables it lists.** Add a new one there first.
-- **Avatars live inside the container.** No Compose file keeps their folder in a volume, so
-  recreating the container deletes them.
+- **Uploaded pictures are kept in a Docker volume**, so recreating the container does not delete
+  them. The first update of a server that already has some needs
+  [extra steps](../docs/server/avatars.md).
 
 These features have their own guides: [email](../docs/server/password-reset.md),
 [Google sign-in](../docs/server/google-oauth.md) and

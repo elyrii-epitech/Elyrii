@@ -1,4 +1,4 @@
-"""Check both auth deployments with Docker Compose, without starting containers."""
+"""Check both server deployments with Docker Compose, without starting containers."""
 import json
 import os
 from pathlib import Path
@@ -8,6 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STACKS = ("docker-compose-vm.yml", "elyrii_server/docker-compose.yml")
+# WORKDIR of elyrii_server/Dockerfile and default AVATAR_UPLOAD_DIR of the server.
+AVATAR_DIR = "/app/uploads/avatars"
 VERIFICATION = {
     "REQUIRE_EMAIL_VERIFICATION": "true",
     "PUBLIC_URL": "https://api.example.test",
@@ -64,6 +66,18 @@ class AuthComposeTest(unittest.TestCase):
                         server["environment"]["PASSWORD_RESET_TRUSTED_PROXY_IPS"],
                         f"{prefix}.2,192.0.2.1" if settings else f"{prefix}.2",
                     )
+
+    def test_avatars_outlive_the_container(self):
+        for stack in STACKS:
+            for https in (False, True):
+                with self.subTest(stack=stack, https=https):
+                    server = render(stack, https=https)["services"]["server"]
+                    # An anonymous volume has no source: a new container would not find it.
+                    mounts = {
+                        mount["target"]: (mount["type"], mount.get("source"), mount.get("read_only", False))
+                        for mount in server.get("volumes", [])
+                    }
+                    self.assertEqual(mounts.get(AVATAR_DIR), ("volume", "avatar_data", False))
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ runs, `/swagger` shows most of the HTTP routes. The workers have
 
 - [Accounts, profile and mood](frontend-auth-profile-mood.md): sign-up, sessions, activation
   email, profile and daily mood
+- [Avatars](avatars.md): where uploaded pictures are stored, and the first update of a server
+  that already has some
 - [Sign in with Google](google-oauth.md)
 - [Password reset](password-reset.md): code by email, SMTP or webhook, and
   [HTTPS on a VPS](password-reset.md#https-for-a-vps-ip-or-domain)
