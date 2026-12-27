@@ -1,11 +1,17 @@
 # Frontend CI — iOS and Android
 
-The single Flutter workflow is `.github/workflows/flutter-check-and-docs.yml`.
-Its name, **Flutter Style, Test & Docs**, is used by API documentation publishing.
+The app targets **iOS and Android** only. Three workflows in `.github/workflows/`
+build it. All three can also be started by hand:
 
-The app targets **iOS and Android** only. Pushes and PRs to `frontend`, `dev`,
-and `main` trigger checks when Flutter code, mobile documentation, or its CI
-changes. Manual execution is also available.
+| Workflow | Starts on | Produces |
+| --- | --- | --- |
+| `flutter-check-and-docs.yml` (**Flutter Style, Test & Docs**) | Pushes and pull requests to `dev`, `main` and `frontend`, when Flutter code, mobile documentation or its CI changes | The checks below, debug builds and the API documentation |
+| `android-release-build.yml` (**Android Release APK**) | Pushes to `main` that change the app | A signed release APK, kept for 90 days |
+| `frontend-release-validation.yml` (**Frontend production artifact validation**) | By hand only | Signed Android files and an unsigned iOS build, kept for 7 days |
+
+The documentation site uses the name of the first one to find the API documentation.
+
+## Checks
 
 The shared action reads Flutter **3.47.4** from `elyrii_app/.fvmrc`, then enforces
 `flutter pub get --enforce-lockfile`. Local validation uses the same SDK and
@@ -13,16 +19,20 @@ Dart **3.13.3**.
 
 | Job | Check / artifact |
 | --- | --- |
-| Frontend quality | Non-mutating formatting check, analysis, unit/widget tests, and LCOV coverage |
+| Frontend quality | Non-mutating formatting check, design-token check, analysis, unit/widget tests, LCOV coverage (`frontend-coverage`) and dependency inventory (`frontend-accessibility-and-inventory`, kept for 30 days) |
 | Android technical build | Java 17, development debug APK |
 | iOS simulator technical build | Development debug simulator application, macOS runner |
 | Frontend Android integration | API 35 emulator, bootstrap, persistence, and navigation with native plugins |
-| Frontend iOS integration | Available iPhone simulator on the macOS runner, bootstrap, native persistence, and navigation |
+| Frontend iOS integration | Available iPhone simulator on macOS 15 with Xcode 26.2, bootstrap, native persistence, and navigation |
 | Frontend API documentation | Pinned Dartdoc 9.0.11, `dartdoc-html` artifact retained for the documentation pipeline |
 
-Builds and integration depend on the quality job. Administrators must configure
-branch protections and required checks in GitHub; a workflow file alone does
-not enable them.
+Builds and integration depend on the quality job. On `dev` and `main`, the repository
+rules ask for a pull request with four approvals. **No check is mandatory yet**, so a
+failed one does not block a merge: administrators can require them in GitHub.
+
+The **design-token check** (`tool/check_design_tokens.dart`) refuses text styles, text
+colors, radii and spacing written by hand outside `lib/core/theme`. Use the values described in the
+[design system](design.md).
 
 ## Compatibility and native integration
 
@@ -44,6 +54,7 @@ From `elyrii_app`, using the SDK version in `.fvmrc`:
 ```bash
 flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test tool integration_test
+dart run tool/check_design_tokens.dart
 flutter analyze --no-pub
 flutter test --no-pub --coverage
 flutter build apk --debug --no-pub --dart-define=ELYRII_ENV=development
@@ -54,12 +65,8 @@ dart pub global run dartdoc --output doc/api
 ```
 
 From the repository root, `bash scripts/flutter_ci_check.sh` runs locked
-dependency resolution, the non-mutating format check, analysis, and tests.
-
-On this workstation, check flows in the browser first. Do not start a local
-simulator or emulator. A build or installation on a phone requires explicit
-authorization after browser review. Native GitHub Actions jobs provide evidence
-only after they have run.
+dependency resolution, the non-mutating format check, the design-token check,
+analysis, and tests.
 
 ## Distribution
 
@@ -75,3 +82,14 @@ Replace the example with the real URL. Android release signing requires
 a fallback. iOS requires the organization's certificates and provisioning
 profiles. Development CI artifacts are not production releases. This CI does
 not deploy or submit builds to stores.
+
+### Signed release APK
+
+**Android Release APK** needs the GitHub environment `android-release`, with the four
+`ANDROID_*` signing secrets and the variable `ELYRII_PRODUCTION_API_URL`. It checks the
+16 KiB page alignment, then publishes `elyrii-app-<version>-release.apk` in the artifact
+`android-release-apk`.
+
+**Temporary exception:** until the server has HTTPS, this APK is built with
+`ELYRII_ENV=development` and may use a plain HTTP address, so its traffic is not encrypted.
+Look for `TODO(https-restore)` to restore the production settings.
