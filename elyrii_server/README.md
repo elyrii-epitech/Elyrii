@@ -70,8 +70,9 @@ Local use needs no settings. These are the main ones:
 | `AVATAR_UPLOAD_DIR` | `./uploads/avatars` | Where avatars are stored |
 
 - **A Compose file only passes the variables it lists.** Add a new one there first.
-- **Avatars live inside the container.** No Compose file keeps their folder in a volume, so
-  recreating the container deletes them.
+- **Uploaded pictures are kept in a Docker volume**, so recreating the container does not delete
+  them. The first update of a server that already has some needs
+  [extra steps](../docs/server/avatars.md).
 
 These features have their own guides: [email](../docs/server/password-reset.md),
 [Google sign-in](../docs/server/google-oauth.md) and
@@ -100,7 +101,7 @@ starts a temporary PostgreSQL, then stops it. They need PostgreSQL installed on 
 
 | Script | Covers |
 |---|---|
-| `test:auth-profile-mood`, `test:journal` | Accounts, profile, mood and journal. Both names run the same tests |
+| `test:auth-profile-mood`, `test:journal` | Accounts, profile, uploaded pictures, mood and journal. Both names run the same tests |
 | `test:challenges`, `test:coach`, `test:meditation`, `test:settings`, `test:home` | One part of the app each |
 | `test:google-oauth`, `test:apple-oauth`, `test:password-reset` | Google sign-in, Apple sign-in, password reset |
 | `test:chat` | Chat over Kafka. Also needs the Kafka command-line tools and `rg` (ripgrep) |

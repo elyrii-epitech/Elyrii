@@ -53,6 +53,9 @@ services:
       - CONTEXT_RECENT_LIMIT=${CONTEXT_RECENT_LIMIT:-12}
       - CONTEXT_EMBEDDING_TIMEOUT_MS=${CONTEXT_EMBEDDING_TIMEOUT_MS:-3000}
       - SUMMARY_AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+    volumes:
+      # Must match AVATAR_UPLOAD_DIR. Anything outside a volume is lost with the container.
+      - avatar_data:/app/uploads/avatars
     depends_on:
       redpanda:
         condition: service_healthy
@@ -340,4 +343,5 @@ networks:
 volumes:
   redpanda_data:
   pg_data:
+  avatar_data:
   ollama_data:

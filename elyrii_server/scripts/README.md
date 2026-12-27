@@ -11,6 +11,7 @@ use `localhost:5432` by default.
 | `db-baseline.ts` | `bun run db:baseline` | Adopts a database created with `db:push`, only if it matches the first migration. Read the [database guide](../../docs/server/database.md) first |
 | `embedding-backfill.ts` | `bun scripts/embedding-backfill.ts` | Queues search vectors for existing memories. Modes: `resume` (default), `backfill`, `rebuild` and `retry`. See [memory embeddings](../../docs/server/memory-embeddings.md) |
 | `journal-backfill.ts` | `bun scripts/journal-backfill.ts <user-id> [after] [limit]` | Queues the older notes of one user for extraction, one page at a time. Needs `JOURNAL_BACKFILL_ENABLED=true`. See [journal extraction](../../docs/server/journal-extraction.md) |
+| `clean-avatars.ts` | `bun scripts/clean-avatars.ts [--delete]` | Lists the uploaded pictures that no account uses, and deletes them with `--delete`. See [avatars](../../docs/server/avatars.md#delete-pictures-that-nobody-uses) |
 
 ## Tests
 

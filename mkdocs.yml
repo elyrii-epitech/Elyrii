@@ -36,6 +36,7 @@ nav:
       - Database: server/database.md
       - Accounts:
           - Accounts, Profile and Mood: server/frontend-auth-profile-mood.md
+          - Avatars: server/avatars.md
           - Sign in with Google: server/google-oauth.md
           - Password Reset: server/password-reset.md
       - App Features:

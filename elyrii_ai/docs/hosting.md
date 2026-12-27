@@ -49,6 +49,9 @@ Three features have their own settings and guides:
 
 ## Start and check
 
+**If the server already has uploaded pictures, read [Avatars](../server/avatars.md) before you
+update it.** The first update needs extra steps, otherwise they are lost.
+
 ```bash
 docker compose -f docker-compose-vm.yml up --build -d
 ```

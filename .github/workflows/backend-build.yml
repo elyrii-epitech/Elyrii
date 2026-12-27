@@ -36,5 +36,5 @@ jobs:
           echo "Building monolithic backend image..."
           docker compose build
 
-      - name: Verify auth settings and HTTPS overlay for both Compose stacks
+      - name: Verify auth settings, HTTPS overlay and avatar volume for both Compose stacks
         run: python3 ../scripts/test_auth_compose.py

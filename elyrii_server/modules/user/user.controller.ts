@@ -9,6 +9,7 @@ import QuestLogic from "../quest/quest.logic";
 import AuthRepository from "../../repository/auth.repository";
 import QuestRepository from "../../repository/quest.repository";
 import UserExportRepository from "../../repository/user-export.repository";
+import { AVATAR_UPLOAD_DIR, deleteReplacedAvatar, deleteUserAvatars, isReplacedAvatar } from "../../utils/avatar-files";
 
 const updateSettingsValidation = z.object({
     themeMode: z.enum(["LIGHT", "DARK", "SYSTEM"]).optional(),
@@ -41,7 +42,6 @@ const deleteAccountValidation = z.object({
 });
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-const AVATAR_UPLOAD_DIR = Bun.env.AVATAR_UPLOAD_DIR ?? "./uploads/avatars";
 const AVATAR_CONTENT_TYPES: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -104,11 +104,15 @@ class UserController {
             const body = ctx.req.valid("json");
 
             try {
-                const updated = await this.userRepository.updateUser(userId, body);
+                // The app sends back the picture it knows. If it was replaced since, its file is
+                // deleted: keep the current picture.
+                const updated = await this.userRepository.updateUser(userId, currentPfp =>
+                    isReplacedAvatar(userId, body.pfp, currentPfp) ? { ...body, pfp: currentPfp } : body);
                 if (!updated) {
                     return ctx.json({ error: "User not found" }, 404);
                 }
-                return ctx.json(updated, 200);
+                await deleteReplacedAvatar(userId, updated.previousPfp, updated.user.pfp);
+                return ctx.json(updated.user, 200);
             } catch (error) {
                 console.error("updateMe error:", error);
                 return ctx.json({ error: "Failed to update profile" }, 500);
@@ -140,12 +144,15 @@ class UserController {
             await Bun.write(filePath, avatar);
 
             const pfp = `${publicBaseUrl(ctx)}/uploads/avatars/${filename}`;
-            const updated = await this.userRepository.updateUser(userId, { pfp });
+            const updated = await this.userRepository.updateUser(userId, () => ({ pfp }));
             if (!updated) {
+                // The account was deleted during the upload.
+                await deleteUserAvatars(userId);
                 return ctx.json({ error: "User not found" }, 404);
             }
+            await deleteReplacedAvatar(userId, updated.previousPfp, pfp);
 
-            return ctx.json({ pfp, user: updated }, 201);
+            return ctx.json({ pfp, user: updated.user }, 201);
         } catch (error) {
             console.error("uploadAvatar error:", error);
             return ctx.json({ error: "Failed to upload avatar" }, 500);
@@ -367,6 +374,7 @@ class UserController {
                 if (!deleted) {
                     return ctx.json({ error: "Failed to delete account" }, 500);
                 }
+                await deleteUserAvatars(userId);
 
                 return ctx.json({ message: "Account deleted successfully" }, 200);
             } catch (error) {
