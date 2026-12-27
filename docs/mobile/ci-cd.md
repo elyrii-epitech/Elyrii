@@ -9,7 +9,8 @@ build it. All three can also be started by hand:
 | `android-release-build.yml` (**Android Release APK**) | Pushes to `main` that change the app | A signed release APK, kept for 90 days |
 | `frontend-release-validation.yml` (**Frontend production artifact validation**) | By hand only | Signed Android files and an unsigned iOS build, kept for 7 days |
 
-The documentation site uses the name of the first one to find the API documentation.
+The documentation site uses the name and the file name of the first one to find the API
+documentation. If you change either, update `build-and-deploy-docs.yml` too.
 
 ## Checks
 

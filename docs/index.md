@@ -67,5 +67,5 @@ pip install mkdocs mkdocs-material
 mkdocs serve
 ```
 
-The *Generated Docs* pages are only added when the site is published, so warnings about
-`api/index.md` are normal.
+The *Generated Docs* pages are only added when the site is published, with the latest API
+references built on `main`. In a preview, warnings about `api/index.md` are normal.
