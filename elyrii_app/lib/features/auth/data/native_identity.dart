@@ -2,7 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
-enum IdentityProvider { google, apple }
+enum IdentityProvider {
+  google('Google'),
+  apple('Apple');
+
+  const IdentityProvider(this.label);
+  final String label;
+}
 
 class NativeIdentity {
   const NativeIdentity(
@@ -56,6 +62,7 @@ class NativeIdentity {
           token,
           firstName: credential.givenName,
           lastName: credential.familyName,
+          email: credential.email,
         );
       } on SignInWithAppleAuthorizationException catch (error) {
         if (error.code == AuthorizationErrorCode.canceled) return null;

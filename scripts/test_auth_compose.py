@@ -14,6 +14,11 @@ VERIFICATION = {
     "EMAIL_VERIFICATION_MAIL_WEBHOOK": "https://mail.example.test/activate",
     "EMAIL_VERIFICATION_MAIL_SECRET": "fixture-only",
 }
+SIGN_IN = {
+    "GOOGLE_CLIENT_ID": "google.example.test",
+    "GOOGLE_CLIENT_IDS": "google-ios.example.test,google-android.example.test",
+    "APPLE_CLIENT_ID": "apple.example.test",
+}
 
 
 def render(stack, *, https=False, **settings):
@@ -36,6 +41,12 @@ class AuthComposeTest(unittest.TestCase):
                     server = render(stack, https=https)["services"]["server"]
                     for key, value in VERIFICATION.items():
                         self.assertEqual(server["environment"][key], value)
+
+    def test_sign_in_client_ids(self):
+        for stack in STACKS:
+            with self.subTest(stack=stack):
+                environment = render(stack, **SIGN_IN)["services"]["server"]["environment"]
+                self.assertEqual({key: environment.get(key) for key in SIGN_IN}, SIGN_IN)
 
     def test_proxy_network_and_trusted_peers(self):
         for stack in STACKS:

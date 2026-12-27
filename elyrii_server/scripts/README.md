@@ -17,7 +17,7 @@ use `localhost:5432` by default.
 | Script | Run it with | Role |
 |---|---|---|
 | `test-auth-profile-mood.sh` | `bun run test:journal`, `test:coach`, `test:home`… | Starts the server on a temporary PostgreSQL and tests its routes |
-| `test-auth-backend.sh` | `bun run test:google-oauth`, `test:password-reset` | Same idea, for sign-in and password reset |
+| `test-auth-backend.sh` | `bun run test:google-oauth`, `test:apple-oauth`, `test:password-reset` | Same idea, for sign-in and password reset |
 | `test-chat.sh` | `bun run test:chat` | Same idea, with a local Kafka and a fake AI worker |
 | `test-context-db.sh` | `bash scripts/test-context-db.sh` | Tests the migrations and the context storage in a temporary Docker container |
 | `evaluate-context.sh` | `bash scripts/evaluate-context.sh` | Runs the test above, then checks the prompts that the AI bridge builds from its data. Needs Python and `elyrii_ai/requirements.txt` |

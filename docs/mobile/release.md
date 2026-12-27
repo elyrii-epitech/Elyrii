@@ -52,7 +52,7 @@ Use public client IDs only. Mail, signing and OAuth secrets belong outside the a
 | `ELYRII_TERMS_URL` and `ELYRII_PRIVACY_URL` | Approved public HTTPS pages. Check both signup and Settings. Without them the app explains that the full documents are unavailable. |
 | `ELYRII_GOOGLE_SERVER_ID` | Google web client ID matching the gateway audience. Register each Android package and signing certificate with Google. |
 | `ELYRII_GOOGLE_IOS_ID` | Additional iOS client ID for the registered bundle. Its reversed URL scheme is configured below. |
-| `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. |
+| `ELYRII_APPLE_SIGN_IN=true` | Enable only for a provisioned iOS App ID with Sign in with Apple and the entitlement below. The server must set `APPLE_CLIENT_ID` to the bundle ID. |
 
 The server never completes a challenge by itself: the app sends
 `POST /challenge/active/:userChallengeId/complete` when the user taps

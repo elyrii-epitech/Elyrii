@@ -65,6 +65,7 @@ Local use needs no settings. These are the main ones:
 | `ENABLE_KAFKA_CONSUMERS` | `false` | Turns on chat replies and AI jobs. Always on when `NODE_ENV` is `development` or `production` |
 | `PUBLIC_URL` | none | Public address, used in links sent by email and in avatar addresses |
 | `CORS_ORIGIN` | every origin | Allowed browser origins, separated by commas |
+| `APPLE_CLIENT_ID` | none | Client ID accepted in Apple tokens: the bundle ID of the iOS app, `com.eip.elyrii`. Apple sign-in answers `503` without it |
 | `REQUIRE_EMAIL_VERIFICATION` | `false` | Asks new users to confirm their email. Always on when `NODE_ENV` is `production` |
 | `AVATAR_UPLOAD_DIR` | `./uploads/avatars` | Where avatars are stored |
 
@@ -101,7 +102,7 @@ starts a temporary PostgreSQL, then stops it. They need PostgreSQL installed on 
 |---|---|
 | `test:auth-profile-mood`, `test:journal` | Accounts, profile, mood and journal. Both names run the same tests |
 | `test:challenges`, `test:coach`, `test:meditation`, `test:settings`, `test:home` | One part of the app each |
-| `test:google-oauth`, `test:password-reset` | Google sign-in, password reset |
+| `test:google-oauth`, `test:apple-oauth`, `test:password-reset` | Google sign-in, Apple sign-in, password reset |
 | `test:chat` | Chat over Kafka. Also needs the Kafka command-line tools and `rg` (ripgrep) |
 | `test:quest-generation` | AI suggestions with a fake model. Also needs Docker |
 | `test:quest-garden-live` | The same with a real Ollama model, named in `AI_MODEL` |
