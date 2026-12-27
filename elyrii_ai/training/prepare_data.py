@@ -35,7 +35,8 @@ Outputs: ``train``, ``val`` and a fixed ``val_eval`` subset (frequent eval in
 train.py), ``*_messages.jsonl`` for review, ``example_provenance.jsonl``,
 ``preprocessing_manifest.json`` and ``prepare_report.json``.
 
-Usage:
+Usage::
+
     python prepare_data.py --output_dir ./data
     # Report only, with before/after counts against an existing processed dir:
     python prepare_data.py --dry_run --allow_unreviewed_curated \\

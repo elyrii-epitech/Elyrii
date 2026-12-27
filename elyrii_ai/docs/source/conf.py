@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.abspath('../../training'))
 sys.path.insert(0, os.path.abspath('../../prompt'))
 
 autodoc_mock_imports = [
+    "numpy",
     "torch",
     "transformers",
     "peft",

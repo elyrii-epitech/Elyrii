@@ -14,7 +14,7 @@ Usage:
 Evaluation runs every --eval_steps on the fixed ``val_eval`` subset written by
 prepare_data.py (or a fixed sample of ``val``) and at the final step. Training
 stops early when eval loss has not improved for --early_stopping_patience evals.
-Every checkpoint is kept so evaluate.py --gate can choose between them, and no
+Every checkpoint is kept so ollama_gate.py can choose between them, and no
 adapter whose lora_B tensors are all zero is ever saved.
 
 """
@@ -602,7 +602,7 @@ def main():
         metric_for_best_model="eval_loss",
         greater_is_better=False,
         report_to="none",
-        # Keep every checkpoint: evaluate.py --gate picks between them by behaviour.
+        # Keep every checkpoint: ollama_gate.py picks between them by behaviour.
         save_total_limit=None,
         max_grad_norm=args.max_grad_norm,
         warmup_ratio=0.03,
