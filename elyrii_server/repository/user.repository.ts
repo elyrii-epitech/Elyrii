@@ -47,11 +47,14 @@ class UserRepository {
         };
     }
 
+    /** `previousPfp` is the picture this update replaced, even when two updates run together. */
     async updateUser(userId: string, data: UpdateProfileType) {
-        return (
-            await db
+        return db.transaction(async tx => {
+            const [previous] = await tx.select({pfp: userTable.pfp}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            const [user] = await tx
                 .update(userTable)
-                .set(data)
+                // Drizzle refuses an update without any value, so always give it this one.
+                .set({...data, updatedAt: new Date()})
                 .where(eq(userTable.id, userId))
                 .returning({
                     id: userTable.id,
@@ -68,8 +71,9 @@ class UserRepository {
                     timezone: userTable.timezone,
                     createdAt: userTable.createdAt,
                     updatedAt: userTable.updatedAt,
-                })
-        )[0];
+                });
+            return previous && user ? {user, previousPfp: previous.pfp} : null;
+        });
     }
 
     async updateUserStreak(userId: string) {

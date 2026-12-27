@@ -15,6 +15,36 @@ Docker volume, so they stay when the `server` container is recreated.
 - **In a folder named `Elyrii`, both files use the same volume**, `elyrii_avatar_data`, as they
   do for the database.
 
+## When pictures are deleted
+
+- **The user uploads another picture, or picks an avatar included in the app:** the server
+  deletes the previous picture.
+- **The user deletes their account:** the server deletes all their pictures.
+
+The old address then answers 404. An app that was already open can still send this address back
+with the rest of the profile. The server ignores it and keeps the current picture.
+
+If a file cannot be deleted, the request still succeeds. The server logs `[Avatars]` with the
+error code, and the script below finds the file.
+
+## Delete pictures that nobody uses
+
+Older versions of the server never deleted a picture, and restoring a backup brings deleted
+pictures back. This command lists the pictures that no account uses. It does not delete them:
+
+```bash
+docker exec server bun scripts/clean-avatars.ts
+```
+
+Check the list, then delete them. **This cannot be undone:**
+
+```bash
+docker exec server bun scripts/clean-avatars.ts --delete
+```
+
+The server can keep running. The script leaves out pictures saved less than an hour ago, because
+their upload may not be finished.
+
 ## First update of a server that has pictures
 
 Recreating the old container deletes its pictures for good. Copy them out first, then into the
@@ -70,7 +100,8 @@ docker cp ~/elyrii-uploads/. server:/app/uploads
 docker exec server ls uploads/avatars
 ```
 
-Then delete `~/elyrii-uploads`, because it contains photos of your users.
+Then delete `~/elyrii-uploads`, because it contains photos of your users. The old version never
+deleted a picture, so also [delete those that nobody uses](#delete-pictures-that-nobody-uses).
 
 Pictures lost in an earlier update do not come back. The app shows the Elyrii logo instead, until
 the user chooses another avatar.

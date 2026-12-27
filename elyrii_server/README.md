@@ -101,7 +101,7 @@ starts a temporary PostgreSQL, then stops it. They need PostgreSQL installed on 
 
 | Script | Covers |
 |---|---|
-| `test:auth-profile-mood`, `test:journal` | Accounts, profile, mood and journal. Both names run the same tests |
+| `test:auth-profile-mood`, `test:journal` | Accounts, profile, uploaded pictures, mood and journal. Both names run the same tests |
 | `test:challenges`, `test:coach`, `test:meditation`, `test:settings`, `test:home` | One part of the app each |
 | `test:google-oauth`, `test:apple-oauth`, `test:password-reset` | Google sign-in, Apple sign-in, password reset |
 | `test:chat` | Chat over Kafka. Also needs the Kafka command-line tools and `rg` (ripgrep) |
