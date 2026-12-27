@@ -75,12 +75,12 @@ class AuthRepository {
     return decodeResponse<AuthResult>(response, _loginResult);
   }
 
-  Future<AuthResult> linkGoogle(
+  Future<AuthResult> linkIdentity(
     NativeIdentity identity,
     String accessToken,
   ) async {
     final response = await _client.postWithToken(
-      '${ApiConfig.baseUrl}/auth/oauth/google/link',
+      '${ApiConfig.baseUrl}/auth/oauth/${identity.provider.name}/link',
       accessToken,
       body: {'idToken': identity.idToken},
     );

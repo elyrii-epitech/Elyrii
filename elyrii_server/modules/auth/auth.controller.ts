@@ -9,9 +9,10 @@ import { JwtUtils, type TokenPayload } from '../../utils/jwt.utils';
 import TokenRepository from '../../repository/token.repository';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { verifyAppleOAuth } from '../../utils/oauth.utils';
-import { GoogleIdTokenVerifier, GoogleOAuthError, type GoogleTokenVerifier } from './google-oauth.service';
-import { GoogleOAuthRepository } from '../../repository/google-oauth.repository';
+import { OAuthError, oauthLabels, type OAuthProvider, type OAuthTokenVerifier } from '../../utils/oauth.utils';
+import { AppleIdTokenVerifier } from './apple-oauth.service';
+import { GoogleIdTokenVerifier } from './google-oauth.service';
+import { OAuthRepository } from '../../repository/oauth.repository';
 import { WebhookVerificationMailer, type VerificationMailer } from './email-verification.service';
 
 class AuthController {
@@ -21,10 +22,11 @@ class AuthController {
     
     constructor(
         private readonly verificationMailer: VerificationMailer = new WebhookVerificationMailer(),
-        private readonly googleVerifier: GoogleTokenVerifier = new GoogleIdTokenVerifier(),
+        private readonly googleVerifier: OAuthTokenVerifier = new GoogleIdTokenVerifier(),
+        private readonly appleVerifier: OAuthTokenVerifier = new AppleIdTokenVerifier(),
     ) { }
 
-    private readonly googleRepository = new GoogleOAuthRepository();
+    private readonly oauthRepository = new OAuthRepository();
 
     private get requireEmailVerification() {
         return Bun.env.REQUIRE_EMAIL_VERIFICATION === "true" || Bun.env.NODE_ENV === "production";
@@ -165,21 +167,30 @@ class AuthController {
         }
     })
 
-    private readonly googlePayload = z.object({ idToken: z.string().min(1).max(16384) });
+    private readonly idTokenPayload = z.object({ idToken: z.string().min(1).max(16384) });
+    // Apple gives the name to the app, not in the token. It only names a new account.
+    private readonly applePayload = this.idTokenPayload.extend({
+        firstName: z.string().trim().max(200).optional(),
+        lastName: z.string().trim().max(200).optional(),
+    });
 
-    private async handleGoogle(ctx: any, linkUserId?: string) {
+    private async handleOAuth(ctx: any, provider: OAuthProvider, linkUserId?: string) {
         ctx.header("Cache-Control", "no-store");
-        if (!this.googleVerifier.available()) return ctx.json({ error: "Google sign-in is unavailable", code: "GOOGLE_NOT_CONFIGURED" }, 503);
+        const label = oauthLabels[provider];
+        const verifier = provider === "google" ? this.googleVerifier : this.appleVerifier;
+        if (!verifier.available()) return ctx.json({ error: `${label} sign-in is unavailable`, code: `${provider.toUpperCase()}_NOT_CONFIGURED` }, 503);
         try {
-            const profile = await this.googleVerifier.verify(ctx.req.valid("json").idToken);
-            const user = await this.googleRepository.authenticate(profile, linkUserId);
+            const { idToken, firstName, lastName } = ctx.req.valid("json");
+            // Only the name can come from the body, and the verified token wins over it.
+            const profile = { firstName, lastName, ...await verifier.verify(idToken) };
+            const user = await this.oauthRepository.authenticate(profile, linkUserId);
             const { token, refreshToken } = await this.issueSession(ctx, user);
-            return ctx.json({ message: linkUserId ? "Google account linked" : "OAuth login successful", token, refreshToken }, 200);
+            return ctx.json({ message: linkUserId ? `${label} account linked` : "OAuth login successful", token, refreshToken }, 200);
         } catch (error) {
-            if (error instanceof GoogleOAuthError) return ctx.json({ error: error.message, code: error.code }, error.status);
-            // Never log upstream errors, credential payloads or Google tokens.
-            console.error("[auth] Google sign-in storage or session unavailable");
-            return ctx.json({ error: "Google sign-in is temporarily unavailable" }, 503);
+            if (error instanceof OAuthError) return ctx.json({ error: error.message, code: error.code }, error.status);
+            // Never log upstream errors, credential payloads or provider tokens.
+            console.error(`[auth] ${label} sign-in storage or session unavailable`);
+            return ctx.json({ error: `${label} sign-in is temporarily unavailable` }, 503);
         }
     }
 
@@ -195,8 +206,8 @@ class AuthController {
                 503: { description: "Google sign-in unavailable" },
             },
         }),
-        zValidator("json", this.googlePayload),
-        ctx => this.handleGoogle(ctx),
+        zValidator("json", this.idTokenPayload),
+        ctx => this.handleOAuth(ctx, "google"),
     );
 
     // Mounted behind authMiddleware: the account owner must prove both identities.
@@ -205,74 +216,36 @@ class AuthController {
             responses: { 200: { description: "Account linked" }, 401: { description: "Authentication required" },
                 403: { description: "Elyrii email verification required" }, 409: { description: "Identity conflict" },
                 503: { description: "Google sign-in unavailable" } } }),
-        zValidator("json", this.googlePayload),
-        ctx => this.handleGoogle(ctx, ctx.get('user').userId),
+        zValidator("json", this.idTokenPayload),
+        ctx => this.handleOAuth(ctx, "google", ctx.get('user').userId),
     );
 
     public readonly appleOAuth = this.factory.createHandlers(
         describeRoute({
             summary: "Apple OAuth Login",
-            description: "Authenticate with Apple OAuth and create/link user account.",
+            description: "Verify an Apple ID token, sign in a linked account or create a new account. Existing email accounts require authenticated linking.",
             tags: ["Auth"],
             responses: {
-                200: { description: "OAuth login successful" },
-                400: { description: "Invalid OAuth payload" },
-                500: { description: "OAuth login failed" },
-            }
+                200: { description: "OAuth login successful" }, 400: { description: "Invalid OAuth payload" },
+                401: { description: "Invalid Apple identity token" }, 403: { description: "Elyrii email verification required" },
+                409: { description: "Account linking required" },
+                503: { description: "Apple sign-in unavailable" },
+            },
         }),
-        zValidator("json", z.object({
-            idToken: z.string().optional(),
-            email: z.string().email().optional(),
-            providerUserId: z.string().optional(),
-            firstName: z.string().optional(),
-            lastName: z.string().optional(),
-        })),
-        async (ctx) => {
-            try {
-                const body = ctx.req.valid("json");
-                const profile = await verifyAppleOAuth(body);
-
-                const linked = await this.authRepository.findOAuthAccount("apple", profile.providerUserId);
-                let user = linked ? await this.authRepository.getUserById(linked.userId) : undefined;
-
-                if (!user && profile.email) {
-                    user = await this.authRepository.findUserByEmail(profile.email);
-                }
-
-                if (!user) {
-                    user = await this.authRepository.createUser({
-                        email: profile.email,
-                        password: crypto.randomUUID(),
-                        firstName: profile.firstName ?? "Apple",
-                        lastName: profile.lastName ?? "User",
-                        age: 18,
-                        emailVerified: profile.emailVerified,
-                    });
-                }
-
-                if (!user) {
-                    return ctx.json({ error: "Unable to create OAuth user" }, 500);
-                }
-
-                await this.authRepository.linkOAuthAccount(
-                    user.id,
-                    "apple",
-                    profile.providerUserId,
-                    profile.email,
-                );
-                if (!user.emailVerified && profile.emailVerified) {
-                    await this.authRepository.updateEmailVerified(user.id, true);
-                }
-
-                const { token, refreshToken } = await this.issueSession(ctx, user);
-                return ctx.json({ message: "OAuth login successful", token, refreshToken }, 200);
-            } catch (error) {
-                console.error("Apple OAuth error:", error);
-                return ctx.json({ error: "Apple OAuth failed" }, 500);
-            }
-        }
+        zValidator("json", this.applePayload),
+        ctx => this.handleOAuth(ctx, "apple"),
     );
-    
+
+    // Mounted behind authMiddleware: the account owner must prove both identities.
+    public readonly linkAppleOAuth = this.factory.createHandlers(
+        describeRoute({ summary: "Link Apple account", tags: ["Auth"],
+            responses: { 200: { description: "Account linked" }, 401: { description: "Authentication required" },
+                403: { description: "Elyrii email verification required" }, 409: { description: "Identity conflict" },
+                503: { description: "Apple sign-in unavailable" } } }),
+        zValidator("json", this.idTokenPayload),
+        ctx => this.handleOAuth(ctx, "apple", ctx.get('user').userId),
+    );
+
     public readonly logout = this.factory.createHandlers(describeRoute({
         summary: "User Logout",
         description: "Log out the user (invalidate session).",

@@ -79,6 +79,16 @@ the server. For existing databases previously created with `db:push`, follow the
 [database upgrade guide](../docs/server/database.md) before starting the new stack.
 The guide also describes the three context layers and database-only setup.
 
+## Settings
+
+Google and Apple sign-in are optional. Each one answers `503` until its variable is set:
+
+| Variable | Default | Role |
+|---|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_IDS` | none | Client IDs accepted in Google tokens. See [Google sign-in](../docs/server/google-oauth.md) |
+| `APPLE_CLIENT_ID` | none | Client ID accepted in Apple tokens: the bundle ID of the iOS app, `com.eip.elyrii` |
+
+A Compose file only passes the variables it lists.
 
 ## Deployment
 

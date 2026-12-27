@@ -20,6 +20,7 @@ services:
       - NODE_ENV=development
       - GOOGLE_CLIENT_ID
       - GOOGLE_CLIENT_IDS
+      - APPLE_CLIENT_ID
       - REQUIRE_EMAIL_VERIFICATION
       - PUBLIC_URL
       - EMAIL_VERIFICATION_MAIL_WEBHOOK

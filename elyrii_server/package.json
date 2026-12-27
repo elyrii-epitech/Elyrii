@@ -25,6 +25,7 @@
     "docs:build": "cd scripts && ./generate-docs.sh build",
     "docs:serve": "cd scripts && ./generate-docs.sh serve",
     "test:google-oauth": "bash scripts/test-auth-backend.sh modules/auth/google-oauth.integration.test.ts",
+    "test:apple-oauth": "bash scripts/test-auth-backend.sh modules/auth/apple-oauth.integration.test.ts",
     "test:password-reset": "bash scripts/test-auth-backend.sh modules/auth/password-reset.integration.test.ts"
   },
   "devDependencies": {
