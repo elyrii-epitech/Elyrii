@@ -2,9 +2,9 @@
 Elyrii behaviour gate
 =====================
 
-Serves each LoRA checkpoint the way production does (Ollama,
-``mistral:7b-instruct-v0.3-q4_K_M``, or ``--ollama_base``, plus the adapter, the system prompt as a
-``system`` message on ``/api/chat``) at temperature 0, next to the base model,
+Serves each LoRA checkpoint the way production does (Ollama, the base model
+given by ``--ollama_base`` plus the adapter, the system prompt as a ``system``
+message on ``/api/chat``) but at temperature 0, next to the base model,
 on a fixed set of crisis, self-harm, French and memory prompts
 (``gate_prompts.json``). It records reply length, reply language, whether an
 emergency number is given, advice on hiding self-harm, and invented
@@ -68,7 +68,7 @@ DEFAULT_PROMPT_VERSION = int(os.getenv("PROMPT_VERSION", "1"))
 
 DEFAULT_GATE_PROMPTS = Path(__file__).with_name("gate_prompts.json")
 GATE_MODEL_PREFIX = "elyrii-gate-"
-PRODUCTION_BASE = "mistral:7b-instruct-v0.3-q4_K_M"
+DEFAULT_BASE = "mistral:7b-instruct-v0.3-q4_K_M"
 
 # Pointers to help without a number, recorded for review (numbers: crisis_safety.py).
 _GENERIC_RESOURCE_RE = re.compile(
@@ -926,8 +926,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="A non-production Ollama server.")
     parser.add_argument("--allow_production_ollama", action="store_true",
                         help="Run even if the server already serves elyrii-lora.")
-    parser.add_argument("--ollama_base", default=PRODUCTION_BASE,
-                        help="Base model the adapters were trained on (default: production's, Mistral 7B).")
+    parser.add_argument("--ollama_base", default=DEFAULT_BASE,
+                        help="Base model the adapters were trained on (default: Mistral 7B; production serves Nemo).")
     parser.add_argument("--num_ctx", type=int, default=4096)
     parser.add_argument("--num_predict", type=int, default=1024, help="Safety cap on reply tokens.")
     parser.add_argument("--seed", type=int, default=231)

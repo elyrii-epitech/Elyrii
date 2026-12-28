@@ -95,7 +95,7 @@ read the tokenizer and chat format from `--model_path`:
 
 Data prepared for one model cannot train the other; `train.py` refuses it. `BASE_MODEL=nemo`
 gives `run_pipeline.sh` and `run_sweep.sh` the NeMo model, gate base and memory settings:
-see [hardware profiles](hardware.md#mistral-nemo-12b-under-test).
+see [hardware profiles](hardware.md#mistral-nemo-12b).
 
 French fluency comes from the base model. On 134 French prompts, NeMo made 0.47 grammar
 errors per 100 words without an adapter, and the 7B 0.66 to 0.69. The French rows teach

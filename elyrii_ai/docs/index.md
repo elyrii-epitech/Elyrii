@@ -53,7 +53,7 @@ server checks each result, then decides what to keep.
 | `KAFKA_BROKER` | `localhost:9092` | Kafka address |
 | `AI_BASE_URL` | `http://localhost:11434` | Ollama address |
 | `AI_MODEL` | `mistral` | Model name in Ollama |
-| `PROMPT_VERSION` | `1` | System prompt. It must be the one the served adapter was trained with |
+| `PROMPT_VERSION` | `1` (`2` in `docker-compose-vm.yml`) | System prompt. It must be the one the served adapter was trained with |
 | `ENABLE_PERSISTENT_CONTEXT` | `false` | Use the user's facts, memories and summary |
 | `ENABLE_JOURNAL_RECALL` | `false` | Also accept memories that come from the journal |
 | `CHAT_TOKENIZER_DIR` | none | The model's tokenizer files, needed with persistent context |
