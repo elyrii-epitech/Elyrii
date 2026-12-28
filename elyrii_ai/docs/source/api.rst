@@ -56,6 +56,17 @@ Data preparation, training and evaluation of the LoRA adapter.
    :show-inheritance:
    :member-order: bysource
 
+Chat safety
+-----------
+
+Adds an emergency number to a chat reply when the model forgot it.
+
+.. automodule:: elyrii_ai.crisis_safety
+   :members:
+   :undoc-members:
+   :show-inheritance:
+   :member-order: bysource
+
 Prompt
 ------
 

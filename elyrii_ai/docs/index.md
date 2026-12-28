@@ -17,7 +17,9 @@ Flutter app  <-- WebSocket -->  Hono server  -- elyrii.chat.messages -->  ai-bri
 2. `ai-bridge` (`kafka_bridge.py`) adds the system prompt. With prompt v2, it also adds a
    line that says which language to reply in.
 3. Ollama generates the reply.
-4. The bridge publishes the reply. The server saves it and sends it to the app.
+4. If the conversation shows a risk of suicide or self-harm and the reply gives no emergency
+   number, the bridge [adds one](#prompts-and-safety).
+5. The bridge publishes the reply. The server saves it and sends it to the app.
 
 If something fails, the bridge publishes an `error` instead. The app shows it, nothing is
 saved, and the user can try again. A message that is too long gets a normal reply that asks
@@ -69,8 +71,21 @@ System prompts are versioned files in `elyrii_ai/prompt/persona/` and
 
 Elyrii replies in French or in English, following the user's message.
 
-**No filter checks a reply before it is sent.** Safety depends on the prompt and on the
-adapter, which is why every adapter must pass the
+One safety net runs on every reply. `crisis_safety.py` looks for a risk of suicide or
+self-harm in the user's messages, in French and English. If it finds one and the reply gives
+no emergency number, it adds a fixed sentence with the numbers at the end:
+
+- After an earlier message at risk ("never mind, forget it"), it adds the numbers once, then
+  again only if the urge comes back.
+- It also covers the "too long" and "temporary error" messages.
+- It works on word patterns, so it misses veiled messages ("it all ends this weekend"). It
+  sometimes adds the numbers when nobody is in danger, for example to a question about a
+  news story.
+- Each addition is logged as a `crisis_line` metric, without the user or the text.
+
+**Nothing else checks a reply before it is sent.** The safety net never removes or corrects
+what the model wrote. Safety still depends on the prompt and on the adapter, and the
+behaviour gate scores the model without the safety net. This is why every adapter must pass the
 [behaviour gate](training.md#the-behaviour-gate) and a
 [release review](evaluation/release.md).
 
