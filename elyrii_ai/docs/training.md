@@ -7,8 +7,8 @@ invent a memory. The base model is not changed.
 
 | `BASE_MODEL` | Base model | Status |
 |---|---|---|
-| `mistral-7b` (default) | `mistralai/Mistral-7B-Instruct-v0.3` | What production serves |
-| `nemo` | `mistralai/Mistral-Nemo-Instruct-2407` (12B) | Under test, see [hardware profiles](training/hardware.md#mistral-nemo-12b-under-test) |
+| `mistral-7b` (default) | `mistralai/Mistral-7B-Instruct-v0.3` | Served until 28 December 2026 |
+| `nemo` | `mistralai/Mistral-Nemo-Instruct-2407` (12B) | What production serves, see [hardware profiles](training/hardware.md#mistral-nemo-12b) |
 
 `elyrii_ai/training/base_model.sh` holds the pinned revision and the memory settings of
 each one. An adapter only works with the base model it was trained on.

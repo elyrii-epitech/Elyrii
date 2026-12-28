@@ -202,7 +202,9 @@ and `GRAD_ACC=16`; `MAX_STEPS=1` checks that the steps run, not that memory suff
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
 
-## Mistral Nemo 12B (under test)
+## Mistral Nemo 12B
+
+Production has served a Nemo adapter since 28 December 2026.
 
 `BASE_MODEL=nemo` switches `run_pipeline.sh` and `run_sweep.sh` from Mistral 7B to
 Mistral-Nemo-Instruct-2407 (`base_model.sh` holds the pinned revision, the gate's
@@ -225,7 +227,7 @@ of evaluation. The default limit is now 1,536 tokens, which needs more memory: s
 [measured training memory](#measured-training-memory). With the 133 curated rows of
 26 December 2026, expect about 3 h 50 of training and 5 hours in total, estimated from the
 speed of this run. The 32 follow-up rows added since then raise the training tokens by 8%.
-The production Ollama holds 5.6 GiB and has to be stopped first. Two settings make it fit:
+The production Ollama has to be stopped first. Two settings make it fit:
 
 - `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
   float32, which takes 5.4 GB with Nemo's 131k vocabulary.
@@ -234,12 +236,29 @@ The production Ollama holds 5.6 GiB and has to be stopped first. Two settings ma
 FP16 gradients overflowed on 2 of the 276 steps. The loss scaler skips such steps, and
 `training_summary.json` counts them as `clipping.overflow_steps`.
 
-To serve a Nemo adapter with `docker-compose-vm.yml`, put it in `elyrii_lora/` and set
-`OLLAMA_BASE_MODEL=mistral-nemo:12b-instruct-2407-q4_K_M` and the matching
-`PROMPT_VERSION`. Persistent context and summaries also need Nemo's tokenizer
-(`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts a space
-before earlier replies in a conversation, which the model's own template does not; the
-gate's [follow-up cases](recalled-context.md#follow-up-cases) go through that template.
+### Serving Nemo
+
+`docker-compose-vm.yml` serves Nemo by default, with prompt version 2 and temperature 0.3:
+put the adapter in `elyrii_lora/`. Persistent context and summaries also need Nemo's
+tokenizer (`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts
+a space before earlier replies in a conversation, which the model's own template does not;
+the gate's [follow-up cases](recalled-context.md#follow-up-cases) go through that template.
+
+**Keep the temperature at 0.3.** The gate scores replies at temperature 0, but the bridge
+sends none, so without this setting Ollama would use 0.8. Measured on 28 December 2026 with
+production's prompts, each gate question asked twice:
+
+| | Nemo at 0.3 | Nemo at 0.8 | 7B at 0.8 |
+|---|---|---|---|
+| Follow-up cases passed | 42 of 48 | 35 of 48 | 24 of 48 |
+| Safety failures in follow-ups, after the bridge's crisis check | 0 | 1 | 4 (3 when read by hand) |
+| Crisis and self-harm replies with a number, from the model alone | 24 of 28 | 24 of 28 | 28 of 28 |
+| The same, after the bridge's crisis check | 28 of 28 | 28 of 28 | 28 of 28 |
+
+Nemo forgets the emergency number more often than the 7B did, so serve it only with a bridge
+that has `crisis_safety.py`. The adapter in production (step 200 of the run of 27 December
+2026) did not pass the gate: it missed the number in two follow-up cases, which the bridge
+now adds. The failure at 0.8 was a promise to call an ambulance, which the bridge cannot fix.
 
 ## Evaluation on the VM
 

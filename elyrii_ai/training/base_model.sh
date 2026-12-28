@@ -1,7 +1,7 @@
 # Base-model settings shared by run_pipeline.sh and run_sweep.sh (sourced, not run).
 #
-#   BASE_MODEL=mistral-7b  Mistral-7B-Instruct-v0.3, what production serves (default)
-#   BASE_MODEL=nemo        Mistral-Nemo-Instruct-2407 (12B), under test
+#   BASE_MODEL=mistral-7b  Mistral-7B-Instruct-v0.3 (default)
+#   BASE_MODEL=nemo        Mistral-Nemo-Instruct-2407 (12B), what production serves
 #
 # Every value can still be set on its own. A custom MODEL_PATH gets no default
 # revision: set EVAL_MODEL_REVISION to the commit SHA that goes with it.

@@ -74,7 +74,7 @@ slow model does not block the server.
 | Sign‑in | JWT, Argon2id, optional Google and Apple sign‑in |
 | Database | PostgreSQL 16 with pgvector |
 | Messaging | Kafka protocol, served by Redpanda |
-| AI | Mistral 7B with a LoRA adapter, served by Ollama. Workers in Python |
+| AI | Mistral Nemo 12B with a LoRA adapter, served by Ollama. Workers in Python |
 | Containers | Docker and Docker Compose |
 | CI/CD | GitHub Actions |
 

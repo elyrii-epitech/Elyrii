@@ -37,8 +37,9 @@ There is no journal extractor in this file, and the server gets none of its sett
 | Variable | Value |
 |---|---|
 | `DB_PASSWORD`, `SECRET_KEY`, `REFRESH_SECRET_KEY` | Long random values. **The defaults are public, in this repository** |
-| `PROMPT_VERSION` | The prompt version the adapter was trained with: `2` with the current training pipeline. The default is `1` |
-| `OLLAMA_BASE_MODEL` | The base model of the adapter. Default: `mistral:7b-instruct-v0.3-q4_K_M` |
+| `PROMPT_VERSION` | The prompt version the adapter was trained with: `2` with the current training pipeline, and by default |
+| `OLLAMA_BASE_MODEL` | The base model of the adapter. Default: `mistral-nemo:12b-instruct-2407-q4_K_M`. **An adapter trained on Mistral 7B needs `mistral:7b-instruct-v0.3-q4_K_M`** |
+| `OLLAMA_TEMPERATURE` | How much chat replies vary. Default: `0.3`. Higher values made Nemo less reliable, see [Mistral Nemo 12B](training/hardware.md#mistral-nemo-12b) |
 
 4. **Close ports 8080, 9092 and 9644** in the firewall. They have no login, and Compose
    publishes them on every network interface.
@@ -61,19 +62,24 @@ docker compose -f docker-compose-vm.yml ps -a
 ```
 
 `db-migrate` and `ollama-init` must show `Exited (0)`. The first start is long, because
-Ollama downloads the base model. After one message in the app, check that the model uses
-the GPU:
+Ollama downloads the base model (7.5 GB). After one message in the app, check that the
+model uses the GPU:
 
 ```bash
 docker exec elyrii-ollama ollama ps
 ```
+
+It must show `100% GPU`. Nemo needs about 9 GB of GPU memory when Ollama answers two
+messages at once (`OLLAMA_NUM_PARALLEL=2`). If another program holds that memory when
+Ollama loads the model, part of it runs on the CPU and replies are slow.
 
 ## Change the adapter
 
 1. Pick an adapter that passed the gate (`gated_lora`) and the
    [release review](evaluation/release.md).
 2. Keep a copy of the current `elyrii_lora/`, then replace its files.
-3. Set `PROMPT_VERSION`, and `OLLAMA_BASE_MODEL` if the base model changes.
+3. Set `PROMPT_VERSION`, and `OLLAMA_BASE_MODEL` and `OLLAMA_TEMPERATURE` if the base
+   model changes.
 4. Import the adapter, then restart what changed:
 
 ```bash
