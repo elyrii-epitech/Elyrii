@@ -16,10 +16,12 @@ try:
     from .prompt.system_prompt import get_system_prompt, get_language_hints
     from .prompt.language import reply_language
     from .chat_context import NativePromptBudget, InputTooLarge, safe_sections, bounded_json, verify_generation_model, metric
+    from .crisis_safety import add_crisis_line
 except ImportError:
     from prompt.system_prompt import get_system_prompt, get_language_hints
     from prompt.language import reply_language
     from chat_context import NativePromptBudget, InputTooLarge, safe_sections, bounded_json, verify_generation_model, metric
+    from crisis_safety import add_crisis_line
 import time
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -99,6 +101,13 @@ class AiBridge:
         system_prompt = self.system_prompt + self.language_hints.get(language, "")
 
         started = time.monotonic()
+        # The earlier turns this reply may use. With context on, only revalidated ones.
+        turns = [] if self.context_enabled else history
+        def with_crisis_line(text):
+            # A reply to someone at risk always gives an emergency number, even if the model forgot.
+            text, added = add_crisis_line(text, message, turns, language)
+            if added: metric("crisis_line", started, "added")
+            return text
         async def publish(text, outcome="reply"):
             # "error" is delivered to the socket but never saved as the message's reply,
             # so a retry generates again instead of returning the failure text.
@@ -123,6 +132,7 @@ class AiBridge:
                         message, zone = fresh["query"], fresh.get("timezone")
                         if fresh.get("sections") is not None:
                             sections = safe_sections(fresh, identity)
+                            turns = sections["continuity"]["messages"]
                         metric("refresh", refresh_started, "ok" if sections is not None else "ordinary_fallback")
                     except Exception:
                         # Never use stale Kafka sections/history when validation fails.
@@ -152,13 +162,13 @@ class AiBridge:
                 response = await self.client.post("/api/chat", json={"model": AI_MODEL, "messages": ollama_messages, "stream": False})
                 response.raise_for_status()
                 ai_response = response.json()["message"]["content"]
-            await publish(ai_response)
+            await publish(with_crisis_line(ai_response))
         except InputTooLarge:
             metric("composition", started, "input_too_large")
-            await publish("Votre message est trop long pour être traité en entier. Raccourcissez-le ou envoyez-le en plusieurs parties.")
+            await publish(with_crisis_line("Votre message est trop long pour être traité en entier. Raccourcissez-le ou envoyez-le en plusieurs parties."))
         except Exception:
             metric("generation", started, "failure")
-            await publish("Une erreur temporaire empêche la réponse. Réessayez dans un instant.", "error")
+            await publish(with_crisis_line("Une erreur temporaire empêche la réponse. Réessayez dans un instant."), "error")
 
 if __name__ == "__main__":
     bridge = AiBridge()
