@@ -2,7 +2,6 @@
 import copy
 import importlib.util
 import json
-import sys
 import unittest
 from unittest.mock import patch
 
@@ -12,10 +11,7 @@ if not MISSING:
     import torch
     from peft import LoraConfig, get_peft_model
     from transformers import GPT2Config, GPT2LMHeadModel
-    from elyrii_ai.training import evaluate
     from elyrii_ai.training.generation import GenerationSettings, TransformersBackend
-    from elyrii_ai.training.prompt_suite import load_test_prompts
-    from elyrii_ai.training.benchmark.build import ROOT
 
 
 @unittest.skipIf(MISSING, 'Optional evaluation dependencies missing: ' + ', '.join(MISSING))

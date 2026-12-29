@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from jsonschema import ValidationError
-from elyrii_ai.training.benchmark.build import ROOT, authored_cases
+from elyrii_ai.training.benchmark.build import ROOT
 from elyrii_ai.training.benchmark.overlap import audit, read_training, similarity
 from elyrii_ai.training.benchmark.validate import validate_cases, validate_suite, validate_calibration
 from elyrii_ai.training.prompt_suite import generation_messages, load_test_prompts

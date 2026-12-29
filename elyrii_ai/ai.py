@@ -1,5 +1,5 @@
 import requests
-from typing import Optional, List, Dict, Generator
+from typing import List, Dict, Generator
 import json
 
 

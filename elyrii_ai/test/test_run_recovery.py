@@ -3,7 +3,6 @@ import csv
 from dataclasses import replace
 import importlib.metadata
 import json
-from pathlib import Path
 from types import SimpleNamespace
 import struct
 import sys
@@ -13,7 +12,7 @@ from unittest.mock import patch
 from elyrii_ai.test import test_paired_generation as fixtures
 from elyrii_ai.training import evaluate, preflight
 from elyrii_ai.training.generation import generate_run
-from elyrii_ai.training.run_store import atomic_json, locked, read_journal, safe_error
+from elyrii_ai.training.run_store import atomic_json, locked, read_journal
 from elyrii_ai.training.scoring import score_saved_run, write_reports
 
 

@@ -3,7 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 import httpx
 from elyrii_ai.lora_runtime import inspect_adapter, load_bundle, serve_command, sha256
 from elyrii_ai.lora_evaluation import verify_loaded_adapter, generate

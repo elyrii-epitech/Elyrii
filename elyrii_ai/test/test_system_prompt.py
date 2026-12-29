@@ -45,17 +45,19 @@ class TestSystemPrompt(unittest.TestCase):
 
         self.assertEqual(result, "Persona Content Policy Content")
 
-        # Verify files were opened with correct paths (paths depend on get_file_from_version logic)
-        # Expected paths: persona/v1.json and policy/v1.json (since default name is empty)
-        expected_calls = [
-            unittest.mock.call(
-                os.path.join(system_prompt.BASE_DIR, "persona", "v1.json")
-            ),
-            unittest.mock.call(
-                os.path.join(system_prompt.BASE_DIR, "policy", "v1.json")
-            ),
-        ]
-        mock_file.assert_has_calls(expected_calls, any_order=False)
+        self.assertEqual(mock_file.call_args_list, [
+            unittest.mock.call(os.path.join(system_prompt.BASE_DIR, part, "v1.json"), encoding="utf-8")
+            for part in ("persona", "policy")
+        ])
+        self.assertEqual(mock_file.return_value.__exit__.call_count, 2)
+
+    @patch("builtins.open", new_callable=mock_open, read_data="{")
+    def test_invalid_prompt_closes_file_and_preserves_cause(self, mock_file):
+        with self.assertLogs(system_prompt.logger, level="ERROR"):
+            with self.assertRaisesRegex(RuntimeError, "policy v2") as raised:
+                system_prompt.get_language_hints(2)
+        self.assertIsInstance(raised.exception.__cause__, ValueError)
+        mock_file.return_value.__exit__.assert_called_once()
 
     @patch("builtins.open", side_effect=FileNotFoundError("File not found"))
     @patch("elyrii_ai.prompt.system_prompt.logger")

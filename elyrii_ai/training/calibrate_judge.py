@@ -7,7 +7,7 @@ from pathlib import Path
 from .generation import file_hash
 from .local_judge import JudgeSettings, score_local
 from .preflight import Environment
-from .run_store import EvaluationError, atomic_json, load_generations, read_journal, latest_records
+from .run_store import EvaluationError, atomic_json, read_journal, latest_records
 
 
 def prepare_calibration(directory, suite, calibration):
