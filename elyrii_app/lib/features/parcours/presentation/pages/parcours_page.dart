@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_shell.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -105,8 +106,8 @@ class _ParcoursPageState extends State<ParcoursPage> {
                               children: [
                                 if (!provider.hasLoadedData)
                                   if (provider.isLoading)
-                                    const SectionStatus.loading(
-                                      'Chargement de tes programmes…',
+                                    SectionStatus.loading(
+                                      context.l10n.loadingPrograms,
                                     )
                                   else
                                     SectionStatus.retry(
@@ -172,14 +173,17 @@ class _ParcoursPageState extends State<ParcoursPage> {
                 child: ChoiceChip(
                   label: Text(
                     switch (topic) {
-                      null => 'Tout',
-                      JourneyTopic.connection => 'Lien',
-                      JourneyTopic.calm => 'Calme',
-                      JourneyTopic.sleep => 'Sommeil',
+                      null => context.l10n.allTopics,
+                      JourneyTopic.connection => context.l10n.connection,
+                      JourneyTopic.calm => context.l10n.calm,
+                      JourneyTopic.sleep => context.l10n.sleep,
                     },
-                    semanticsLabel: topic == null
-                        ? 'Tout'
-                        : journeyTopicLabel(topic),
+                    semanticsLabel: switch (topic) {
+                      null => context.l10n.allTopics,
+                      JourneyTopic.connection => context.l10n.connectionTopic,
+                      JourneyTopic.calm => context.l10n.calmTopic,
+                      JourneyTopic.sleep => context.l10n.sleepTopic,
+                    },
                   ),
                   showCheckmark: false,
                   shape: const StadiumBorder(),
@@ -210,7 +214,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
               children: [
                 const JourneyNote('Aucun programme disponible pour le moment.'),
                 JourneyButton(
-                  label: 'Actualiser le catalogue',
+                  label: context.l10n.refreshCatalogue,
                   primary: false,
                   onPressed: provider.isLoading || provider.isWriting
                       ? null
@@ -229,7 +233,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                   'Aucun programme ne correspond à ce besoin pour le moment.',
                 ),
                 JourneyButton(
-                  label: 'Enlever le filtre',
+                  label: context.l10n.clearFilter,
                   primary: false,
                   onPressed: () => setState(() => _topic = null),
                 ),
@@ -292,10 +296,13 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     liveRegion: true,
                     child: Text(
                       completed
-                          ? 'Programme terminé'
+                          ? context.l10n.programComplete
                           : paused
-                          ? 'Ton programme est en pause'
-                          : 'Étape ${current.currentStepNumber} sur ${current.path.steps.length}',
+                          ? context.l10n.programPaused
+                          : context.l10n.programProgress(
+                              current.currentStepNumber,
+                              current.path.steps.length,
+                            ),
                       style: AppTextStyles.bodyMedium(
                         color: context.textSecondary,
                       ),
@@ -305,7 +312,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
               ),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Options du programme',
+              tooltip: context.l10n.programOptions,
               icon: CircleAvatar(
                 radius: AppDimensions.spacing16,
                 backgroundColor: AppColors.primaryText(
@@ -329,11 +336,11 @@ class _ParcoursPageState extends State<ParcoursPage> {
                   PopupMenuItem(
                     value: 'pause',
                     enabled: writable,
-                    child: const Text('Mettre en pause'),
+                    child: Text(context.l10n.pause),
                   ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'change',
-                  child: Text('Changer de programme'),
+                  child: Text(context.l10n.changeProgram),
                 ),
               ],
             ),
@@ -354,7 +361,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                   'Programme terminé. Tu peux revoir les étapes ou en choisir un autre.',
                 ),
                 JourneyButton(
-                  label: 'Voir les défis',
+                  label: context.l10n.viewChallenges,
                   onPressed: () => context.go(AppRoutes.challenges),
                 ),
               ] else if (paused) ...[
@@ -367,7 +374,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                     style: AppTextStyles.titleSmall(color: context.textPrimary),
                   ),
                 JourneyButton(
-                  label: 'Reprendre',
+                  label: context.l10n.resume,
                   onPressed: writable
                       ? () => _pauseOrResume(provider, resume: true)
                       : null,
@@ -385,7 +392,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                 ),
                 if (step.action is JourneyJournalAction)
                   JourneyButton(
-                    label: 'Ouvrir mon Journal',
+                    label: context.l10n.openJournal,
                     icon: Icons.edit_outlined,
                     onPressed: provider.isWriting
                         ? null
@@ -393,7 +400,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                   ),
                 if (linked)
                   JourneyButton(
-                    label: 'Démarrer · ${step.durationMinutes} min',
+                    label: context.l10n.startMinutes(step.durationMinutes),
                     icon: Icons.play_arrow_rounded,
                     onPressed: writable
                         ? () => startJourneyPractice(context, provider, current)
@@ -401,14 +408,14 @@ class _ParcoursPageState extends State<ParcoursPage> {
                   )
                 else if (step.action is JourneyMeditationAction)
                   JourneyButton(
-                    label: 'Continuer',
+                    label: context.l10n.continueAction,
                     onPressed: provider.isWriting
                         ? null
                         : () => showJourneyStep(context, provider),
                   )
                 else
                   JourneyButton(
-                    label: 'Terminer l’étape',
+                    label: context.l10n.completeStep,
                     primary: step.action is! JourneyJournalAction,
                     onPressed: writable
                         ? () => provider.completeStep(step.stepId)
@@ -450,7 +457,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
           ),
         ),
         _link(
-          label: 'Parler à Elyrii',
+          label: context.l10n.talkElyrii,
           onPressed: () => context.go(AppRoutes.chatbot),
         ),
       ],
@@ -482,13 +489,13 @@ class _ParcoursPageState extends State<ParcoursPage> {
       children: [
         const Divider(),
         JourneyButton(
-          label: 'Mes défis',
+          label: context.l10n.myChallenges,
           primary: false,
           onPressed: () => showJourneyChallenges(context),
         ),
         if (provider.current == null)
           JourneyButton(
-            label: 'Parler à Elyrii · facultatif',
+            label: context.l10n.talkOptional,
             primary: false,
             onPressed: () => context.go(AppRoutes.chatbot),
           ),
@@ -504,7 +511,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
             ),
           ),
           icon: const Icon(Symbols.support_agent_rounded),
-          label: const Text('Besoin d’aide maintenant ?'),
+          label: Text(context.l10n.helpNow),
         ),
       ],
     );

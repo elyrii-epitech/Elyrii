@@ -54,7 +54,9 @@ class _ThreadCard extends StatelessWidget {
               if (answer == null)
                 for (final reply in ThreadReply.values)
                   _SmallButton(
-                    label: threadReplyLabel(reply),
+                    label: reply == ThreadReply.ratherGood
+                        ? context.l10n.good
+                        : context.l10n.moodNeutral,
                     onTap: store.snapshot.isWriting
                         ? null
                         : () => store.answerThread(
@@ -63,7 +65,7 @@ class _ThreadCard extends StatelessWidget {
                           ),
                   ),
               _SmallButton(
-                label: 'J’en parle',
+                label: context.l10n.talkItOver,
                 plain: answer != null,
                 onTap: onChat,
               ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/config/mascot_3d_config.dart';
 import '../../../../core/config/mascot_animations.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -38,7 +39,7 @@ Future<void> showArrivalInfo(
           if (document != null) DocumentLink(document),
           const SizedBox(height: AppDimensions.spacing24),
           ArrivalButton(
-            label: 'Compris',
+            label: sheetContext.l10n.understood,
             onPressed: () => Navigator.pop(sheetContext),
           ),
         ],
@@ -49,7 +50,7 @@ Future<void> showArrivalInfo(
 
 void showArrivalSteps(BuildContext context) => showArrivalInfo(
   context,
-  'Configurer Elyrii',
+  context.l10n.setup,
   'Complète ton profil, choisis ton objectif, ton humeur et l’apparence d’Elyrii. Toutes les questions sont facultatives.',
 );
 
@@ -294,7 +295,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
             child: Row(
               children: [
                 GlassBarButton(
-                  tooltip: 'Retour',
+                  tooltip: context.l10n.back,
                   onPressed: widget.onBack,
                   icon: Icons.chevron_left_rounded,
                 ),
@@ -321,7 +322,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
                   ),
                 if (widget.onInfo != null)
                   GlassBarButton(
-                    tooltip: 'À propos de cette étape',
+                    tooltip: context.l10n.aboutStep,
                     onPressed: widget.onInfo!,
                     icon: Icons.info_outline_rounded,
                   ),
@@ -333,7 +334,7 @@ class _ArrivalFrameState extends State<ArrivalFrame>
     );
     final heroAction = widget.scene
         ? AccessibleAction(
-            label: 'Faire réagir Elyrii',
+            label: context.l10n.react,
             onPressed: _react,
             child: const SizedBox.expand(),
           )
@@ -605,8 +606,8 @@ class _ArrivalFieldState extends State<ArrivalField> {
         suffixIcon: widget.password
             ? IconButton(
                 tooltip: _visible
-                    ? 'Masquer le mot de passe'
-                    : 'Afficher le mot de passe',
+                    ? context.l10n.hidePassword
+                    : context.l10n.showPassword,
                 onPressed: () => setState(() => _visible = !_visible),
                 icon: Icon(
                   _visible

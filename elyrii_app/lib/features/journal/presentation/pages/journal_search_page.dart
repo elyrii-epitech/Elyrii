@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -37,6 +38,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
     final label = AppDates.format(
       DateTime(month.year, month.month),
       'MMMM yyyy',
+      locale: context.l10n.localeName,
     );
     return '${label[0].toUpperCase()}${label.substring(1)}';
   }
@@ -48,12 +50,12 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
     };
     final picked = await showJournalSheet<(CivilMonth?,)>(
       context,
-      title: 'Quel mois ?',
+      title: context.l10n.whichMonth,
       child: Builder(
         builder: (sheet) => JournalRowGroup(
           children: [
             JournalRow(
-              label: 'Tous les mois',
+              label: sheet.l10n.allMonths,
               onTap: () => Navigator.of(sheet).pop((null,)),
             ),
             for (final month in months)
@@ -120,7 +122,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                     height:
                         JournalBar.heightOf(context) - AppDimensions.spacing6,
                     child: Semantics(
-                      label: 'Rechercher une note',
+                      label: context.l10n.searchNote,
                       child: TextField(
                         controller: _query,
                         autofocus: provider.entries.isNotEmpty,
@@ -134,13 +136,13 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                         decoration: InputDecoration(
                           hintText:
                               MediaQuery.textScalerOf(context).scale(16) >= 32
-                              ? 'Mot clé'
-                              : 'Rechercher',
+                              ? context.l10n.keyword
+                              : context.l10n.search,
                           hintMaxLines: 1,
                           suffixIcon: _query.text.isEmpty
                               ? null
                               : IconButton(
-                                  tooltip: 'Effacer la recherche',
+                                  tooltip: context.l10n.clearSearch,
                                   onPressed: () => setState(_query.clear),
                                   icon: const Icon(
                                     Icons.cancel_rounded,
@@ -178,7 +180,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                 ),
                 if (compact)
                   IconButton(
-                    tooltip: 'Annuler',
+                    tooltip: context.l10n.cancel,
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),
                   )
@@ -190,7 +192,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
                       backgroundColor: Colors.transparent,
                       textStyle: AppTextStyles.journalLine(),
                     ),
-                    child: const Text('Annuler'),
+                    child: Text(context.l10n.cancel),
                   ),
               ],
             ),
@@ -222,7 +224,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
           children: [
             Flexible(
               child: Text(
-                _month == null ? 'Tous les mois' : _monthName(_month!),
+                _month == null ? context.l10n.allMonths : _monthName(_month!),
                 style: AppTextStyles.pillLabel(color: context.textPrimary),
               ),
             ),
@@ -248,9 +250,11 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
       liveRegion: true,
       child: Text(
         [
-          '$count ${count == 1 ? 'note' : 'notes'}${query.isEmpty ? '' : ' pour « $query »'}',
+          query.isEmpty
+              ? context.l10n.noteCount(count)
+              : context.l10n.searchResult(context.l10n.noteCount(count), query),
           if (provider.hasMore)
-            'Parmi les ${provider.entries.length} notes chargées.',
+            context.l10n.loadedNotes(provider.entries.length),
         ].join('\n'),
         style: AppTextStyles.bodySmall(color: context.textTertiary),
       ),
@@ -291,7 +295,7 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
         const SizedBox(height: AppDimensions.spacing12),
         if (count == 0)
           if (provider.isLoading)
-            const SectionStatus.loading('Chargement des notes…')
+            SectionStatus.loading(context.l10n.loadingNotes)
           else if (provider.error case final error?)
             SectionStatus.retry(error, onRetry: provider.loadEntries)
           else if (provider.entries.isEmpty)
@@ -353,7 +357,9 @@ class _JournalSearchPageState extends State<JournalSearchPage> {
     return Semantics(
       button: true,
       selected: on,
-      label: 'Filtrer les notes ${mood.label.toLowerCase()}',
+      label: context.l10n.filterMood(
+        mood.localizedLabel(context).toLowerCase(),
+      ),
       excludeSemantics: true,
       onTap: toggle,
       child: InkWell(

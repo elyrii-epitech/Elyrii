@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../meditation_practices.dart';
@@ -32,7 +33,7 @@ class MeditationPracticePreview extends StatelessWidget {
               scopesRoute: true,
               namesRoute: true,
               explicitChildNodes: true,
-              label: practice.title,
+              label: practice.localizedTitle(context),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(AppDimensions.spacing24),
                 child: Column(
@@ -49,7 +50,7 @@ class MeditationPracticePreview extends StatelessWidget {
                         ),
                         const Spacer(),
                         IconButton(
-                          tooltip: "Fermer l'aperçu",
+                          tooltip: context.l10n.closePreview,
                           onPressed: () => Navigator.of(context).pop(false),
                           style: IconButton.styleFrom(
                             backgroundColor: Colors.white.withValues(
@@ -69,7 +70,7 @@ class MeditationPracticePreview extends StatelessWidget {
                     ),
                     const SizedBox(height: AppDimensions.spacing20),
                     Text(
-                      practice.title,
+                      practice.localizedTitle(context),
                       style: AppTextStyles.titleLarge(color: Colors.white),
                     ),
                     const SizedBox(height: AppDimensions.spacing8),
@@ -109,7 +110,7 @@ class MeditationPracticePreview extends StatelessWidget {
                         fill: 1,
                         size: AppDimensions.iconSm,
                       ),
-                      label: Text('Commencer · $duration min'),
+                      label: Text(context.l10n.beginMinutes(duration)),
                     ),
                   ],
                 ),

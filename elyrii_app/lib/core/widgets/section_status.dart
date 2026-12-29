@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../localization/localization.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_text_styles.dart';
@@ -121,7 +122,7 @@ class SectionStatus extends StatelessWidget {
                   Icons.refresh_rounded,
                   size: AppDimensions.iconSm,
                 ),
-                label: const Text('Réessayer'),
+                label: Text(context.l10n.retry),
               ),
           ],
         ),

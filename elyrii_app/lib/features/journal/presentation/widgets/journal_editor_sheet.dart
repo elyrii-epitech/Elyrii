@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/config/mascot_animations.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -72,7 +73,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
   bool _needsContent = false;
   bool get _saved =>
       !_hasChanges && (widget.entry != null || _createdEntryId != null);
-  String get _doneLabel => _saved ? 'Terminé' : 'Enregistrer';
+  String get _doneLabel => _saved ? context.l10n.done : context.l10n.save;
   late final String? _draftOwner;
   bool get _sameAccount => mounted && widget.provider.owner == _draftOwner;
   bool get _isNew => widget.entry == null;
@@ -334,7 +335,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
         incomplete || (_saveFailed && _localRevision == _revision);
     final result = await showAppDialog<String>(
       context: context,
-      title: 'Modifications non enregistrées',
+      title: context.l10n.unsaved,
       child: Text(
         incomplete
             ? 'Cette note n’a pas encore de texte. Garder un brouillon sur cet appareil ?'
@@ -344,16 +345,16 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
       ),
       actions: [
         AppDialogAction(
-          label: 'Annuler',
+          label: context.l10n.cancel,
           onPressed: () => Navigator.pop(context, 'cancel'),
         ),
         AppDialogAction(
-          label: 'Abandonner les modifications',
+          label: context.l10n.discard,
           isDestructive: true,
           onPressed: () => Navigator.pop(context, 'discard'),
         ),
         AppDialogAction(
-          label: keepLocal ? 'Garder le brouillon' : 'Enregistrer',
+          label: keepLocal ? context.l10n.keepDraft : context.l10n.save,
           isDefault: true,
           onPressed: () => Navigator.pop(context, 'save'),
         ),
@@ -487,7 +488,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Réduire la note',
+                    tooltip: context.l10n.minimizeNote,
                     onPressed: _close,
                     style: IconButton.styleFrom(
                       foregroundColor: context.textPrimary,
@@ -547,7 +548,7 @@ class _JournalEditorSheetState extends State<JournalEditorSheet> {
                 scopesRoute: true,
                 namesRoute: true,
                 explicitChildNodes: true,
-                label: 'Écrire dans le journal',
+                label: context.l10n.writeJournal,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     AppDimensions.spacing20,

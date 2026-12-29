@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../core/localization/localization.dart';
 import '../../core/widgets/glass_bubble_button.dart';
 import '../../core/widgets/glass_navigation_bar.dart';
 import '../../core/theme/app_dimensions.dart';
@@ -33,12 +34,32 @@ class AppShell extends StatelessWidget {
     ),
   );
 
-  static const _navItems = <GlassNavItem>[
-    GlassNavItem(icon: Symbols.home_rounded, label: 'Accueil', index: 0),
-    GlassNavItem(icon: Symbols.yard_rounded, label: 'Défis', index: 1),
-    GlassNavItem(icon: Symbols.book_2_rounded, label: 'Journal', index: 2),
-    GlassNavItem(icon: Symbols.spa_rounded, label: 'Méditer', index: 3),
-    GlassNavItem(icon: Icons.route_rounded, label: 'Coach', index: 4),
+  static List<GlassNavItem> _navItems(BuildContext context) => <GlassNavItem>[
+    GlassNavItem(
+      icon: Symbols.home_rounded,
+      label: context.l10n.home,
+      index: 0,
+    ),
+    GlassNavItem(
+      icon: Symbols.yard_rounded,
+      label: context.l10n.challenges,
+      index: 1,
+    ),
+    GlassNavItem(
+      icon: Symbols.book_2_rounded,
+      label: context.l10n.journal,
+      index: 2,
+    ),
+    GlassNavItem(
+      icon: Symbols.spa_rounded,
+      label: context.l10n.meditate,
+      index: 3,
+    ),
+    GlassNavItem(
+      icon: Icons.route_rounded,
+      label: context.l10n.coach,
+      index: 4,
+    ),
   ];
 
   void _onTabSelected(int index) {
@@ -50,11 +71,11 @@ class AppShell extends StatelessWidget {
   }
 
   Widget _accessibleDock(BuildContext context, int currentIndex, bool dark) {
-    const items = [
-      ..._navItems,
+    final items = [
+      ..._navItems(context),
       GlassNavItem(
         icon: Icons.chat_bubble_rounded,
-        label: 'Chat Elyrii',
+        label: context.l10n.chat,
         index: 5,
       ),
     ];
@@ -172,7 +193,7 @@ class AppShell extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: GlassNavigationBar(
-                                  items: _navItems,
+                                  items: _navItems(context),
                                   currentIndex: currentIndex < 5
                                       ? currentIndex
                                       : -1,
@@ -187,7 +208,7 @@ class AppShell extends StatelessWidget {
                                 size: AppDimensions.dockHeight,
                                 isDark: isDark,
                                 isSelected: currentIndex == 5,
-                                tooltip: 'Chat Elyrii',
+                                tooltip: context.l10n.chat,
                                 child: _chatIcon(AppDimensions.dockAvatar),
                               ),
                             ],

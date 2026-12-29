@@ -171,6 +171,44 @@ void main() {
     );
   });
 
+  test('one typing turn per uninterrupted batch of replies, scoped to a conversation', () async {
+    final connection = _Connection();
+    final history = ChatHistoryService(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    final chat = ChatbotProvider(
+      storage: _Storage(),
+      initialOwner: _Storage.owner,
+      history: history,
+      connector: (uri, {token}) async => connection,
+    );
+    addTearDown(() async {
+      chat.dispose();
+      await chat.flushed;
+      await history.close();
+    });
+    await chat.ready;
+    await chat.sendMessage('First');
+    final firstSession = chat.activeSessionId!;
+    expect(chat.typingTurn, 0);
+    await chat.sendMessage('Overlapping');
+    expect(chat.typingTurn, 0);
+    connection.reply(connection.sent[1], 'Reply 2');
+    expect(chat.isTyping, isTrue);
+    expect(chat.typingTurn, 0);
+    connection.reply(connection.sent[0], 'Reply 1');
+    expect(chat.isTyping, isFalse);
+    await chat.sendMessage('Next');
+    expect(chat.typingTurn, 1);
+    await chat.startNewConversation();
+    await chat.sendMessage('Another session');
+    expect(chat.typingTurn, 0);
+    expect(await chat.loadSession(firstSession), isTrue);
+    expect(chat.isTyping, isTrue);
+    expect(chat.typingTurn, 1);
+  });
+
   test('a disconnect fails all pending messages in one view update', () async {
     final connection = _Connection();
     final history = ChatHistoryService(

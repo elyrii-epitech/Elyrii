@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../design_system/haptics/elyrii_haptics.dart';
 import '../glass/elyrii_glass_surface.dart';
+import '../localization/localization.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_motion.dart';
@@ -78,7 +79,7 @@ class _GlassNavItemView extends StatelessWidget {
     final color = isSelected ? tint : label;
     return Pressable(
       selected: isSelected,
-      label: 'Onglet ${item.label}, ${item.index + 1} sur $totalItems',
+      label: context.l10n.tabPosition(item.label, item.index + 1, totalItems),
       onPressed: () => onItemSelected(item.index),
       haptic: ElyriiHaptics.selection,
       duration: AppMotion.dockPress,

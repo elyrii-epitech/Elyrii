@@ -95,7 +95,7 @@ class _DressingState extends State<_Dressing> {
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(accessory.name),
+          title: Text(_accessoryName(context, accessory)),
           content: Text(
             'Encore ${accessory.remainingChallenges(count)} défis pour le débloquer.',
           ),
@@ -144,12 +144,12 @@ class _DressingState extends State<_Dressing> {
               horizontal: AppDimensions.spacing12,
             ),
             child: _SheetHeader(
-              'Apparence d’Elyrii',
+              context.l10n.mascotAppearance,
               closeEnabled: !_saving,
               trailing: TextButton(
                 key: const ValueKey('save_mascot_look'),
                 onPressed: _saving || !known ? null : _save,
-                child: Text(_saving ? '…' : 'Enregistrer'),
+                child: Text(_saving ? '…' : context.l10n.save),
               ),
             ),
           ),
@@ -161,10 +161,10 @@ class _DressingState extends State<_Dressing> {
               AppDimensions.spacing4,
             ),
             child: ProfileSegments<_DressingTab>(
-              options: const {
-                _DressingTab.colors: 'Couleurs',
-                _DressingTab.accessories: 'Accessoires',
-                _DressingTab.decor: 'Décor',
+              options: {
+                _DressingTab.colors: context.l10n.colors,
+                _DressingTab.accessories: context.l10n.accessories,
+                _DressingTab.decor: context.l10n.decor,
               },
               selected: _tab,
               onChanged: (tab) {
@@ -238,7 +238,7 @@ class _DressingState extends State<_Dressing> {
                     child: Semantics(
                       selected: theme.id == _draft.themeId,
                       child: AccessibleAction(
-                        label: theme.name,
+                        label: theme.localizedName(context),
                         onPressed: () => _edit(
                           _draft.copyWith(
                             themeId: theme.id,
@@ -272,7 +272,7 @@ class _DressingState extends State<_Dressing> {
                             ),
                             const SizedBox(height: AppDimensions.spacing8),
                             Text(
-                              theme.name,
+                              theme.localizedName(context),
                               textAlign: TextAlign.center,
                               style: AppTextStyles.moodLabelSelected(
                                 color: context.textPrimary,
@@ -302,9 +302,9 @@ class _DressingState extends State<_Dressing> {
                   padding: const EdgeInsets.all(AppDimensions.spacing2),
                   child: AccessibleAction(
                     label: switch (finish) {
-                      MascotFinish.velours => 'Velours',
-                      MascotFinish.satin => 'Satin',
-                      MascotFinish.porcelain => 'Porcelaine',
+                      MascotFinish.velours => context.l10n.velvet,
+                      MascotFinish.satin => context.l10n.satin,
+                      MascotFinish.porcelain => context.l10n.porcelain,
                     },
                     onPressed: () => _edit(
                       _draft.copyWith(
@@ -331,9 +331,9 @@ class _DressingState extends State<_Dressing> {
                       ),
                       child: Text(
                         switch (finish) {
-                          MascotFinish.velours => 'Velours',
-                          MascotFinish.satin => 'Satin',
-                          MascotFinish.porcelain => 'Porcelaine',
+                          MascotFinish.velours => context.l10n.velvet,
+                          MascotFinish.satin => context.l10n.satin,
+                          MascotFinish.porcelain => context.l10n.porcelain,
                         },
                         style: AppTextStyles.labelMedium(
                           color: context.textPrimary,
@@ -348,7 +348,7 @@ class _DressingState extends State<_Dressing> {
         ),
         const SizedBox(height: AppDimensions.spacing12),
         _SmallButton(
-          label: 'Rétablir l’apparence d’origine',
+          label: context.l10n.restoreAppearance,
           plain: true,
           onTap: () => _edit(MascotModel.defaultMascot()),
         ),
@@ -359,10 +359,10 @@ class _DressingState extends State<_Dressing> {
   Widget _accessories(BuildContext context, int count, bool known) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final slots = [
-      ('Tête', Symbols.face_rounded),
-      ('Visage', Symbols.sentiment_satisfied_rounded),
-      ('Cou', Symbols.styler_rounded),
-      ('Dos', Symbols.backpack_rounded),
+      ('Tête', context.l10n.head, Symbols.face_rounded),
+      ('Visage', context.l10n.face, Symbols.sentiment_satisfied_rounded),
+      ('Cou', context.l10n.neck, Symbols.styler_rounded),
+      ('Dos', context.l10n.backSlot, Symbols.backpack_rounded),
     ];
     final available = MascotAccessories.progression.where(
       (item) => item.category == _slot,
@@ -378,13 +378,13 @@ class _DressingState extends State<_Dressing> {
       children: [
         Row(
           children: [
-            for (final (name, icon) in slots)
+            for (final (slot, name, icon) in slots)
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(AppDimensions.spacing4),
                   child: AccessibleAction(
                     label: name,
-                    onPressed: () => setState(() => _slot = name),
+                    onPressed: () => setState(() => _slot = slot),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         vertical: AppDimensions.spacing8,
@@ -397,7 +397,7 @@ class _DressingState extends State<_Dressing> {
                           AppDimensions.radius18,
                         ),
                         border: Border.all(
-                          color: _slot == name
+                          color: _slot == slot
                               ? AppColors.primaryText(dark)
                               : Colors.transparent,
                           width: 1.5,
@@ -441,8 +441,12 @@ class _DressingState extends State<_Dressing> {
                     child: Semantics(
                       selected: _draft.equippedCosmetics.contains(item.id),
                       child: AccessibleAction(
-                        label:
-                            '${item.name}${known && _isAccessoryLocked(item, count) ? ', ${item.requiredChallenges} défis' : ''}',
+                        label: known && _isAccessoryLocked(item, count)
+                            ? context.l10n.lockedAccessory(
+                                _accessoryName(context, item),
+                                item.requiredChallenges,
+                              )
+                            : _accessoryName(context, item),
                         onPressed: known
                             ? () => _chooseAccessory(item, count)
                             : null,
@@ -518,7 +522,7 @@ class _DressingState extends State<_Dressing> {
                               !known
                                   ? '…'
                                   : !_isAccessoryLocked(item, count)
-                                  ? item.name
+                                  ? _accessoryName(context, item)
                                   : '${item.requiredChallenges} défis',
                               textAlign: TextAlign.center,
                               style: AppTextStyles.moodLabelSelected(
@@ -577,8 +581,12 @@ class _DressingState extends State<_Dressing> {
                 child: Semantics(
                   selected: _decor == decor,
                   child: AccessibleAction(
-                    label:
-                        '${MascotDecorRules.labelOf(decor)}${known && !MascotDecorRules.isUnlocked(decor, count) ? ', 10 fleurs' : ''}',
+                    label: known && !MascotDecorRules.isUnlocked(decor, count)
+                        ? context.l10n.lockedDecor(
+                            decor.localizedName(context),
+                            MascotDecorRules.requiredChallenges(decor),
+                          )
+                        : decor.localizedName(context),
                     onPressed: !known
                         ? null
                         : () {
@@ -638,7 +646,7 @@ class _DressingState extends State<_Dressing> {
                               spacing: AppDimensions.spacing8,
                               children: [
                                 Text(
-                                  MascotDecorRules.labelOf(decor),
+                                  decor.localizedName(context),
                                   style: AppTextStyles.labelMedium(
                                     color: context.textPrimary,
                                   ),
@@ -694,3 +702,23 @@ class _PalettePainter extends CustomPainter {
   @override
   bool shouldRepaint(_PalettePainter old) => old.colors != colors;
 }
+
+String _accessoryName(BuildContext context, MascotAccessory item) =>
+    switch (item.id) {
+      'beret' => context.l10n.accessoryBeret,
+      'beanie' => context.l10n.accessoryBeanie,
+      'flower_crown' => context.l10n.accessoryFlowerCrown,
+      'star_crown' => context.l10n.accessoryStarCrown,
+      'moon_pin' => context.l10n.accessoryMoonPin,
+      'graduate_cap' => context.l10n.accessoryGraduateCap,
+      'laurel_crown' => context.l10n.accessoryLaurelCrown,
+      'round_glasses' => context.l10n.accessoryRoundGlasses,
+      'headphones' => context.l10n.accessoryHeadphones,
+      'sleep_mask' => context.l10n.accessorySleepMask,
+      'cheek_sparkle' => context.l10n.accessoryCheekSparkle,
+      'cozy_scarf' => context.l10n.accessoryCozyScarf,
+      'bow_tie' => context.l10n.accessoryBowTie,
+      'leaf_pendant' => context.l10n.accessoryLeafPendant,
+      'mini_backpack' => context.l10n.accessoryMiniBackpack,
+      _ => item.name,
+    };

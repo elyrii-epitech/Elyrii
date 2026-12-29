@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/avatar_options.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -99,7 +100,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         AccessibleAction(
-                                          label: 'Modifier mon avatar',
+                                          label: context.l10n.editAvatar,
                                           onPressed: _savingAvatar
                                               ? null
                                               : _avatar,
@@ -174,8 +175,8 @@ class _ProfilePageState extends State<ProfilePage> {
                           bottomPadding: safe.bottom + AppDimensions.spacing32,
                           child: profile == null
                               ? user.error == null
-                                    ? const SectionStatus.loading(
-                                        'Chargement du profil…',
+                                    ? SectionStatus.loading(
+                                        context.l10n.profileLoading,
                                       )
                                     : SectionStatus.retry(
                                         user.error!,
@@ -188,7 +189,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ProfileGroup(
                                       children: [
                                         ProfileRow(
-                                          title: 'Modifier mon profil',
+                                          title: context.l10n.editProfile,
                                           icon: Icons.person_rounded,
                                           color: AppColors.violet(dark),
                                           onTap: () => context.push(
@@ -196,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                           ),
                                         ),
                                         ProfileRow(
-                                          title: 'Réglages',
+                                          title: context.l10n.settings,
                                           icon: Icons.settings_rounded,
                                           color: AppColors.violet(dark),
                                           onTap: () =>
@@ -220,7 +221,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: Center(
                       child: GlassBarButton(
                         icon: Icons.chevron_left_rounded,
-                        tooltip: 'Retour',
+                        tooltip: context.l10n.back,
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                     ),

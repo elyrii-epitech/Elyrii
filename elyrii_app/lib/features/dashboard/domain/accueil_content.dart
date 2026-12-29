@@ -61,8 +61,20 @@ final class OpenReviews extends AccueilAction {
   const OpenReviews();
 }
 
+enum AnswerLabel {
+  talkElyrii,
+  breatheOne,
+  writeLines,
+  talk,
+  breatheTwo,
+  recordMoment,
+  breathe,
+  contactSomeone,
+  writeNote,
+}
+
 class AccueilAnswerAction {
-  final String label;
+  final AnswerLabel label;
   final AccueilAction action;
   final bool filled;
   final IconData icon;
@@ -89,8 +101,6 @@ class AccueilAnswer {
   });
 }
 
-const helpLine = 'Besoin d\'aide maintenant · 3114, gratuit, jour et nuit';
-
 const contactShareText = 'Je pensais à toi.';
 
 AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
@@ -103,13 +113,13 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         body: 'Tu peux discuter avec Elyrii ou essayer un exercice de respiration.',
         actions: [
           AccueilAnswerAction(
-            label: 'Parler à Elyrii',
+            label: AnswerLabel.talkElyrii,
             action: OpenChat(),
             filled: true,
             icon: Symbols.chat_bubble_rounded,
           ),
           AccueilAnswerAction(
-            label: 'Respirer 1 min',
+            label: AnswerLabel.breatheOne,
             action: Breathe(Duration(minutes: 1)),
             filled: false,
             icon: Symbols.air_rounded,
@@ -123,13 +133,13 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         title: 'Merci de me le dire.',
         actions: [
           AccueilAnswerAction(
-            label: 'Écrire 3 lignes',
+            label: AnswerLabel.writeLines,
             action: WriteJournal('Ce qui me préoccupe'),
             filled: true,
             icon: Symbols.edit_rounded,
           ),
           AccueilAnswerAction(
-            label: 'En parler',
+            label: AnswerLabel.talk,
             action: OpenChat(),
             filled: false,
             icon: Symbols.chat_bubble_rounded,
@@ -143,7 +153,7 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         body: 'Essaie un exercice de respiration de 2 min.',
         actions: [
           AccueilAnswerAction(
-            label: 'Respirer 2 min',
+            label: AnswerLabel.breatheTwo,
             action: Breathe(Duration(minutes: 2)),
             filled: true,
             icon: Symbols.air_rounded,
@@ -156,13 +166,13 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         body: 'Note ce qui t’a marqué aujourd’hui.',
         actions: [
           AccueilAnswerAction(
-            label: 'Noter un bon moment',
+            label: AnswerLabel.recordMoment,
             action: WriteJournal(gratitudePrompt),
             filled: true,
             icon: Symbols.edit_rounded,
           ),
           AccueilAnswerAction(
-            label: 'Respirer',
+            label: AnswerLabel.breathe,
             action: Breathe(Duration(minutes: 2)),
             filled: false,
             icon: Symbols.air_rounded,
@@ -175,13 +185,13 @@ AccueilAnswer answerForMood(MoodType? mood, DateTime now) {
         body: 'Partage un peu de cette énergie avec quelqu’un.',
         actions: [
           AccueilAnswerAction(
-            label: 'Écrire à un proche',
+            label: AnswerLabel.contactSomeone,
             action: ContactSomeone(),
             filled: true,
             icon: Symbols.favorite_rounded,
           ),
           AccueilAnswerAction(
-            label: 'Écrire une note',
+            label: AnswerLabel.writeNote,
             action: WriteJournal(positiveDayPrompt),
             filled: false,
             icon: Symbols.edit_rounded,
@@ -310,11 +320,6 @@ class AccueilThread {
 }
 
 const threadQuestion = 'Comment tu te sens depuis ?';
-
-String threadReplyLabel(ThreadReply reply) => switch (reply) {
-  ThreadReply.ratherGood => 'Plutôt bien',
-  ThreadReply.notGreat => 'Bof',
-};
 
 String threadReplyLine(ThreadReply reply) => switch (reply) {
   ThreadReply.ratherGood => 'Tant mieux.',

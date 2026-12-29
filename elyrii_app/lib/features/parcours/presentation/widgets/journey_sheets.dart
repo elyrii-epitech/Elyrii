@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -58,7 +59,7 @@ Future<void> showJourneyPicker(
   JourneyProvider provider,
 ) => showJourneySheet<void>(
   context,
-  title: 'Changer de programme',
+  title: context.l10n.changeProgram,
   child: AnimatedBuilder(
     animation: provider,
     builder: (context, _) => Column(
@@ -186,11 +187,11 @@ class _JourneyDetailState extends State<_JourneyDetail> {
               ),
             ),
             JourneyButton(
-              label: 'Confirmer le changement',
+              label: context.l10n.confirmChange,
               onPressed: canChoose ? _choose : null,
             ),
             JourneyButton(
-              label: 'Garder mon programme',
+              label: context.l10n.keepProgram,
               primary: false,
               onPressed: provider.isWriting
                   ? null
@@ -199,10 +200,12 @@ class _JourneyDetailState extends State<_JourneyDetail> {
           ] else
             JourneyButton(
               label: alreadyChosen
-                  ? 'Programme déjà choisi'
+                  ? context.l10n.programChosen
                   : current == null && linkedPractice(path.steps.first) != null
-                  ? 'Choisir et commencer · ${path.steps.first.durationMinutes} min'
-                  : 'Choisir ce programme',
+                  ? context.l10n.selectAndStart(
+                      path.steps.first.durationMinutes,
+                    )
+                  : context.l10n.selectProgram,
               onPressed: !canChoose
                   ? null
                   : () {
@@ -223,7 +226,7 @@ Future<void> showJourneySteps(BuildContext context, JourneyProvider provider) {
   final enrollmentId = provider.current?.enrollmentId;
   return showJourneySheet<void>(
     context,
-    title: 'Les étapes du programme',
+    title: context.l10n.programSteps,
     child: AnimatedBuilder(
       animation: provider,
       builder: (context, _) {
@@ -308,7 +311,7 @@ Future<void> showJourneyStep(BuildContext context, JourneyProvider provider) {
   if (current == null || step == null) return Future.value();
   return showJourneySheet<void>(
     context,
-    title: 'L’étape du programme',
+    title: context.l10n.programStep,
     child: _JourneyStepSheet(
       provider: provider,
       enrollmentId: current.enrollmentId,
@@ -404,11 +407,11 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
       final enabled = _sameStep && provider.canWrite && !_launching;
       final canLaunch = enabled;
       final actionLabel = switch (step.action) {
-        JourneyJournalAction() => 'Ouvrir mon Journal',
+        JourneyJournalAction() => context.l10n.openJournal,
         JourneyMeditationAction() =>
           linkedPractice(step) == null
-              ? 'Ouvrir Méditer'
-              : 'Démarrer · ${step.durationMinutes} min',
+              ? context.l10n.openMeditation
+              : context.l10n.startMinutes(step.durationMinutes),
         JourneyNoAction() => null,
       };
       return Column(
@@ -453,11 +456,11 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
             ),
           if (!done && linkedPractice(step) == null)
             JourneyButton(
-              label: 'Terminer l’étape',
+              label: context.l10n.completeStep,
               onPressed: enabled ? _complete : null,
             ),
           JourneyButton(
-            label: done ? 'Fermer' : 'Continuer plus tard',
+            label: done ? context.l10n.close : context.l10n.continueLater,
             primary: false,
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -470,7 +473,7 @@ class _JourneyStepSheetState extends State<_JourneyStepSheet> {
 Future<void> showJourneyChallenges(BuildContext context) =>
     showJourneySheet<void>(
       context,
-      title: 'Mes défis',
+      title: context.l10n.myChallenges,
       child: ChallengeCollection(
         provider: context.read<GamificationProvider>(),
       ),
@@ -478,7 +481,7 @@ Future<void> showJourneyChallenges(BuildContext context) =>
 
 Future<void> showJourneyHelp(BuildContext context) => showJourneySheet<void>(
   context,
-  title: 'Besoin d’aide maintenant ?',
+  title: context.l10n.helpNow,
   child: const _JourneyHelp(),
 );
 
@@ -510,12 +513,15 @@ class _JourneyHelpState extends State<_JourneyHelp> {
       const JourneyNote(
         'En France, le 3114 est le numéro national de prévention du suicide. Il est gratuit et accessible 24 h/24, 7 j/7.',
       ),
-      JourneyButton(label: 'Appeler le 3114', onPressed: () => _call('3114')),
+      JourneyButton(
+        label: context.l10n.callSupport,
+        onPressed: () => _call('3114'),
+      ),
       const JourneyNote(
         'En cas de danger immédiat, contacte les urgences au 112, dans l’Union européenne.',
       ),
       JourneyButton(
-        label: 'Appeler les urgences · 112',
+        label: context.l10n.callEmergency,
         primary: false,
         onPressed: () => _call('112'),
       ),

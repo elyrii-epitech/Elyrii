@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/config/mascot_3d_config.dart';
 import '../../../../core/config/mascot_animations.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -32,7 +33,8 @@ class MeditationSessionView extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final exercise = controller.selectedExercise!;
     final title =
-        MeditationPractice.forId(exercise.id)?.title ?? exercise.title;
+        MeditationPractice.forId(exercise.id)?.localizedTitle(context) ??
+        exercise.title;
     final titleStyle = AppTextStyles.titleSmall(color: context.textPrimary);
     // Keep pause, sound and exit pinned. Let the title scroll with the
     // exercise if it would otherwise be cropped by those controls.
@@ -75,18 +77,25 @@ class MeditationSessionView extends StatelessWidget {
             child: FittedBox(fit: BoxFit.scaleDown, child: circle),
           )
         : circle;
+    final guidance = controller.isGuidedPractice
+        ? controller.currentGuidanceStep.localized(context.l10n)
+        : null;
     final type = controller.selectedBreathingType;
     final free = type == null || controller.isBreathingRecovery;
     final paused = controller.isPaused || controller.isFinished;
     final phase = controller.isFinished
-        ? 'Séance terminée'
+        ? context.l10n.finished
         : paused
-        ? 'En pause'
+        ? context.l10n.paused
         : free
-        ? 'Observe'
-        : meditationPhaseLabel(type.phases, controller.currentPhaseIndex);
+        ? context.l10n.observe
+        : meditationPhaseLabel(
+            context,
+            type.phases,
+            controller.currentPhaseIndex,
+          );
     final count = free
-        ? 'Ton souffle'
+        ? context.l10n.breath
         : '${controller.phaseSecondsRemaining} s';
     final totalCycles = type == null
         ? 0
@@ -115,7 +124,7 @@ class MeditationSessionView extends StatelessWidget {
                   child: Row(
                     children: [
                       GlassBarButton(
-                        tooltip: 'Fermer la séance',
+                        tooltip: context.l10n.closeSession,
                         icon: Symbols.close_rounded,
                         onPressed: onExit,
                       ),
@@ -127,8 +136,8 @@ class MeditationSessionView extends StatelessWidget {
                       if (!controller.isFinished) ...[
                         GlassBarButton(
                           tooltip: controller.soundEnabled
-                              ? 'Couper le son'
-                              : 'Activer le son',
+                              ? context.l10n.mute
+                              : context.l10n.unmute,
                           icon: controller.soundEnabled
                               ? Symbols.volume_up_rounded
                               : Symbols.volume_off_rounded,
@@ -138,10 +147,10 @@ class MeditationSessionView extends StatelessWidget {
                       ],
                       GlassBarButton(
                         tooltip: controller.isFinished
-                            ? 'Voir le résumé'
+                            ? context.l10n.showSummary
                             : paused
-                            ? 'Reprendre'
-                            : 'Mettre en pause',
+                            ? context.l10n.resume
+                            : context.l10n.pause,
                         icon: controller.isFinished
                             ? Symbols.check_rounded
                             : paused
@@ -233,12 +242,12 @@ class MeditationSessionView extends StatelessWidget {
                                     heading,
                                   ],
                                 ],
-                                if (controller.isGuidedPractice) ...[
+                                if (guidance != null) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,
                                   ),
                                   Text(
-                                    controller.currentGuidanceStep.title,
+                                    guidance.title,
                                     style: AppTextStyles.titleSmall(
                                       color: context.textPrimary,
                                     ),
@@ -251,9 +260,7 @@ class MeditationSessionView extends StatelessWidget {
                                     container: true,
                                     liveRegion: true,
                                     child: Text(
-                                      controller
-                                          .currentGuidanceStep
-                                          .instruction,
+                                      guidance.instruction,
                                       key: const Key(
                                         'meditation-guidance-instruction',
                                       ),
@@ -282,12 +289,20 @@ class MeditationSessionView extends StatelessWidget {
                                   backgroundColor: dark
                                       ? AppColors.cardDark
                                       : AppColors.cardLight,
-                                  semanticsLabel: 'Progression de la séance',
+                                  semanticsLabel: context.l10n.progress,
                                 ),
                               ),
                               const SizedBox(height: AppDimensions.spacing12),
                               Text(
-                                '${controller.formattedRemainingTime} restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
+                                free
+                                    ? context.l10n.remaining(
+                                        controller.formattedRemainingTime,
+                                      )
+                                    : context.l10n.remainingCycles(
+                                        controller.formattedRemainingTime,
+                                        cycle,
+                                        totalCycles,
+                                      ),
                                 style: AppTextStyles.bodySmall(
                                   color: context.textPrimary,
                                 ),
@@ -309,8 +324,8 @@ class MeditationSessionView extends StatelessWidget {
                                   onPressed: onFinish,
                                   child: Text(
                                     controller.isFinished
-                                        ? 'Voir le résumé'
-                                        : 'Terminer la séance',
+                                        ? context.l10n.showSummary
+                                        : context.l10n.finishSession,
                                   ),
                                 ),
                               ),
@@ -469,7 +484,7 @@ class _MeditationBreathingCircleState extends State<MeditationBreathingCircle>
             width: AppDimensions.meditationMascotWidth,
             height: AppDimensions.meditationMascotHeight,
             child: Semantics(
-              label: 'Elyrii avec ta tenue',
+              label: context.l10n.mascotOutfit,
               image: true,
               child: MascotWithAccessories(
                 config: const Mascot3DConfig(

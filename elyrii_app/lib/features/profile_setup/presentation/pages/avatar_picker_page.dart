@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/avatar_options.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/diagnostics/app_diagnostics.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/media/avatar_files.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -183,7 +184,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
     final accent = AppColors.primaryText(dark);
     return Center(
       child: AccessibleAction(
-        label: option.label,
+        label: _avatarLabel(context, option),
         selected: selected,
         excludeChildSemantics: true,
         borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
@@ -283,7 +284,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
           ProfileGroup(
             children: [
               ProfileRow(
-                title: 'Importer une photo',
+                title: context.l10n.importPhoto,
                 icon: Icons.add_a_photo_rounded,
                 color: AppColors.pink(dark),
                 trailing: _isProcessing
@@ -320,7 +321,7 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
           ),
           const SizedBox(height: AppDimensions.spacing24),
           ProfileButton(
-            label: 'Choisir cet avatar',
+            label: context.l10n.selectAvatar,
             onPressed: _isProcessing ? null : _confirm,
           ),
           const SizedBox(height: AppDimensions.spacing12),
@@ -334,3 +335,16 @@ class _AvatarPickerPageState extends State<AvatarPickerPage> {
     );
   }
 }
+
+String _avatarLabel(BuildContext context, AvatarOption option) =>
+    switch (option.id) {
+      'calmlotus' => context.l10n.avatarCalmlotus,
+      'softbreeze' => context.l10n.avatarSoftbreeze,
+      'gentlesun' => context.l10n.avatarGentlesun,
+      'peacedove' => context.l10n.avatarPeacedove,
+      'warmharbor' => context.l10n.avatarWarmharbor,
+      'quietsky' => context.l10n.avatarQuietsky,
+      'kindfern' => context.l10n.avatarKindfern,
+      'mellowbloom' => context.l10n.avatarMellowbloom,
+      _ => option.isMascot ? context.l10n.initials : option.label,
+    };

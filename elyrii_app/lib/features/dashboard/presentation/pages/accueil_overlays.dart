@@ -52,10 +52,10 @@ Widget _accueilOverlayPanel(
             namesRoute: true,
             explicitChildNodes: true,
             label: switch (kind) {
-              _AccueilOverlay.calendar => 'Calendrier',
-              _AccueilOverlay.streak => 'Série',
-              _AccueilOverlay.flowers => 'Fleurs de la semaine',
-              _AccueilOverlay.dressing => 'Apparence d’Elyrii',
+              _AccueilOverlay.calendar => context.l10n.calendar,
+              _AccueilOverlay.streak => context.l10n.streak,
+              _AccueilOverlay.flowers => context.l10n.weeklyFlowers,
+              _AccueilOverlay.dressing => context.l10n.mascotAppearance,
             },
             child: ClipRRect(
               borderRadius: radius,
@@ -104,7 +104,7 @@ class _SheetHeader extends StatelessWidget {
         Row(
           children: [
             IconButton(
-              tooltip: 'Fermer',
+              tooltip: context.l10n.close,
               onPressed: closeEnabled
                   ? () => Navigator.of(context).pop()
                   : null,
@@ -148,7 +148,7 @@ class _StreakSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SheetHeader('Série'),
+          _SheetHeader(context.l10n.streak),
           const SizedBox(height: AppDimensions.spacing16),
           if (dashboard.coverage == null)
             const Center(
@@ -228,7 +228,7 @@ class _StreakSheet extends StatelessWidget {
           ],
           const SizedBox(height: AppDimensions.spacing24),
           _SmallButton(
-            label: 'Voir mon mois',
+            label: context.l10n.viewMonth,
             plain: true,
             onTap: () => Navigator.of(context).pop(_AccueilOverlay.calendar),
           ),
@@ -299,7 +299,7 @@ class _FlowersSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SheetHeader('Fleurs de la semaine'),
+          _SheetHeader(context.l10n.weeklyFlowers),
           const SizedBox(height: AppDimensions.spacing16),
           if (!ready) ...[
             if (garden.isLoading)
@@ -335,7 +335,11 @@ class _FlowersSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _frenchDate('EEEE', flower.day.toLocalDateTime()),
+                            _displayDate(
+                              context,
+                              'EEEE',
+                              flower.day.toLocalDateTime(),
+                            ),
                             style: AppTextStyles.titleSmall(
                               color: context.textPrimary,
                             ),
@@ -355,7 +359,7 @@ class _FlowersSheet extends StatelessWidget {
           ],
           const SizedBox(height: AppDimensions.spacing16),
           _SmallButton(
-            label: 'Voir mon jardin',
+            label: context.l10n.viewGarden,
             filled: true,
             onTap: () {
               Navigator.of(context).pop();
@@ -559,7 +563,11 @@ class _CalendarPanelState extends State<_CalendarPanel> {
       ...calendar.cells,
     ];
     final rows = (cells.length / 7).ceil();
-    final title = _frenchDate('MMMM yyyy', _month.firstDay.toLocalDateTime());
+    final title = _displayDate(
+      context,
+      'MMMM yyyy',
+      _month.firstDay.toLocalDateTime(),
+    );
     final detail = switch (selected.state) {
       CalendarCellState.future => 'À venir',
       CalendarCellState.uncovered => 'Données indisponibles pour ce jour',
@@ -588,19 +596,19 @@ class _CalendarPanelState extends State<_CalendarPanel> {
                 ),
               ),
               IconButton(
-                tooltip: 'Mois précédent',
+                tooltip: context.l10n.previousMonth,
                 onPressed: () => _shift(-1),
                 icon: const Icon(Symbols.chevron_left_rounded),
               ),
               IconButton(
-                tooltip: 'Mois suivant',
+                tooltip: context.l10n.nextMonth,
                 onPressed: _month.firstDay.isBefore(today)
                     ? () => _shift(1)
                     : null,
                 icon: const Icon(Symbols.chevron_right_rounded),
               ),
               IconButton(
-                tooltip: 'Fermer',
+                tooltip: context.l10n.close,
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Symbols.close_rounded),
               ),
@@ -719,7 +727,11 @@ class _CalendarPanelState extends State<_CalendarPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _frenchDate('EEEE d MMMM', _selected.toLocalDateTime()),
+                        _displayDate(
+                          context,
+                          'EEEE d MMMM',
+                          _selected.toLocalDateTime(),
+                        ),
                         style: AppTextStyles.labelMedium(
                           color: context.textPrimary,
                         ),
@@ -749,9 +761,10 @@ class _CalendarPanelState extends State<_CalendarPanel> {
         cell.state == CalendarCellState.presentWithMood ||
         cell.state == CalendarCellState.presentWithoutMood;
     final selected = cell.day == _selected;
+    final date = context.l10n.dayMonth(cell.day.toLocalDateTime());
     return AccessibleAction(
-      label:
-          '${cell.day.day} ${DateFormat('MMMM', 'fr_FR').format(cell.day.toLocalDateTime())}${cell.isToday ? ', aujourd’hui' : ''}',
+      label: cell.isToday ? context.l10n.calendarToday(date) : date,
+      excludeChildSemantics: true,
       selected: selected,
       onPressed: () => setState(() => _selected = cell.day),
       child: SizedBox(

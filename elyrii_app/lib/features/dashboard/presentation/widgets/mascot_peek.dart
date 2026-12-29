@@ -12,6 +12,7 @@ import '../../../mascot/data/models/mascot_model.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../mascot/presentation/providers/mascot_provider.dart';
 import '../providers/dashboard_provider.dart';
 
@@ -114,8 +115,8 @@ class _MascotPeekState extends State<MascotPeek> with TickerProviderStateMixin {
       const SingleActivator(LogicalKeyboardKey.enter, shift: true): _cuddle,
     },
     child: AccessibleAction(
-      label: 'Elyrii, ta mascotte',
-      hint: 'Active pour une réaction. Appui long ou Maj et Entrée pour un câlin.',
+      label: context.l10n.mascot,
+      hint: context.l10n.mascotHint,
       excludeChildSemantics: true,
       borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
       onPressed: _touch,

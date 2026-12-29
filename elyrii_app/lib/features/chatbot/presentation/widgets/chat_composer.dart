@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
@@ -84,18 +85,22 @@ class ChatComposer extends StatelessWidget {
             const SizedBox(width: AppDimensions.spacing12),
             Expanded(
               child: Semantics(
-                label: 'Écrire un message à Elyrii, assistant IA',
+                label: context.l10n.chatField,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: fieldBudget),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final space =
                           constraints.maxWidth - 2 * AppDimensions.spacing8;
-                      final hint = ['Message à Elyrii', 'Message'].firstWhere(
-                        (text) =>
-                            fitsOnOneLine(context, text, inputStyle, space),
-                        orElse: () => 'Écrire',
-                      );
+                      final hint =
+                          [
+                            context.l10n.messageHint,
+                            context.l10n.messageShort,
+                          ].firstWhere(
+                            (text) =>
+                                fitsOnOneLine(context, text, inputStyle, space),
+                            orElse: () => context.l10n.write,
+                          );
                       return TextField(
                         controller: controller,
                         focusNode: focusNode,
@@ -135,7 +140,7 @@ class ChatComposer extends StatelessWidget {
             const SizedBox(width: AppDimensions.spacing8),
             IconButton.filled(
               onPressed: onSend,
-              tooltip: 'Envoyer le message',
+              tooltip: context.l10n.sendMessage,
               style: IconButton.styleFrom(
                 minimumSize: const Size(44, 44),
                 backgroundColor: AppColors.primaryText(isDark),

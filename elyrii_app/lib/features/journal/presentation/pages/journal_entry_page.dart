@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/glass/elyrii_glass_surface.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -49,7 +50,7 @@ class JournalEntryPage extends StatelessWidget {
         .split(RegExp(r'\n\s*\n'))
         .where((p) => p.trim().isNotEmpty);
     final safe = MediaQuery.paddingOf(context);
-    final fullDate = AppDates.format(created, 'd MMMM');
+    final fullDate = context.l10n.dayMonth(created);
     final titleSpace =
         MediaQuery.sizeOf(context).width -
         safe.horizontal -
@@ -102,7 +103,7 @@ class JournalEntryPage extends StatelessWidget {
                           Flexible(
                             child: Text(
                               [
-                                ?mood?.label,
+                                ?mood?.localizedLabel(context),
                                 AppDates.format(created, 'HH:mm'),
                               ].join(' · '),
                               style: AppTextStyles.pillLabel(
@@ -146,15 +147,15 @@ class JournalEntryPage extends StatelessWidget {
           ),
           JournalBar(
             title: compactDate ? AppDates.format(created, 'dd/MM') : fullDate,
-            dateLabel: AppDates.format(created, 'd MMMM yyyy'),
+            dateLabel: context.l10n.fullDate(created),
             leading: GlassBarButton(
               icon: Symbols.chevron_left_rounded,
-              tooltip: 'Retour au journal',
+              tooltip: context.l10n.backJournal,
               onPressed: () => Navigator.of(context).pop(),
             ),
             trailing: GlassBarButton(
               icon: Symbols.more_horiz_rounded,
-              tooltip: 'Actions de la note',
+              tooltip: context.l10n.journalActions,
               onPressed: () => showJournalEntryActions(
                 context,
                 provider: provider,

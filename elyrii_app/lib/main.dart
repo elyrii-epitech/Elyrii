@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -14,6 +13,7 @@ import 'app/router/app_router.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_constants.dart';
 import 'core/diagnostics/app_diagnostics.dart';
+import 'core/localization/localization.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_dimensions.dart';
 import 'core/network/api_client.dart';
@@ -186,11 +186,22 @@ class _ApplicationBootstrapState extends State<ApplicationBootstrap> {
       children: [
         if (services != null) _application(services),
         if (_showSplash)
-          LaunchSplash(
+          ListenableBuilder(
             key: const ValueKey('launch'),
-            ready: services != null,
-            onArtworkReady: _releaseFirstFrame,
-            onDismissed: () => setState(() => _showSplash = false),
+            listenable: Listenable.merge([services?.user]),
+            builder: (_, child) => Localizations(
+              locale: appLocale(services?.user.settings?.language),
+              delegates: const [
+                AppLocalizations.delegate,
+                DefaultWidgetsLocalizations.delegate,
+              ],
+              child: child!,
+            ),
+            child: LaunchSplash(
+              ready: services != null,
+              onArtworkReady: _releaseFirstFrame,
+              onDismissed: () => setState(() => _showSplash = false),
+            ),
           ),
       ],
     );
@@ -276,6 +287,9 @@ class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>();
+    final language = context.select<UserProvider, String?>(
+      (user) => user.settings?.language,
+    );
     return MaterialApp.router(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
@@ -283,13 +297,9 @@ class _MyAppState extends State<MyApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: theme.themeMode,
-      locale: const Locale('fr'),
-      supportedLocales: const [Locale('fr')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      locale: appLocale(language),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       routerConfig: _router,
       builder: (context, child) {
         final dark = Theme.of(context).brightness == Brightness.dark;

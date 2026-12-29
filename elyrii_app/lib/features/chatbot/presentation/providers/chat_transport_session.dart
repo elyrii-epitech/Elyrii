@@ -107,6 +107,10 @@ extension _ChatTransportSession on ChatbotProvider {
         );
       }
     });
+    // Overlapping replies share one uninterrupted typing announcement.
+    if (!_isTypingIn(session.id)) {
+      _typingTurns.update(session.id, (turn) => turn + 1, ifAbsent: () => 0);
+    }
     _pendingReplies[requestId] = _PendingReply(message, session, timer);
     _notify();
     await _ensureConnected();

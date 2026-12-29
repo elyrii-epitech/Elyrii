@@ -274,9 +274,9 @@ class _AccueilHeader extends StatelessWidget {
             AppDimensions.iconSm +
             1;
         final available = box.maxWidth - 2 * side - chrome;
-        final full = _frenchDate('EEE d MMMM', now);
-        final short = _frenchDate('d MMM', now);
-        final numeric = _frenchDate('dd/MM', now);
+        final full = _displayDate(context, 'EEE d MMMM', now);
+        final short = _displayDate(context, 'd MMM', now);
+        final numeric = _displayDate(context, 'dd/MM', now);
         final date = [full, short].firstWhere(
           (text) => fitsOnOneLine(context, text, style, available),
           orElse: () => numeric,
@@ -297,7 +297,7 @@ class _AccueilHeader extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: _GlassControl(
-                label: 'Profil',
+                label: context.l10n.profile,
                 onTap: () => context.push(AppRoutes.profile),
                 child: Icon(
                   Symbols.settings_rounded,
@@ -313,7 +313,7 @@ class _AccueilHeader extends StatelessWidget {
                 children: [
                   Flexible(
                     child: _GlassControl(
-                      label: '$date · Ouvrir le calendrier',
+                      label: context.l10n.openCalendar(date),
                       compact: compact,
                       onTap: onCalendar,
                       wide: true,
@@ -454,16 +454,21 @@ class _AccueilCapsule extends StatelessWidget {
       String semantics,
       IconData icon,
       Color color,
-      String value,
+      int? count,
       String label,
       _AccueilOverlay target,
     ) => AccessibleAction(
       label: semantics,
-      value: switch (value) {
-        '' => label,
-        '—' => 'Indisponible',
-        '1' => target == _AccueilOverlay.streak ? '1 jour' : '1 fleur',
-        _ => '$value $label',
+      value: switch (target) {
+        _AccueilOverlay.streak =>
+          count == null
+              ? context.l10n.unavailable
+              : context.l10n.dayCount(count),
+        _AccueilOverlay.flowers =>
+          count == null
+              ? context.l10n.unavailable
+              : context.l10n.flowerCount(count),
+        _ => label,
       },
       excludeChildSemantics: true,
       onPressed: () => onOpen(target),
@@ -481,10 +486,10 @@ class _AccueilCapsule extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: color, size: AppDimensions.iconSm, fill: 1),
-              if (value.isNotEmpty) ...[
+              if (target != _AccueilOverlay.dressing) ...[
                 const SizedBox(width: AppDimensions.spacing4),
                 Text(
-                  value,
+                  count?.toString() ?? '—',
                   style: AppTextStyles.capsuleValue(color: context.textPrimary),
                 ),
               ],
@@ -559,29 +564,29 @@ class _AccueilCapsule extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               item(
-                'Ouvrir la série',
+                context.l10n.openStreak,
                 Symbols.local_fire_department_rounded,
                 AppColors.orange(dark),
-                dashboard.coverage == null ? '—' : '${dashboard.currentStreak}',
-                'jours',
+                dashboard.coverage == null ? null : dashboard.currentStreak,
+                context.l10n.days,
                 _AccueilOverlay.streak,
               ),
               _separator(context),
               item(
-                'Ouvrir les fleurs',
+                context.l10n.openFlowers,
                 Symbols.local_florist_rounded,
                 AppColors.green(dark),
-                known ? '${weekFlowers.all.length}' : '—',
-                'fleurs',
+                known ? weekFlowers.all.length : null,
+                context.l10n.flowers,
                 _AccueilOverlay.flowers,
               ),
               _separator(context),
               item(
-                'Personnaliser Elyrii',
+                context.l10n.customize,
                 Symbols.checkroom_rounded,
                 AppColors.violet(dark),
-                '',
-                'Apparence',
+                null,
+                context.l10n.appearance,
                 _AccueilOverlay.dressing,
               ),
             ],

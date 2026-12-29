@@ -31,7 +31,7 @@ class _MoodPicker extends StatelessWidget {
                   child: Semantics(
                     selected: mood == value,
                     child: AccessibleAction(
-                      label: value.label,
+                      label: value.localizedLabel(context),
                       excludeChildSemantics: true,
                       onPressed: busy
                           ? null
@@ -82,7 +82,7 @@ class _MoodPicker extends StatelessWidget {
                           ),
                           const SizedBox(height: AppDimensions.spacing8),
                           Text(
-                            value.label,
+                            value.localizedLabel(context),
                             style: mood == value
                                 ? AppTextStyles.moodLabelSelected(
                                     color: context.textPrimary,
@@ -178,7 +178,18 @@ class _AnswerCard extends StatelessWidget {
                   for (final action in answer.actions)
                     _SmallButton(
                       onSoft: answer.isSoftPink,
-                      label: action.label,
+                      label: switch (action.label) {
+                        AnswerLabel.talkElyrii => context.l10n.talkElyrii,
+                        AnswerLabel.breatheOne => context.l10n.breatheShort(1),
+                        AnswerLabel.writeLines => context.l10n.writeLines,
+                        AnswerLabel.talk => context.l10n.talk,
+                        AnswerLabel.breatheTwo => context.l10n.breatheShort(2),
+                        AnswerLabel.recordMoment => context.l10n.recordMoment,
+                        AnswerLabel.breathe => context.l10n.breathe,
+                        AnswerLabel.contactSomeone =>
+                          context.l10n.contactSomeone,
+                        AnswerLabel.writeNote => context.l10n.writeNote,
+                      },
                       icon: action.icon,
                       filled: action.filled,
                       onTap: () => onAction(action.action),
@@ -189,7 +200,8 @@ class _AnswerCard extends StatelessWidget {
             if (answer.showsHelp) ...[
               const SizedBox(height: AppDimensions.spacing12),
               AccessibleAction(
-                label: helpLine,
+                label: context.l10n.helpLine,
+                excludeChildSemantics: true,
                 onPressed: () => onAction(const CallHelp()),
                 child: Row(
                   children: [
@@ -203,7 +215,7 @@ class _AnswerCard extends StatelessWidget {
                     const SizedBox(width: AppDimensions.spacing8),
                     Expanded(
                       child: Text(
-                        helpLine,
+                        context.l10n.helpLine,
                         style: AppTextStyles.labelMedium(
                           color: AppColors.helpInk(
                             Theme.of(context).brightness == Brightness.dark,

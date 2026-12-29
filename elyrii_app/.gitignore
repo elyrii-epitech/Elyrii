@@ -50,3 +50,6 @@ app.*.map.json
 /linux/
 /macos/
 /windows/
+
+# Generated from ARB files by flutter gen-l10n.
+/lib/core/localization/generated/

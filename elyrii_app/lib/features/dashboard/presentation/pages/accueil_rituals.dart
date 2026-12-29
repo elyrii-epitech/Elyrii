@@ -77,9 +77,9 @@ class _RitualRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final (label, duration) = switch (ritual.ritual) {
-      AccueilRitual.breathe => ('Respirer', '2 min'),
-      AccueilRitual.gratitude => (ritual.title, '3 min'),
-      AccueilRitual.walk => ('Marcher', '10 min'),
+      AccueilRitual.breathe => (context.l10n.breathe, '2 min'),
+      AccueilRitual.gratitude => (context.l10n.recordMoment, '3 min'),
+      AccueilRitual.walk => (context.l10n.walk, '10 min'),
       _ => (ritual.title, ritual.pendingDetail),
     };
     final detail = Text(
@@ -98,12 +98,21 @@ class _RitualRow extends StatelessWidget {
       AccueilRitual.gratitude => const WriteJournal(gratitudePrompt),
       _ => null,
     };
-    final toggleLabel =
-        '${doneAt != null ? 'Décocher' : 'Cocher'} ${ritual.title}';
+    final name = switch (ritual.ritual) {
+      AccueilRitual.breathe => context.l10n.breatheTwo,
+      AccueilRitual.gratitude => context.l10n.recordMoment,
+      AccueilRitual.walk => context.l10n.walkTen,
+      _ => ritual.title,
+    };
+    final toggleLabel = doneAt != null
+        ? context.l10n.uncheckRitual(name)
+        : context.l10n.checkRitual(name);
     final row = AccessibleAction(
       label: action == null
           ? toggleLabel
-          : '${doneAt == null ? 'Commencer' : 'Refaire'} · ${ritual.title}',
+          : doneAt == null
+          ? context.l10n.startRitual(name)
+          : context.l10n.repeatRitual(name),
       onPressed: action == null ? onChanged : () => onAction(action),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 55),

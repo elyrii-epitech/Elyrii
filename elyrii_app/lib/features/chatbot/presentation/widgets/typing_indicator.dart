@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import 'chat_message_bubble.dart' show ChatBubbleStyles, ChatMascotAvatar;
 
 class TypingIndicator extends StatefulWidget {
-  const TypingIndicator({super.key});
+  const TypingIndicator({super.key, this.turn = 0});
+
+  final int turn;
 
   @override
   State<TypingIndicator> createState() => _TypingIndicatorState();
@@ -76,11 +79,17 @@ class _TypingIndicatorState extends State<TypingIndicator>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final strings = context.l10n;
+    final announcements = [
+      strings.typingPreparing,
+      strings.typingWriting,
+      strings.typingReplying,
+    ];
     return Semantics(
       container: true,
       liveRegion: true,
       excludeSemantics: true,
-      label: 'Elyrii prépare une réponse.',
+      label: announcements[widget.turn % announcements.length],
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 780),

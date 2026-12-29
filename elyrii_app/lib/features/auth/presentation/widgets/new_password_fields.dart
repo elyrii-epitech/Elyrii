@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -45,7 +46,7 @@ class NewPasswordFields extends StatelessWidget {
           const SizedBox(height: AppDimensions.spacing12),
           ArrivalField(
             controller: confirmation,
-            label: 'Confirmer le mot de passe',
+            label: context.l10n.confirmPassword,
             icon: matches
                 ? Icons.check_circle_outline_rounded
                 : Icons.lock_outline_rounded,
@@ -54,11 +55,11 @@ class NewPasswordFields extends StatelessWidget {
             autofillHints: const [AutofillHints.newPassword],
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => onSubmit(),
-            helperText: matches ? 'Les mots de passe correspondent.' : null,
+            helperText: matches ? context.l10n.passwordsMatch : null,
             validator: (value) =>
                 value != null && value.isNotEmpty && value == password.text
                 ? null
-                : 'Les mots de passe doivent être identiques.',
+                : context.l10n.passwordsDiffer,
           ),
         ],
       );
@@ -75,8 +76,8 @@ class _PasswordRules extends StatelessWidget {
     if (password.isEmpty || NewPassword.validate(password) == null) {
       return Text(
         password.isEmpty
-            ? NewPassword.hint
-            : 'Les trois règles du mot de passe sont respectées.',
+            ? context.l10n.passwordRules
+            : context.l10n.passwordValid,
         style: AppTextStyles.bodySmall(color: context.textSecondary),
       );
     }
@@ -85,12 +86,14 @@ class _PasswordRules extends StatelessWidget {
       runSpacing: AppDimensions.spacing4,
       children: [
         for (final (label, valid) in [
-          ('12 à 128 caractères', NewPassword.validLength(password)),
-          ('1 majuscule', NewPassword.hasUppercase(password)),
-          ('1 chiffre', NewPassword.hasDigit(password)),
+          (context.l10n.lengthRule, NewPassword.validLength(password)),
+          (context.l10n.uppercaseRule, NewPassword.hasUppercase(password)),
+          (context.l10n.digitRule, NewPassword.hasDigit(password)),
         ])
           Semantics(
-            label: '$label, ${valid ? "validé" : "à compléter"}',
+            label: valid
+                ? context.l10n.ruleMet(label)
+                : context.l10n.ruleUnmet(label),
             excludeSemantics: true,
             child: Row(
               mainAxisSize: MainAxisSize.min,

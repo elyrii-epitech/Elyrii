@@ -46,6 +46,7 @@ class ChatbotProvider extends ChangeNotifier {
   late final List<ChatSession> _sessionView = UnmodifiableListView(_sessions);
   final Map<String, _PendingReply> _pendingReplies = {};
   final Set<String> _deleted = {};
+  final Map<String, int> _typingTurns = {};
   ChatSession? _activeSession;
   String? _owner;
   int _generation = 0;
@@ -75,9 +76,10 @@ class ChatbotProvider extends ChangeNotifier {
   int? messageIndex(String id) => _messages.indexOf(id);
   List<ChatSession> get conversations => _sessionView;
   String? get activeSessionId => _activeSession?.id;
-  bool get isTyping => _pendingReplies.values.any(
-    (pending) => pending.session.id == activeSessionId,
-  );
+  bool _isTypingIn(String? sessionId) =>
+      _pendingReplies.values.any((pending) => pending.session.id == sessionId);
+  bool get isTyping => _isTypingIn(activeSessionId);
+  int get typingTurn => _typingTurns[activeSessionId] ?? 0;
   bool get loadingSession => _loadingSession;
   bool get isConnected => _socket != null;
   bool get hasMoreMessages => _hasMoreMessages;
@@ -314,6 +316,7 @@ class ChatbotProvider extends ChangeNotifier {
     final owner = _owner!;
     final generation = _generation;
     _deleted.add(sessionId);
+    _typingTurns.remove(sessionId);
     for (final id
         in _pendingReplies.entries
             .where((entry) => entry.value.session.id == sessionId)
