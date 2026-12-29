@@ -23,15 +23,18 @@ check("journal save → extraction/backfill → embedding → refreshed recall a
     const owner = randomUUID(), other = randomUUID();
     const envKeys = ["ENABLE_PERSISTENT_CONTEXT", "ENABLE_JOURNAL_RECALL", "ENABLE_MOOD_CONTEXT", "MOOD_CONTEXT_FRESHNESS_HOURS", "CONTEXT_BRIDGE_SECRET"];
     const previous = envKeys.map(key => process.env[key]);
-    let now = new Date(Date.now() + 1000), failProvider = false;
+    // PostgreSQL timestamps new jobs as this scenario runs. Keep the clock
+    // ahead of sub-millisecond DB timestamps, even on a slow runner.
+    const now = () => new Date(Date.now() + 1000);
+    let failProvider = false;
     const journal = new JournalRepository(database), chat = new ChatRepository(database);
-    const lifecycle = new ContextLifecycleRepository(database, () => now);
-    const extraction = new JournalExtractionRepository(database, new ContextPolicy(() => now));
+    const lifecycle = new ContextLifecycleRepository(database, now);
+    const extraction = new JournalExtractionRepository(database, new ContextPolicy(now));
     const digest = "f".repeat(64);
     const spec: EmbeddingModel = { id: `embeddinggemma-300m@sha256:${digest}:raw-v1:768`, digest, providerModel: "embeddinggemma:300m", dimensions: 768, metric: "cosine", preprocessing: "raw-v1" };
     const unit = [1, ...Array(767).fill(0)], orthogonal = [0, 1, ...Array(766).fill(0)];
-    const embeddings = new EmbeddingRepository(spec, database, () => now);
-    const repository = new RetrievalRepository(database, () => now);
+    const embeddings = new EmbeddingRepository(spec, database, now);
+    const repository = new RetrievalRepository(database, now);
     const retrieval = new ContextRetrievalService(repository, { spec, embed: async query => {
         if (failProvider) throw new Error("provider unavailable");
         return /graduation|diplôme/.test(query) ? unit : orthogonal;
@@ -75,7 +78,7 @@ check("journal save → extraction/backfill → embedding → refreshed recall a
         await database.insert(schema.userMemoriesTable).values({ userId: owner, content: "  graduation_paris  ", origin: "explicit", retention: "long_term", sourceMessageId: chatSource.id });
         const chatPrefSource = await chat.createMessage({ userId: owner, conversationId: "preferences", role: "user", message: "CHAT_PREFERENCE" });
         await database.insert(schema.userContextFactsTable).values({ userId: owner, kind: "preference", key: "chat_pref", value: "CHAT_PREFERENCE", origin: "explicit", sourceMessageId: chatPrefSource.id });
-        await database.insert(schema.moodLogsTable).values({ userId: owner, moodType: "happy", createdAt: new Date(+now - 10000) });
+        await database.insert(schema.moodLogsTable).values({ userId: owner, moodType: "happy", createdAt: new Date(+now() - 10000) });
         await embedAll();
         const current = await chat.createMessage({ userId: owner, conversationId: "current", role: "user", message: "CURRENT graduation QUERY. I feel happy now." });
         const queued = (await prepareContext(owner, "current", current.id, current.message, (id, request) => retrieval.retrieve(id, request)))!;
@@ -86,7 +89,7 @@ check("journal save → extraction/backfill → embedding → refreshed recall a
             const response = await router.request("/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: queued.ticket }) });
             expect(response.status).toBe(200); const body = await response.json() as any;
             expect(body.timezone).toBe("Europe/Paris");
-            cases.push({ name, now: now.toISOString(), response: body, present, absent, retrievalMs: performance.now() - started });
+            cases.push({ name, now: now().toISOString(), response: body, present, absent, retrievalMs: performance.now() - started });
             return body.sections;
         };
         let context = await record("relevant-distinct-and-deduplicated", ["SHORT_JOURNAL_REPLIES", "BEREAVEMENT_2019", "CHAT_PREFERENCE"], ["MONDAY_SADNESS", "FOREIGN_SECRET", "Private full journal title"]);
@@ -118,7 +121,9 @@ check("journal save → extraction/backfill → embedding → refreshed recall a
         await journal.softDeleteEntryForUser(preference.id, owner);
         await record("deleted-preference", ["CHAT_PREFERENCE"], ["SHORT_JOURNAL_REPLIES", "BEREAVEMENT_2019"]);
         await extraction.enqueuePage({ userId: owner, backfill: true });
-        const editedJob = (await extraction.claim())!; const { input: editedInput, ...editedIdentity } = editedJob;
+        const editedJob = await extraction.claim();
+        expect(editedJob?.source).toMatchObject({id: source.id, revision: 2});
+        const { input: editedInput, ...editedIdentity } = editedJob!;
         expect(await extraction.complete({ ...editedIdentity, status: "success", output: { promptVersion: "journal-v1", candidates: [] } })).toBe("completed");
         const forgetSource = await ingest(["FORGOTTEN_EVENT"]); await embedAll();
         const [target] = await database.select().from(schema.userMemoriesTable).where(eq(schema.userMemoriesTable.sourceId, forgetSource.id));
