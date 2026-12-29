@@ -200,7 +200,7 @@ class TrainingTests(unittest.TestCase):
                     raise AssertionError("All adapter gradients are zero")
                 gradient_norms.append(norm)
 
-        with tempfile.TemporaryDirectory(prefix="elyrii-training-smoke-", dir="/mnt/workspace/tmp") as output:
+        with tempfile.TemporaryDirectory(prefix="elyrii-training-smoke-") as output:
             trainer = Trainer(
                 model=model,
                 args=TrainingArguments(
@@ -260,7 +260,7 @@ class TrainingTests(unittest.TestCase):
         )
 
     def test_clip_rate_covers_every_step_and_final_step_is_evaluated(self):
-        with tempfile.TemporaryDirectory(prefix="elyrii-clip-", dir="/mnt/workspace/tmp") as output:
+        with tempfile.TemporaryDirectory(prefix="elyrii-clip-") as output:
             # eval_steps beyond max_steps: only the final-step callback can trigger evaluation.
             trainer = self.elyrii_trainer(self.tiny_lora_model(), output, max_grad_norm=1e-6,
                                           eval_strategy="steps", eval_steps=100)
@@ -332,7 +332,7 @@ class TrainingTests(unittest.TestCase):
                 check_prepared_tokenizer(folder, self.tokenizer)
 
     def test_zero_adapter_is_never_saved(self):
-        with tempfile.TemporaryDirectory(prefix="elyrii-zero-", dir="/mnt/workspace/tmp") as output:
+        with tempfile.TemporaryDirectory(prefix="elyrii-zero-") as output:
             model = self.tiny_lora_model()  # Fresh LoRA: every lora_B is zero.
             trainer = self.elyrii_trainer(model, output)
             with self.assertRaises(ZeroAdapterError):
