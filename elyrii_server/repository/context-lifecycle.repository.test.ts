@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { sign } from "hono/jwt";
 import * as schema from "../config/db/schema";
 import { ContextLifecycleRepository } from "./context-lifecycle.repository";

@@ -1,0 +1,48 @@
+name: Backend tests
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'elyrii_server/**'
+      - 'elyrii_ai/test/fixtures/quest_generation_v1.json'
+      - '.github/workflows/backend-tests.yml'
+  push:
+    branches: [main, dev]
+    paths:
+      - 'elyrii_server/**'
+      - 'elyrii_ai/test/fixtures/quest_generation_v1.json'
+      - '.github/workflows/backend-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Server types, unit and PostgreSQL tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: elyrii_server
+    env:
+      RUN_FLUTTER_CONNECTED_TEST: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun --no-env-file x tsc --noEmit --noUnusedLocals --noUnusedParameters
+      - run: bun --no-env-file test
+      - name: Run API tests with disposable PostgreSQL clusters
+        run: |
+          bun --no-env-file run test:auth-profile-mood
+          bun --no-env-file run test:challenges
+          bun --no-env-file run test:home
+          bun --no-env-file run test:settings
+          bun --no-env-file run test:meditation
+          bun --no-env-file run test:coach
+          bun --no-env-file run test:google-oauth
+          bun --no-env-file run test:apple-oauth
+          bun --no-env-file run test:password-reset
