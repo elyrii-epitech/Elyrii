@@ -143,6 +143,11 @@ Future<void> openSession(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+// These tests advance the session with tick(). Wall-clock rendering time
+// must not advance it a second time when the controller pauses or resumes.
+MeditationController _manualController() =>
+    MeditationController(elapsed: () => Duration.zero);
+
 void main() {
   for (final seconds in [119, 120]) {
     testWidgets('breathing completion after $seconds active seconds', (
@@ -152,7 +157,7 @@ void main() {
         cipher: ContentCipher(SecureStorageService()),
       );
       addTearDown(store.dispose);
-      final controller = MeditationController()
+      final controller = _manualController()
         ..setBreathingType(BreathingType.coherence)
         ..setDuration(2);
       addTearDown(controller.dispose);
@@ -197,7 +202,7 @@ void main() {
   testWidgets('guidage écrit conservé, pause, bilan réel et retour', (
     tester,
   ) async {
-    final controller = MeditationController()
+    final controller = _manualController()
       ..setExercise(
         MeditationExercises.all.firstWhere((e) => e.id == 'body-scan'),
       )
@@ -238,7 +243,7 @@ void main() {
   testWidgets(
     'la quatrième phase est Pause et la séance accepte deux minutes',
     (tester) async {
-      final controller = MeditationController()
+      final controller = _manualController()
         ..setBreathingType(BreathingType.carree)
         ..setDuration(2);
       addTearDown(controller.dispose);
@@ -282,7 +287,7 @@ void main() {
   testWidgets('le 4-7-8 retrouve le souffle libre après quatre cycles', (
     tester,
   ) async {
-    final controller = MeditationController()
+    final controller = _manualController()
       ..setBreathingType(BreathingType.relaxation478)
       ..setDuration(2);
     addTearDown(controller.dispose);
