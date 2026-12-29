@@ -161,7 +161,7 @@ export class EmbeddingRepository {
             return "completed";
         });
     }
-    /** Version-specific candidates for future exact cosine search; no mixed model space. */
+    /** Eligible vectors of one model version. The cosine search itself is in RetrievalRepository. */
     async listVectors(userId: string, limit = 100) {
         z.uuid().parse(userId); z.number().int().min(1).max(500).parse(limit);
         return this.database.select({ memoryId: vectors.memoryId, model: vectors.model, contentRevision: vectors.contentRevision,

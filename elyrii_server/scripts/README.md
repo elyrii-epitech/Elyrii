@@ -1,72 +1,42 @@
-# Elyrii Server Scripts
+# Server scripts
 
-This directory contains utility scripts for the Elyrii Server project, including documentation generation.
+Run these commands from `elyrii_server/`. The database scripts read the `DB_*` variables, and
+use `localhost:5432` by default.
 
-## Documentation Generation
+## Database
 
-The documentation generation has been moved to this `scripts` folder to avoid conflicts with the microservices' bun projects.
+| Script | Run it with | Role |
+|---|---|---|
+| `db-migrate.ts` | `bun run db:migrate` | Applies the missing migrations. Docker Compose runs it at each start |
+| `db-baseline.ts` | `bun run db:baseline` | Adopts a database created with `db:push`, only if it matches the first migration. Read the [database guide](../../docs/server/database.md) first |
+| `embedding-backfill.ts` | `bun scripts/embedding-backfill.ts` | Queues search vectors for existing memories. Modes: `resume` (default), `backfill`, `rebuild` and `retry`. See [memory embeddings](../../docs/server/memory-embeddings.md) |
+| `journal-backfill.ts` | `bun scripts/journal-backfill.ts <user-id> [after] [limit]` | Queues the older notes of one user for extraction, one page at a time. Needs `JOURNAL_BACKFILL_ENABLED=true`. See [journal extraction](../../docs/server/journal-extraction.md) |
+| `clean-avatars.ts` | `bun scripts/clean-avatars.ts [--delete]` | Lists the uploaded pictures that no account uses, and deletes them with `--delete`. See [avatars](../../docs/server/avatars.md#delete-pictures-that-nobody-uses) |
 
-### Quick Start
+## Tests
 
-Generate documentation for all services:
-```bash
-./generate-docs.sh
-```
+| Script | Run it with | Role |
+|---|---|---|
+| `test-auth-profile-mood.sh` | `bun run test:journal`, `test:coach`, `test:home`… | Starts the server on a temporary PostgreSQL and tests its routes |
+| `test-auth-backend.sh` | `bun run test:google-oauth`, `test:apple-oauth`, `test:password-reset` | Same idea, for sign-in and password reset |
+| `test-chat.sh` | `bun run test:chat` | Same idea, with a local Kafka and a fake AI worker |
+| `test-context-db.sh` | `bash scripts/test-context-db.sh` | Tests the migrations and the context storage in a temporary Docker container |
+| `evaluate-context.sh` | `bash scripts/evaluate-context.sh` | Runs the test above, then checks the prompts that the AI bridge builds from its data. Needs Python and `elyrii_ai/requirements.txt` |
+| `test-ai-proposal.ts` | `bun scripts/test-ai-proposal.ts <user-id> [request-id]` | Sends a fake AI challenge to your **local** server through Kafka |
 
-Or use the npm/bun script from the project root:
-```bash
-bun run docs
-```
+The [server README](../README.md#tests) says what each test needs. The remaining files are
+helpers, used by these scripts: `chat-fixture-worker.ts`, `prepare-chat-fixture.ts`,
+`quest-fixture-model.ts` and the `test-*.sql` files.
 
-### Available Commands
+## API reference
 
-From within the `scripts` directory:
-```bash
-# Install dependencies
-bun install
+`generate-docs.sh` runs TypeDoc, with the settings in `typedoc.json`. This folder has its own
+`package.json`, so TypeDoc stays out of the server's dependencies.
 
-# Generate docs for all services
-bun run docs:all
+| Command | Role |
+|---|---|
+| `bun run docs:build` | Generates the reference in `docs/api/` |
+| `bun run docs:serve` | Serves it on `http://localhost:8080`, the same port as the Redpanda console |
+| `bash scripts/generate-docs.sh clean` | Deletes the generated files |
 
-# Generate docs for specific services
-bun run docs:auth
-bun run docs:chat
-bun run docs:gateway
-
-# Clean generated documentation
-bun run docs:clean
-
-# Serve documentation locally
-bun run docs:serve
-```
-
-Using the shell script:
-```bash
-./generate-docs.sh all      # Generate all docs (default)
-./generate-docs.sh auth     # Generate auth service docs only
-./generate-docs.sh chat     # Generate chat service docs only
-./generate-docs.sh gateway  # Generate gateway service docs only
-./generate-docs.sh serve    # Start documentation server
-./generate-docs.sh clean    # Clean generated docs
-```
-
-### Configuration
-
-- **TypeDoc Configuration**: `typedoc.json` - Main configuration for documentation generation
-- **Package Dependencies**: `package.json` - Contains TypeDoc and related dependencies
-- **Output Directory**: `../docs/api/` - Generated documentation is placed here
-
-### Why Separate from Root?
-
-The documentation generation was moved to the `scripts` folder to:
-1. Avoid dependency conflicts with microservices
-2. Keep the root package.json clean and focused on workspace management
-3. Isolate documentation tooling from service code
-4. Prevent TypeDoc dependencies from interfering with service builds
-
-### Microservice TypeDoc Configs
-
-Each microservice maintains its own `typedoc.json` for service-specific documentation:
-- `../services/auth/typedoc.json`
-- `../services/chat/typedoc.json`
-- `../services/gateway/typedoc.json`
+When you add a module to the server, add it to `entryPoints` in `typedoc.json`.

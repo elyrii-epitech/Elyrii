@@ -35,7 +35,8 @@ Outputs: ``train``, ``val`` and a fixed ``val_eval`` subset (frequent eval in
 train.py), ``*_messages.jsonl`` for review, ``example_provenance.jsonl``,
 ``preprocessing_manifest.json`` and ``prepare_report.json``.
 
-Usage:
+Usage::
+
     python prepare_data.py --output_dir ./data
     # Report only, with before/after counts against an existing processed dir:
     python prepare_data.py --dry_run --allow_unreviewed_curated \\
@@ -68,7 +69,7 @@ from elyrii_ai.training.preprocessing import (
 )
 from elyrii_ai.prompt.system_prompt import get_system_prompt, get_language_hints
 from dotenv import load_dotenv
-from elyrii_ai.training.hardware import load_tokenizer, tokenizer_source
+from elyrii_ai.training.hardware import load_tokenizer, tokenizer_source, vocabulary_sha256
 from elyrii_ai.training.context_prompt import (
     CONTEXT_WINDOW, RESPONSE_TOKENS, InvalidContext, compose_context_request, context_clock, load_context_budget,
 )
@@ -712,7 +713,7 @@ def main():
             'git_revision': git('rev-parse', 'HEAD'), 'git_dirty': bool(git('status', '--porcelain')),
             'code_sha256': {str(p.relative_to(project)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
             'sources': reports, 'tokenizer_source': args.model_path, 'tokenizer_revision': args.revision,
-            'tokenizer_sha256': hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest(),
+            'tokenizer_sha256': vocabulary_sha256(tokenizer),
             'chat_template_sha256': hashlib.sha256(tokenizer.get_chat_template().encode()).hexdigest(),
             'system_prompt_sha256': hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
             'prompt_version': PROMPT_VERSION, 'language_hints': LANGUAGE_HINTS,

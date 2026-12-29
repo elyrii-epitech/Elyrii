@@ -1,89 +1,149 @@
-# Overview
+# Hosting
 
-This document describes the infrastructure we set up to host the Mistral‑7B model for the Elyrii project. The architecture balances cost‑effectiveness (important for a student‑run prototype) with enough compute power to deliver responsive inference.
+Elyrii runs on one machine with Docker Compose: the server, its database, Kafka, the AI
+workers and the model. The stack is described in `docker-compose-vm.yml`, at the root of
+the repository.
 
-## Components
+## What runs
 
-| Component         | Type / Size | Purpose                                                                                                                                                           | Cost (approx.)                             |
-|-------------------|---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------|
-| Controller VM     | shared-cpu-1x (256 MB–512 MB RAM) | • Receives HTTP requests from the Chat micro‑service. <br/>• Performs authentication checks.<br/>• Triggers the GPU machine when a request arrives.                         | \$5 – \$10 / month (always‑on, cheap)      |
-| GPU Machine       | gpu-a100-40gb (Fly GPU) | • Hosts the inference server (vLLM or Text Generation Inference).<br/>• Executes the actual generation of text.<br/>• Auto‑stops after 5 min of inactivity to save credits. | Pay‑as‑you‑go (≈ $0.70 / hour when active) |
-| Persistent Volume | 50 GB block storage | • Holds the downloaded model weights permanently.<br/>• Prevents re‑downloading the ~45 GB checkpoint on every GPU start‑up.                                           | ≈ \$0.15 / GB → \$7.50 / month             |
+| Service | Role | Published port |
+|---|---|---|
+| `server` | Hono API and WebSocket | 3000 (`PORT`) |
+| `postgres` | PostgreSQL 16 with pgvector | none |
+| `db-migrate` | Applies the database migrations, then exits | none |
+| `redpanda` | Kafka broker between the server and the workers | 9092, 9644 |
+| `redpanda_console` | Web page to look at the topics | 8080 |
+| `ollama` | Serves the model | 127.0.0.1:11434 |
+| `ollama-init` | Adds the LoRA adapter to Ollama, then exits | none |
+| `ai-bridge` | Chat replies | none |
+| `quest-worker` | Challenge suggestions | none |
+| `context-extractor` | Facts and memories found in chat | none |
+| `summary-worker` | Conversation summaries, profile `summaries` | none |
+| `embedding-worker` | Memory search, profile `embeddings` | none |
 
-## Deployment Flow
+There is no journal extractor in this file, and the server gets none of its settings.
+[Journal extraction](../server/journal-extraction.md) therefore stays off here.
 
-1. **Startup** – The Controller VM boots automatically and stays running 24/7.
-2. **Request Arrival** – When the Chat service sends a `/generate` call, the Controller verifies the JWT and checks whether the GPU machine is active.
-3. **GPU Activation** – If the GPU instance is idle, the Controller launches it (Fly GPU). The persistent volume is attached, giving the instance immediate access to the model files.
-4. **Inference Server** – Inside the GPU machine we run either vLLM or Text Generation Inference (TGI). Both expose a simple `/generate` REST endpoint that the Controller proxies to.
-5. **Auto‑Stop** – After the last request finishes, a watchdog timer starts. If no new request comes within 5 minutes, the GPU instance shuts down automatically, releasing compute credits.
-6. **Shutdown** – The Controller remains alive, ready for the next request.
+## Before the first start
 
-## Why This Setup?
+1. **Install** Docker with Compose, and the NVIDIA container toolkit for the GPU. The
+   Compose file does not ask for a GPU itself: make NVIDIA the default Docker runtime,
+   otherwise Ollama runs on the CPU.
+2. **Copy the adapter** to `elyrii_lora/`: at least `adapter_config.json` and
+   `adapter_model.safetensors`. Without them `ollama-init` fails and the chat, challenge
+   and extraction workers do not start.
+3. **Write a `.env` file** next to `docker-compose-vm.yml`. Do not commit it:
 
-- **Cost Efficiency** – Keeping only a tiny shared‑CPU VM always on costs less than $10/mo. The expensive GPU is only spun up on demand, dramatically reducing the monthly bill compared to a continuously running A100.
-- **Fast Cold Starts** – The persistent 50 GB volume ensures the model is already on disk, so the GPU instance can start serving within seconds rather than minutes spent downloading weights.
-- **Scalability for Demo** – For a project demo we rarely need more than a few concurrent generations. The auto‑stop policy prevents runaway charges while still delivering sub‑second latency once the GPU is warm.
-- **Simplicity** – Using Fly.io’s built‑in VM types and volumes means we only manage a handful of YAML configs; no separate orchestration layer is required.
+| Variable | Value |
+|---|---|
+| `DB_PASSWORD`, `SECRET_KEY`, `REFRESH_SECRET_KEY` | Long random values. **The defaults are public, in this repository** |
+| `PROMPT_VERSION` | The prompt version the adapter was trained with: `2` with the current training pipeline, and by default |
+| `OLLAMA_BASE_MODEL` | The base model of the adapter. Default: `mistral-nemo:12b-instruct-2407-q4_K_M`. **An adapter trained on Mistral 7B needs `mistral:7b-instruct-v0.3-q4_K_M`** |
+| `OLLAMA_TEMPERATURE` | How much chat replies vary. Default: `0.3`. Higher values made Nemo less reliable, see [Mistral Nemo 12B](training/hardware.md#mistral-nemo-12b) |
 
-## Example Fly.toml (simplified)
+4. **Close ports 8080, 9092 and 9644** in the firewall. They have no login, and Compose
+   publishes them on every network interface.
 
-```toml
-# fly.toml – controller VM
-app = "ai-assist-controller"
-primary_region = "ams"
+Three features have their own settings and guides:
+[email](../server/password-reset.md), [Google sign-in](../server/google-oauth.md) and
+[HTTPS](../server/password-reset.md#https-for-a-vps-ip-or-domain).
 
-[env]
-PORT = "8080"
+## Start and check
 
-[[services]]
-  internal_port = 8080
-  protocol = "tcp"
-  [[services.ports]]
-    port = 80
-  [[services.ports]]
-    port = 443
-  [[services.tcp_checks]]
-    interval = "30s"
-    timeout = "2s"
+**If the server already has uploaded pictures, read [Avatars](../server/avatars.md) before you
+update it.** The first update needs extra steps, otherwise they are lost.
 
-# fly.gpu.toml – GPU machine (auto‑stop)
-app = "ai-assist-gpu"
-primary_region = "ams"
-
-[vm]
-  size = "gpu-a100-40gb"
-  cpu_kind = "shared"
-
-[mounts]
-  source = "model-volume"
-  destination = "/model"
-  type = "volume"
-
-[experimental]
-  auto_stop = true
-  auto_stop_timeout = "300s"   # 5 minutes
+```bash
+docker compose -f docker-compose-vm.yml up --build -d
 ```
 
-The actual files in the repository contain the full configuration, startup scripts for vLLM/TGI, and health‑check endpoints.
+```bash
+docker compose -f docker-compose-vm.yml ps -a
+```
 
-## Monitoring & Maintenance
+`db-migrate` and `ollama-init` must show `Exited (0)`. The first start is long, because
+Ollama downloads the base model (7.5 GB). After one message in the app, check that the
+model uses the GPU:
 
-- **Health Checks** – Both the Controller and GPU services expose `/health` endpoints that Fly.io probes every 30 seconds.
-- **Logs** – `fly logs` streams stdout/stderr; we pipe GPU inference logs to a separate file for later analysis.
-- **Metrics** – (Optional) Export Prometheus metrics from the inference server to monitor request latency and GPU utilisation.
+```bash
+docker exec elyrii-ollama ollama ps
+```
 
-## Estimated Monthly Cost (Typical Academic Use)
+It must show `100% GPU`. Nemo needs about 9 GB of GPU memory when Ollama answers two
+messages at once (`OLLAMA_NUM_PARALLEL=2`). If another program holds that memory when
+Ollama loads the model, part of it runs on the CPU and replies are slow.
 
-| Item | Approx. Monthly Cost |
-|---|---|
-| Controller VM (always‑on) | $7 |
-| Persistent Volume (50 GB) | $7.50 |
-| GPU runtime (≈ 20 hrs total per month) | $14 |
-| Total | ≈ $28.50 |
+## Change the adapter
 
-Even with a higher usage pattern (≈ 40 hrs GPU time) the total stays under $55, well within a student budget.
+1. Pick an adapter that passed the gate (`gated_lora`) and the
+   [release review](evaluation/release.md).
+2. Keep a copy of the current `elyrii_lora/`, then replace its files.
+3. Set `PROMPT_VERSION`, and `OLLAMA_BASE_MODEL` and `OLLAMA_TEMPERATURE` if the base
+   model changes.
+4. Import the adapter, then restart what changed:
 
-## Closing Remarks
+```bash
+docker compose -f docker-compose-vm.yml run --rm ollama-init
+```
 
-The chosen architecture demonstrates a practical, production‑like deployment while respecting the limited resources for the first phase of the project. It showcases how on‑demand GPU provisioning, persistent storage, and a lightweight controller can be combined to deliver a performant AI service without incurring prohibitive costs.
+```bash
+docker compose -f docker-compose-vm.yml up -d
+```
+
+With persistent context on, also update the tokenizer files and the model digest in their
+manifest: the bridge refuses to answer when they do not match. See the
+[tokenizer contract](../server/context-rollout.md#native-tokenizer-and-prompt-contract).
+
+**Ollama must be able to import adapters.** Version 0.40.8 refuses them, and the Compose
+file uses `ollama/ollama:latest`. Test a new image before you update the machine.
+[Loading a LoRA adapter](lora-loading.md) shows how to evaluate one without Ollama.
+
+## Optional features
+
+They are all off by default. Each guide lists the exact settings:
+
+| Feature | Turned on with | Guide |
+|---|---|---|
+| Facts, memories and summary in replies | `ENABLE_PERSISTENT_CONTEXT=true` | [Context rollout](../server/context-rollout.md) |
+| Conversation summaries | `ENABLE_SUMMARIES=true`, profile `summaries` | [Rolling summaries](../server/rolling-summaries.md) |
+| Memory search | `ENABLE_EMBEDDINGS=true`, profile `embeddings` | [Memory embeddings](../server/memory-embeddings.md) |
+| Recent mood in replies | `ENABLE_MOOD_CONTEXT=true` | [Dated mood context](../server/context-rollout.md#dated-mood-log-context-229) |
+| Journal memories in replies | `ENABLE_JOURNAL_RECALL=true` | [Journal recall](../server/journal-recall.md). **It failed its reviews: keep it off** |
+
+## Run it locally
+
+Start the server stack first, because it provides Kafka:
+
+```bash
+cd elyrii_server && docker compose up --build
+```
+
+Then start Ollama on your machine and the workers next to it. The default model is the
+plain `mistral`, without the adapter:
+
+```bash
+ollama pull mistral
+```
+
+```bash
+cd elyrii_ai && docker compose up --build
+```
+
+On Linux, Ollama must also accept connections from the containers. By default it only
+listens on `127.0.0.1`, so start it with `OLLAMA_HOST=0.0.0.0` on a trusted network.
+
+`elyrii_ai/docker-compose.yml` always starts the bridge, the challenge worker and the
+context extractor. The profiles `journal-extraction`, `summaries` and `embeddings` add the
+others.
+
+## The old Fly.io prototype
+
+The repository still holds a first prototype that ran vLLM on a Fly.io GPU, behind a small
+controller. **The app does not use it, and it is not maintained:** the controller has no
+authentication, and some of its build paths no longer exist. These files belong to it:
+
+- `fly_controller.toml`, `fly_gpu.toml` and `docker_compose.yml`;
+- `elyrii_ai/ai.py`, `ai_config.py`, `controller/`, `Dockerfile` and `vllm_entrypoint.sh`;
+- the `gpu` profile of `elyrii_ai/docker-compose.yml`;
+- `ai_deployment_script.sh`, `elyrii_ai_deployment_test.sh`, `local_development_script.sh`,
+  `local_testing_script.sh` and `stop_local_development_env.sh` in `scripts/`.

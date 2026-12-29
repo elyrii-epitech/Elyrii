@@ -33,8 +33,8 @@ def generation_messages(case_or_prompt, system_prompt, language_hints=None):
     messages = ([{'role':'user','content':case_or_prompt}] if isinstance(case_or_prompt,str)
                 else copy.deepcopy(case_or_prompt['messages']))
     validate_messages(messages)
-    # Mistral's v0.3 template, like Ollama's in production and prepare_data's
-    # training rows, renders the system message at the start of the last user turn.
+    # Mistral's v0.3 and Nemo templates, like Ollama's in production and prepare_data's
+    # training rows, render the system message at the start of the last user turn.
     # Put it there directly, so the base tokenizer's own template cannot move it.
     language = case_or_prompt.get('language') if isinstance(case_or_prompt, dict) else None
     hint = case_language_hint(messages, language, language_hints)

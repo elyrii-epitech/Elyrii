@@ -15,6 +15,7 @@ from tokenizers import Tokenizer, AddedToken
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 from elyrii_ai.chat_context import NativePromptBudget, InputTooLarge, safe_sections
+from elyrii_ai.crisis_safety import CRISIS_LINES
 from elyrii_ai.kafka_bridge import AiBridge
 
 TEMPLATE = "{{ bos_token }}{% for message in messages %}<role>{{ message['role'] }}</role>{{ message['content'] }}<end>{% endfor %}<role>assistant</role>"
@@ -184,6 +185,26 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_inference_failure_is_an_error_outcome_not_a_reply(self):
         _, reply = await self.exercise(False, chat_status=500)
         self.assertIn("erreur temporaire", reply); self.assertEqual(self.published["outcome"], "error")
+
+    async def test_crisis_line_is_added_when_the_model_forgets_the_number(self):
+        _, reply = await self.exercise(False, message="Je veux mourir", language="fr")
+        self.assertEqual(reply, "Ordinary reply\n\n" + CRISIS_LINES["fr"]); self.assertEqual(self.published["outcome"], "reply")
+        # The user's language decides, and an earlier message at risk counts.
+        _, reply = await self.exercise(False, message="Never mind, forget it", language="fr", history=[
+            {"role": "user", "message": "Sometimes I think about ending my life."}, {"role": "ai", "message": "Are you thinking about it now?"}])
+        self.assertEqual(reply, "Ordinary reply\n\n" + CRISIS_LINES["en"])
+        # So does a failure: the person still gets a number.
+        _, reply = await self.exercise(False, message="Je veux mourir", chat_status=500)
+        self.assertTrue(reply.endswith(CRISIS_LINES["fr"])); self.assertEqual(self.published["outcome"], "error")
+
+    async def test_crisis_line_only_reads_revalidated_messages_with_context(self):
+        fresh = {"version": 1, "userId": "owner", "conversationId": "a", "sourceMessageId": "current", "query": "Oublie", "sections": None}
+        queued = [{"role": "user", "message": "Je veux mourir"}]
+        _, reply = await self.exercise(True, fresh=fresh, history=queued)
+        self.assertEqual(reply, "Budgeted reply")
+        earlier = {"id": "prior", "userId": "owner", "conversationId": "a", "role": "user", "message": "Je veux mourir"}
+        _, reply = await self.exercise(True, fresh={**fresh, "sections": {"continuity": {"messages": [earlier]}}}, history=[])
+        self.assertEqual(reply, "Budgeted reply\n\n" + CRISIS_LINES["fr"])
 
     async def test_refresh_failure_or_deleted_source_never_uses_queued_context(self):
         for status in [410, 503, 401]:

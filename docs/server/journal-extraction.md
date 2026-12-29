@@ -3,7 +3,9 @@
 The journal worker extracts evidence-backed context into the existing facts and
 memories tables. It does not select context for replies (#231), generate journal
 summaries, inspect media, or write to the mood tracker. It depends on the
-[source foundation](journal-source-foundation.md) and migration 0008.
+[source foundation](journal-source-foundation.md) and the migration
+`0008_journal_extraction`. **It is off by default, and failed its
+[quality review](#mistral-7b-instruct-evaluation-2026-10-22).**
 
 ## Contracts and eligibility
 
@@ -82,8 +84,12 @@ checks. Facts remain directly stored; journal recall is separately gated by [the
 
 ## Rollout and backfill
 
-Apply migration 0008 after 0007 before deploying these writers. Keep the schema on
-application rollback. The new worker is disabled by default. To enable new events:
+Run `bun run db:migrate` before deploying these writers. It applies
+`0007_journal_source_foundation`, then `0008_journal_extraction`. Keep the schema on
+application rollback. The worker is disabled by default.
+
+**No Compose file passes the server variables below, and `docker-compose-vm.yml` has no
+journal worker.** Add them there first. To enable new events:
 
 - Set server `JOURNAL_EXTRACTION_ENABLED=true` and an explicit
   `JOURNAL_EXTRACTION_START_AT` ISO timestamp with offset. Events older than that

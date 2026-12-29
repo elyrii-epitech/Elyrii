@@ -1,6 +1,6 @@
 """
 Elyrii System Prompt Script
-========================
+===========================
 
 Retrieve and construct system prompt based on version.
 """

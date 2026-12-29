@@ -112,7 +112,8 @@ class TransformersBackend:
     def __init__(self, model_path, adapter_path, settings, environment=None):
         import torch
         from huggingface_hub import snapshot_download
-        from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        from transformers import AutoConfig, AutoModelForCausalLM, BitsAndBytesConfig
+        from .hardware import load_tokenizer
         if settings.mode != 'base':
             from peft import PeftModel
 
@@ -138,7 +139,7 @@ class TransformersBackend:
                 local_files_only=not environment.download_models,
                 allow_patterns=['config.json', 'tokenizer*', 'special_tokens_map.json',
                                 'chat_template*', 'additional_chat_templates/*'])
-        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, use_fast=False)
+        self.tokenizer = load_tokenizer(tokenizer_source)
         if not self.tokenizer.chat_template:
             raise EvaluationError('Tokenizer has no chat template')
         if self.tokenizer.pad_token_id is None:

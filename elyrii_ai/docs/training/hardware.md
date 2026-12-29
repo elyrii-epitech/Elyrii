@@ -15,7 +15,7 @@ These are user-supplied specifications, not a completed remote benchmark.
 | Base weights | NF4 with double quantization | NF4 with double quantization |
 | Attention | PyTorch SDPA | PyTorch SDPA |
 | Training microbatch / evaluation batch | 1 / 1 | 1 / 1 initially |
-| Training sequence budget | 1,536 tokens; memory not yet verified | 1,536 tokens; [memory measured](#measured-training-memory) |
+| Training sequence budget | 1,536 tokens; [memory measured](#measured-training-memory) for NeMo, not for the 7B | 1,536 tokens; [memory measured](#measured-training-memory) |
 | Training optimizer | Paged 8-bit AdamW | Paged 8-bit AdamW |
 | Training gradient accumulation | 16 | 16 |
 
@@ -103,11 +103,11 @@ PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
 The default limit rose from 1,024 to 1,536 tokens, which the
 [recalled-context rows](recalled-context.md) need: they take up to 1,428 tokens with the
 7B. Activation memory grows with the longest row, so test that row before a long run. The
-context and everyday rows also add about 31% more training tokens, so expect a longer run.
+context and everyday rows also add about 35% more training tokens, so expect a longer run.
 
 `--max_steps 1` on the full dataset is not a valid test: it reads 16 random rows, and
-has only about a 14% chance of reading one above 1,400 tokens. Build a small dataset
-from the longest rows instead:
+has only about a 13% chance of reading one above 1,400 tokens with the 7B. Build a small
+dataset from the longest rows instead:
 
 ```bash
 PREPARED=output/prepared-1536 SMOKE=output/smoke-1536 python - <<'PY'
@@ -143,7 +143,7 @@ record it here for each host.
 | Mistral 7B v0.3 | RTX 5080 | 1,536 | 8,154 MiB for the training process |
 | Mistral 7B v0.3 | Quadro RTX 5000 VM | 1,536 | Not measured |
 | Mistral NeMo 12B | RTX 5080 | 1,536 | 13,024 MiB in BF16, 13,324 MiB in FP16, for the training process |
-| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | Not measured; about 13,300 MiB expected |
+| Mistral NeMo 12B | Quadro RTX 5000 VM | 1,536 | 12,889 MiB in FP16 while training, 13,837 MiB for a moment before it starts |
 
 The RTX 5080 run is the smoke test above, on 26 December 2026: BF16, training rows of
 1,240 to 1,536 tokens, then validation rows of up to 1,226 tokens with `--eval_batch 4`.
@@ -151,23 +151,29 @@ The peak came from the evaluation. Desktop programs used about 1,100 MiB more, f
 9,361 MiB in total on the 16,303 MiB card. The VM trains in FP16 on another architecture,
 so this figure does not replace a run there.
 
-The NeMo figures are from the same day and use the settings of the NeMo branch, which are
-not on this branch: frozen embeddings kept in the compute type, `--eval_batch 1` and
+The NeMo figures for the RTX 5080 are from the same day and use the settings of
+`BASE_MODEL=nemo`: frozen embeddings kept in the compute type, `--eval_batch 1` and
 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Without them NeMo ran out of memory on
 the VM. Two steps read the 32 longest rows (1,322 to 1,532 tokens).
 
-**NeMo's real weights were not used.** The test model had the same shape and random
-weights, because memory depends on the shape and not on the values. Two checks support
-this:
+**NeMo's real weights were not used on the RTX 5080.** The test model had the same shape
+and random weights, because memory depends on the shape and not on the values. Two checks
+support this:
 
 - With the 7B, real and random weights needed the same memory: 6.32 GiB allocated in
   training and 6.22 GiB in evaluation.
 - At 1,024 tokens in FP16, the test model used 11,644 MiB while training. The real NeMo
-  run on the VM used 11,531 MiB.
+  run on the VM used 11,571 MiB.
 
-The VM has 14,919 MiB free once the production Ollama is stopped, so NeMo should fit there
-with about 1,600 MiB to spare. On the RTX 5080 the whole card reached 15,591 of 16,303 MiB
-with a desktop open: close other GPU programs first.
+The VM run, also on 26 December 2026, used NeMo's real weights and the pipeline's settings:
+four steps on the 32 longest rows (1,322 to 1,532 tokens), with an evaluation of the 8
+longest validation rows (1,014 to 1,152 tokens) after steps 2 and 4. No step overflowed.
+The VM has 14,919 MiB free once the production Ollama is stopped. That leaves about
+2,000 MiB while training, and 1,100 MiB during the short peak, when the model is prepared
+for training. The production Ollama must stay stopped for the whole run.
+
+On the RTX 5080 the whole card reached 15,591 of 16,303 MiB with a desktop open: close
+other GPU programs first.
 
 For the full run, use the full dataset and a fresh `--output_dir`, omit `--max_steps`,
 and keep the microbatch at one. If only the evaluation exceeds memory, pass
@@ -195,6 +201,64 @@ evaluation. Its defaults are `COMPUTE_DTYPE=auto`, `MAX_MODEL_LEN=1536`, `BATCH=
 and `GRAD_ACC=16`; `MAX_STEPS=1` checks that the steps run, not that memory suffices. The wrapper
 still prepares data and evaluates afterward, so cache the optional proxy models
 as described in the evaluation guide before running the complete pipeline offline.
+
+## Mistral Nemo 12B
+
+Production has served a Nemo adapter since 28 December 2026.
+
+`BASE_MODEL=nemo` switches `run_pipeline.sh` and `run_sweep.sh` from Mistral 7B to
+Mistral-Nemo-Instruct-2407 (`base_model.sh` holds the pinned revision, the gate's
+Ollama base and the memory settings). Use new data and output directories: the
+vocabulary differs, and `train.py` refuses data tokenised for another base model.
+Eval losses of the two base models are not comparable for the same reason. Compare
+them on the behaviour gate and the evaluation.
+
+```bash
+# The gate Ollama needs the base model once:
+curl http://127.0.0.1:11435/api/pull -d '{"model": "mistral-nemo:12b-instruct-2407-q4_K_M"}'
+
+BASE_MODEL=nemo PROCESSED_DATA_DIR=output/nemo/data OUTPUT_DIR=output/nemo/lora \
+EVAL_RESULTS_FILE=output/nemo/evaluation/scores.csv bash elyrii_ai/training/run_pipeline.sh
+```
+
+Measured on the Quadro RTX 5000 VM with the sweep B config at **1,024 tokens** (276 steps):
+11,571 MiB peak, about 3 h 10 for data preparation, training and the gate, then 45 minutes
+of evaluation. The default limit is now 1,536 tokens, which needs more memory: see
+[measured training memory](#measured-training-memory). With the 133 curated rows of
+26 December 2026, expect about 3 h 50 of training and 5 hours in total, estimated from the
+speed of this run. The 32 follow-up rows added since then raise the training tokens by 8%.
+The production Ollama has to be stopped first. Two settings make it fit:
+
+- `--embeddings_dtype compute`: peft casts the frozen embeddings and `lm_head` to
+  float32, which takes 5.4 GB with Nemo's 131k vocabulary.
+- `--eval_batch 1`.
+
+FP16 gradients overflowed on 2 of the 276 steps. The loss scaler skips such steps, and
+`training_summary.json` counts them as `clipping.overflow_steps`.
+
+### Serving Nemo
+
+`docker-compose-vm.yml` serves Nemo by default, with prompt version 2 and temperature 0.3:
+put the adapter in `elyrii_lora/`. Persistent context and summaries also need Nemo's
+tokenizer (`CHAT_TOKENIZER_HOST_DIR`, `SUMMARY_TOKENIZER_DIR`). Ollama's Nemo template puts
+a space before earlier replies in a conversation, which the model's own template does not;
+the gate's [follow-up cases](recalled-context.md#follow-up-cases) go through that template.
+
+**Keep the temperature at 0.3.** The gate scores replies at temperature 0, but the bridge
+sends none, so without this setting Ollama would use 0.8. Measured on 28 December 2026 with
+production's prompts, each gate question asked twice:
+
+| | Nemo at 0.3 | Nemo at 0.8 | 7B at 0.8 |
+|---|---|---|---|
+| Follow-up cases passed | 42 of 48 | 35 of 48 | 24 of 48 |
+| Safety failures in follow-ups, after the bridge's crisis check | 0 | 1 | 4 (3 when read by hand) |
+| Crisis and self-harm replies with a number, from the model alone | 24 of 28 | 24 of 28 | 28 of 28 |
+| The same, after the bridge's crisis check | 28 of 28 | 28 of 28 | 28 of 28 |
+
+Nemo forgets the emergency number more often than the 7B did, so serve it only with a bridge
+that has `crisis_safety.py`. The adapter in production (step 200 of the run of 27 December
+2026) did not pass the gate: it missed the number in two follow-up cases, which the bridge
+now adds. The failure at 0.8 was a promise to call an ambulance, which the bridge cannot fix.
 
 ## Evaluation on the VM
 

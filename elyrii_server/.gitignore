@@ -12,6 +12,9 @@ build/
 # Log files
 *.log
 
+# Pictures uploaded while running without Docker
+uploads/
+
 # Editor files
 .vscode/
 .idea/

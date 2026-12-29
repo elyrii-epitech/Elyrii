@@ -99,15 +99,15 @@ void main() {
       }
     });
     expect(await auth.signInWith(identity), isFalse);
-    expect(auth.googleLinkRequired, isTrue);
-    expect(auth.googleLinkEmail, 'owner@example.test');
+    expect(auth.linkProvider, IdentityProvider.google);
+    expect(auth.linkEmail, 'owner@example.test');
     expect(
       await auth.login(email: 'owner@example.test', password: 'LocalSecret123'),
       isTrue,
     );
     expect(linked, isTrue);
     expect(auth.isAuthenticated, isTrue);
-    expect(auth.googleLinkRequired, isFalse);
+    expect(auth.linkProvider, isNull);
     expect(revoked, ['password-refresh']);
     expect(await storage.getAccessToken(), token('owner', 'linked'));
     expect(await storage.getRefreshToken(), 'linked-refresh');
@@ -124,7 +124,7 @@ void main() {
             http.Response('{"code":"GOOGLE_EMAIL_SIGNUP_REQUIRED"}', 403),
       );
       expect(await auth.signInWith(identity), isFalse);
-      expect(auth.googleLinkRequired, isFalse);
+      expect(auth.linkProvider, isNull);
       expect(auth.error, contains('Crée un compte Elyrii'));
       expect(await storage.getAccessToken(), isNull);
     },
@@ -157,7 +157,7 @@ void main() {
         isFalse,
       );
       expect(auth.status, AuthStatus.awaitingVerification);
-      expect(auth.googleLinkRequired, isTrue);
+      expect(auth.linkProvider, IdentityProvider.google);
       expect(await storage.getAccessToken(), isNull);
       await auth.resendVerification(identity.email!);
       verified = true;
@@ -185,7 +185,7 @@ void main() {
         await auth.login(email: 'owner@example.test', password: 'wrong'),
         isFalse,
       );
-      expect(auth.googleLinkRequired, isTrue);
+      expect(auth.linkProvider, IdentityProvider.google);
       expect(
         await auth.login(
           email: 'owner@example.test',
@@ -193,7 +193,7 @@ void main() {
         ),
         isTrue,
       );
-      expect(auth.googleLinkRequired, isFalse);
+      expect(auth.linkProvider, isNull);
     },
   );
 
@@ -227,7 +227,7 @@ void main() {
     expect(await storage.getAccessToken(), isNull);
     expect(await storage.getRefreshToken(), isNull);
     await auth.clearLocalSession();
-    expect(auth.googleLinkRequired, isFalse);
+    expect(auth.linkProvider, isNull);
   });
 
   test('logout during password proof cancels linking and cannot restore the account', () async {
@@ -254,7 +254,7 @@ void main() {
     expect(await signingIn, isFalse);
     expect(links, 0);
     expect(auth.isAuthenticated, isFalse);
-    expect(auth.googleLinkRequired, isFalse);
+    expect(auth.linkProvider, isNull);
     expect(await storage.getAccessToken(), isNull);
   });
   test('logout during linking retires both sessions', () async {
@@ -300,9 +300,9 @@ void main() {
         return session('password');
       });
       await auth.signInWith(identity);
-      expect(auth.googleLinkRequired, isTrue);
-      auth.cancelGoogleLink();
-      expect(auth.googleLinkRequired, isFalse);
+      expect(auth.linkProvider, IdentityProvider.google);
+      auth.cancelLink();
+      expect(auth.linkProvider, isNull);
       expect(
         await auth.login(
           email: 'owner@example.test',

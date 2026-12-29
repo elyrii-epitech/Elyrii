@@ -25,7 +25,8 @@ class AuthRoutes {
         this.router.post('/register', bodyLimit({maxSize: 8192}), resetRateLimit(10), ...this.controller.register);
         this.router.post('/oauth/google', bodyLimit({maxSize: 20480}), resetRateLimit(30), ...this.controller.googleOAuth);
         this.router.post('/oauth/google/link', bodyLimit({maxSize: 20480}), resetRateLimit(30), authMiddleware, ...this.controller.linkGoogleOAuth);
-        this.router.post('/oauth/apple', ...this.controller.appleOAuth);
+        this.router.post('/oauth/apple', bodyLimit({maxSize: 20480}), resetRateLimit(30), ...this.controller.appleOAuth);
+        this.router.post('/oauth/apple/link', bodyLimit({maxSize: 20480}), resetRateLimit(30), authMiddleware, ...this.controller.linkAppleOAuth);
         this.router.post('/verify-email', bodyLimit({maxSize: 1024}), resetRateLimit(30), ...this.controller.verifyEmail);
         this.router.post('/resend-verification', bodyLimit({maxSize: 1024}), resetRateLimit(10), ...this.controller.resendVerification);
         this.router.get('/verify-email', c => {

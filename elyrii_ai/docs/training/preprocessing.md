@@ -1,15 +1,31 @@
 # Training preprocessing
 
-The current preprocessing version is **4**. The sections on EmoBench and row validation
-below were written for version 2. Since version 3, ESConv and EmpatheticDialogues rows
-are also repaired or filtered; `prepare_report.json` counts each repair and exclusion.
+`elyrii_ai/training/prepare_data.py` turns the raw datasets and the curated rows into
+tokenised splits for `train.py`. The current preprocessing version is **4**. Raw datasets
+and trained adapters are never modified.
+
+## Sources
+
+Counts from 27 December 2026, with the default options, prompt v2 and Mistral 7B:
+
+| Source | Raw rows | Kept | What the preparation does |
+|---|---:|---:|---|
+| EmpatheticDialogues | 19,532 | 2,500 | Keeps emotions that call for support, cleans the text, cuts before the listener talks about their own life, drops short replies, then samples 2,500 conversations |
+| ESConv | 908 | 888 | Keeps the real speaker order, drops the supporter's opening, cuts before self-disclosure |
+| EmoBench EA | 400 | 200 | One question per English row |
+| EmoBench EU | 400 | 400 | Two questions per English row |
+| `support_examples.jsonl` | 97 | 97 | Hand-written conversations |
+| `context_examples.jsonl` | 68 | 68 | Hand-written questions with recalled context |
+
+This gives 5,592 training rows, 376 validation rows and the fixed `val_eval` subset. The
+validation set is small enough that `val_eval` currently holds all of it.
 
 ## Curated examples
 
-Version 4 reads two curated files. `support_examples.jsonl` holds plain conversations,
-and `context_examples.jsonl` holds questions asked with recalled context, rendered by
-the production composer. Both go to the training split only, and each row is repeated
-12 times (`--curated_repeat`). See [recalled-context examples](recalled-context.md).
+`support_examples.jsonl` holds plain conversations, and `context_examples.jsonl` holds
+questions asked with recalled context, rendered by the production composer. Both go to the
+training split only, and each row is repeated 12 times (`--curated_repeat`). See
+[recalled-context examples](recalled-context.md).
 
 - Rows not marked `"reviewed": true` are left out with a warning.
 - A malformed, duplicate or too long curated row stops the run, and so does one that
@@ -17,73 +33,119 @@ the production composer. Both go to the training split only, and each row is rep
   dropped, and counted.
 - `--skip_curated_context` leaves the context rows out, for a comparison adapter.
   `--skip_curated_everyday` leaves out the 12 everyday French questions.
-- `prepare_report.json` gives rows per language, the longest row per source, the curated
-  rows per category, the length of the curated rows (`curated_row_tokens`) and the
-  tokens in each split.
-- The chat format and the vocabulary come from `--model_path`. Mistral 7B and Mistral NeMo
-  are supported, and need separate datasets.
 
-Set `MAX_MODEL_LEN` (at least 1,428 with the context rows) and `PROMPT_VERSION=2` when
-you call `prepare_data.py` yourself. `run_pipeline.sh` sets 1,536 and 2.
+## Conversations
 
-EmoBench EA and EU have different schemas. Preprocessing now selects tasks explicitly and rejects missing choices or empty assistant targets before tokenization. Raw datasets and trained adapters are never modified by this command.
+EmpatheticDialogues and ESConv are crowd-sourced dialogues. Both are cleaned the same way:
 
-## Task mapping
+- **Text:** broken spacing, missing apostrophes and lowercase sentence starts are repaired.
+- **Personal stories:** a conversation is cut before the first reply where the helper talks
+  about their own life ("my dog died too"). Elyrii has no such past, and these replies
+  teach it to invent memories. ESConv also labels such turns itself (`Self-disclosure`).
+- **Ending:** user turns after the last reply are removed, so every row ends on an
+  assistant turn.
+
+For ESConv, consecutive turns of one speaker are joined, and a conversation that the
+supporter opens starts at the first user turn. No user greeting is invented.
+
+For EmpatheticDialogues, every reply needs at least 6 words and the last one at least 10
+(`--ed_min_reply_words`, `--ed_min_final_reply_words`). `--ed_max_conversations` sets the
+cap of 2,500; `-1` removes it.
+
+## EmoBench questions
+
+EA and EU have different schemas, so each task is selected explicitly:
 
 | Source | Fields | Output per accepted source row |
 |---|---|---:|
-| EA | `scenario`, `choices`, `label`, `qid` | One `ea_action` question; the existing EA prompt and answer text are preserved |
+| EA | `scenario`, `choices`, `label`, `qid` | One `ea_action` question |
 | EU | `scenario`, `subject`, `emotion_choices`, `emotion_label`, `cause_choices`, `cause_label`, `qid` | One `eu_emotion` and one `eu_cause` question |
 
-Each prompt contains its scenario and the choices for that task. EU questions identify the subject and ask for the emotion or its explanation, respectively. Assistant targets are the exact source label strings, which must occur among the corresponding choices. Choice lists must contain at least two distinct nonblank strings. Scenario, subject (EU), IDs, and labels must be nonblank text. If either EU task is malformed, the whole source row is rejected atomically, with both tasks counted as rejected.
+Each prompt contains its scenario and the choices for that task. EU questions identify the
+subject and ask for the emotion or its explanation. The answer is the exact source label,
+which must be one of the choices. Choice lists need at least two distinct nonblank strings.
+Scenario, subject (EU), IDs and labels must be nonblank text. If either EU task is
+malformed, the whole source row is rejected, with both tasks counted as rejected.
 
-Language behavior is unchanged: `language == "en"` is included, other explicit values are excluded, and a missing language key remains included. No translations are synthesized. Chinese EmoBench rows remain excluded.
-
-`example_id` contains source, zero-based source-row index, and task. EA/EU `group_id` contains source and `qid`; other sources use source plus row index. Unique group IDs are sorted, shuffled with seed 42, and 10% (rounded up) assigned to validation. Both EU tasks always share a split. This is a group split, so example counts and per-source proportions need not be exactly 90/10. It is not a semantic duplicate detector.
+Only English rows are used: `language == "en"`, or no language field. The Chinese rows are
+excluded, and nothing is translated.
 
 ## Validation and rejection
 
-`preprocessing.py` contains the CPU-only task contracts, language filter, bounded diagnostic aggregation, and group splitting. All sources must have alternating nonblank user/assistant messages starting with a user, and at least one assistant answer. A final user turn is allowed when prior assistant supervision exists. The template boundary checks this invariant again. Existing post-tokenization supervised-token filtering in `train.py` remains unchanged and is still necessary when truncation removes a target.
+`preprocessing.py` holds the rules, and needs only the CPU. Every conversation must
+alternate nonblank user and assistant messages, start with a user turn and end on an
+assistant turn. The same check runs again just before the chat template is applied.
 
-Malformed rows do not become generic greeting conversations. ESConv empty dialogs, unknown speakers, invalid turn text, and role-order violations are rejected; artificial initial user greetings are no longer inserted. EmpatheticDialogues invalid turns are not coerced to strings. No merging, reattribution, or repair of ESConv turns is attempted in this fix. Counts and the first 50 source/row/reason diagnostics per source are saved without copying raw conversations into diagnostics.
+Two kinds of rows are left out, and counted apart:
 
-All four expected source files must exist. Missing files, unreadable files, and invalid JSON fail the command rather than silently skipping a dataset. Structurally invalid individual examples are counted and excluded. An existing output directory is always refused, even if empty. A successful `preprocessing_manifest.json` is written only after both splits and provenance have been saved; an interrupted run without that manifest is incomplete.
+- **Rejected:** malformed rows, such as an unknown speaker, a blank turn or a missing answer.
+  The first 50 per source are listed with a row number and a reason, without their text.
+- **Excluded:** valid rows left out on purpose, such as another language, a short reply or
+  an emotion that needs no support.
 
-## Regenerate
+Exact duplicates are dropped, ignoring case and spacing. No reply is ever cut in the middle:
+a conversation longer than `MAX_MODEL_LEN` loses its last exchanges instead, and is dropped
+if one exchange is still too long. `train.py` then checks that every row has something to
+learn from before it loads the model.
 
-Use an environment with `elyrii_ai/training/requirements.txt` installed and a compatible local tokenizer. On this workspace, the evaluation environment contains CUDA PyTorch, but preprocessing itself runs on CPU. Its SentencePiece version is 0.2.1 (compatible with the installed Protobuf runtime).
+All six source files must exist (five with `--skip_curated_context`). A missing or unreadable
+file, or invalid JSON, fails the command. An existing output directory is always refused, even
+if empty. `preprocessing_manifest.json` is written only after the splits and the provenance are
+saved, so a directory without it is incomplete.
+
+## Splits
+
+Rows that belong together stay in one split. The group is the crowd-sourcing task for
+EmpatheticDialogues, the situation for ESConv and the `qid` for EmoBench. Groups whose
+conversations open with the same message are merged. The groups are shuffled with seed 42,
+and 10% (rounded up) go to validation, so row counts and source shares are not exactly
+90/10. This does not detect two scenarios that say the same thing in other words.
+
+## Run it
+
+Create the environment described in [hardware profiles](hardware.md#environment-and-cache),
+then prepare the data in a new directory:
 
 ```bash
-TMPDIR=/mnt/workspace/tmp \
-HF_HOME=/mnt/workspace/tmp/elyrii-evaluation/huggingface \
-HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 \
-/mnt/workspace/tmp/elyrii-evaluation/venv/bin/python -m elyrii_ai.training.prepare_data \
-  --model_path /mnt/workspace/dev/Elyrii/final_lora \
-  --local_files_only \
-  --data_base_dir /mnt/workspace/dev/Elyrii/datasets \
-  --output_dir /mnt/workspace/dev/Elyrii/output/preprocessed_287_2026-11-25
+PROMPT_VERSION=2 MAX_MODEL_LEN=1536 python -m elyrii_ai.training.prepare_data \
+  --model_path mistralai/Mistral-7B-Instruct-v0.3 \
+  --revision c170c708c41dac9275d15a8fff4eca08d52bab71 \
+  --data_base_dir datasets --output_dir output/prepared-1536
 ```
 
-That output already exists from the verified regeneration; use a new destination for subsequent runs. `final_lora` supplies tokenizer files only: adapter weights are not loaded or changed.
+- **Set both variables.** Without them the script uses prompt v1 and a limit of 4,096
+  tokens. The context rows need at least 1,428. `run_pipeline.sh` sets 2 and 1,536.
+- `--model_path` gives the tokenizer and the chat format. Mistral 7B and Mistral NeMo are
+  supported, and need separate datasets. Model weights are not loaded.
+- `--local_files_only` uses the cached tokenizer.
+- `--dry_run --report_file report.json` writes only the report. `--audit_existing DIR` adds
+  the same counts for an older dataset, to compare them.
 
-Outputs:
+The output directory contains:
 
-- `train/`, `val/`: Hugging Face datasets with `input_ids` and `attention_mask`, compatible with the existing training collator.
-- `example_provenance.jsonl`: source/task/group/row and split mapping in saved-row order within each split.
-- `preprocessing_manifest.json`: source SHA-256 hashes, preprocessing version, Git revision plus dirty flag, exact preprocessing code hashes, package versions, tokenizer vocabulary hash, chat template/system prompt hashes, maximum length, split settings, counts, and bounded rejection diagnostics.
+| File | Content |
+|---|---|
+| `train/`, `val/`, `val_eval/` | Hugging Face datasets with `input_ids` and `attention_mask`. `val_eval` is the fixed subset (at most 400 rows) that `train.py` evaluates |
+| `*_messages.jsonl` | The same rows as readable messages, for review |
+| `example_provenance.jsonl` | Source, task, group, row and split of each example, in saved order |
+| `preprocessing_manifest.json` | Hashes of the sources, code, tokenizer, chat template and system prompt, plus the settings, versions and counts |
+| `prepare_report.json` | Repairs and exclusions per source, rows per language, tokens per split, and the length of the curated rows (`curated_row_tokens`) |
 
-The regenerated artifacts are under ignored `output/`; they are local data artifacts, not repository fixtures. Any older processed training/validation data that included EU via the EA formatter must be regenerated. Keep old artifacts for comparison, and explicitly point a future training run at the new directory. This change does not start training, replace existing outputs, or change a deployed model.
+These files stay local: `output/` is ignored by Git. Data prepared with an older version must
+be prepared again. Keep the old directory for comparison.
 
 ## Verification and tests
 
-See the [25 November corpus verification](../reports/preprocessing/2026-11-25/summary.md) for counts, exclusions and supervision checks.
-
-Run regression tests:
+The [25 November corpus verification](../reports/preprocessing/2026-11-25/summary.md) covers
+version 2. Its counts differ from the table above because versions 3 and 4 filter
+EmpatheticDialogues, repair ESConv and add the curated rows.
 
 ```bash
 python -m unittest elyrii_ai.test.test_preprocessing -v
-# With optional training dependencies installed; no GPU/model downloads:
+# With the training dependencies installed; no GPU or model download:
 python -m unittest elyrii_ai.test.test_preprocessing_integration -v
 ```
 
-The normal AI test discovery runs these tests; dependency-free contracts run in CPU CI. Integration tests skip only when the optional training stack is absent. The corpus-overlap scanner has also been updated to use the explicit source dispatcher and expanded EU tasks; retain the original pre-fix audit as historical evidence and write new audits to a separate path.
+CPU CI runs these tests, and skips the integration tests because the training stack is not
+installed there. The corpus-overlap scanner uses the same preparation functions. Write a new
+audit to a separate path, and keep the earlier ones as evidence.

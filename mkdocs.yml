@@ -34,12 +34,30 @@ nav:
   - Server:
       - Overview: server/index.md
       - Database: server/database.md
-      - Context Extraction: server/context-extraction.md
-      - Rolling Summaries: server/rolling-summaries.md
-      - Memory Embeddings: server/memory-embeddings.md
-      - Context Retrieval: server/context-retrieval.md
-      - Context Lifecycle: server/context-lifecycle.md
-      - Context Rollout: server/context-rollout.md
+      - Accounts:
+          - Accounts, Profile and Mood: server/frontend-auth-profile-mood.md
+          - Avatars: server/avatars.md
+          - Sign in with Google: server/google-oauth.md
+          - Password Reset: server/password-reset.md
+      - App Features:
+          - Home: server/frontend-home.md
+          - Chat: server/frontend-chat.md
+          - Journal: server/frontend-journal.md
+          - Challenges: server/frontend-challenges.md
+          - Challenge Generation: server/quest-generation.md
+          - Coach: server/frontend-coach.md
+          - Meditation: server/frontend-meditation.md
+          - Settings: server/frontend-settings.md
+      - Memory:
+          - Context Extraction: server/context-extraction.md
+          - Journal Sources: server/journal-source-foundation.md
+          - Journal Extraction: server/journal-extraction.md
+          - Rolling Summaries: server/rolling-summaries.md
+          - Memory Embeddings: server/memory-embeddings.md
+          - Context Retrieval: server/context-retrieval.md
+          - Journal Recall: server/journal-recall.md
+          - Context Rollout: server/context-rollout.md
+          - Context Lifecycle: server/context-lifecycle.md
       - Generated Docs: server/api/index.md
   - AI:
       - Overview: ai/index.md

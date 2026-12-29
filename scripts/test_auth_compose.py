@@ -1,4 +1,4 @@
-"""Check both auth deployments with Docker Compose, without starting containers."""
+"""Check both server deployments with Docker Compose, without starting containers."""
 import json
 import os
 from pathlib import Path
@@ -8,11 +8,18 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STACKS = ("docker-compose-vm.yml", "elyrii_server/docker-compose.yml")
+# WORKDIR of elyrii_server/Dockerfile and default AVATAR_UPLOAD_DIR of the server.
+AVATAR_DIR = "/app/uploads/avatars"
 VERIFICATION = {
     "REQUIRE_EMAIL_VERIFICATION": "true",
     "PUBLIC_URL": "https://api.example.test",
     "EMAIL_VERIFICATION_MAIL_WEBHOOK": "https://mail.example.test/activate",
     "EMAIL_VERIFICATION_MAIL_SECRET": "fixture-only",
+}
+SIGN_IN = {
+    "GOOGLE_CLIENT_ID": "google.example.test",
+    "GOOGLE_CLIENT_IDS": "google-ios.example.test,google-android.example.test",
+    "APPLE_CLIENT_ID": "apple.example.test",
 }
 
 
@@ -37,6 +44,12 @@ class AuthComposeTest(unittest.TestCase):
                     for key, value in VERIFICATION.items():
                         self.assertEqual(server["environment"][key], value)
 
+    def test_sign_in_client_ids(self):
+        for stack in STACKS:
+            with self.subTest(stack=stack):
+                environment = render(stack, **SIGN_IN)["services"]["server"]["environment"]
+                self.assertEqual({key: environment.get(key) for key in SIGN_IN}, SIGN_IN)
+
     def test_proxy_network_and_trusted_peers(self):
         for stack in STACKS:
             for settings in ({}, {"ELYRII_HTTPS_PREFIX": "10.60.80", "PASSWORD_RESET_TRUSTED_PROXY_IPS": "192.0.2.1"}):
@@ -53,6 +66,18 @@ class AuthComposeTest(unittest.TestCase):
                         server["environment"]["PASSWORD_RESET_TRUSTED_PROXY_IPS"],
                         f"{prefix}.2,192.0.2.1" if settings else f"{prefix}.2",
                     )
+
+    def test_avatars_outlive_the_container(self):
+        for stack in STACKS:
+            for https in (False, True):
+                with self.subTest(stack=stack, https=https):
+                    server = render(stack, https=https)["services"]["server"]
+                    # An anonymous volume has no source: a new container would not find it.
+                    mounts = {
+                        mount["target"]: (mount["type"], mount.get("source"), mount.get("read_only", False))
+                        for mount in server.get("volumes", [])
+                    }
+                    self.assertEqual(mounts.get(AVATAR_DIR), ("volume", "avatar_data", False))
 
 
 if __name__ == "__main__":

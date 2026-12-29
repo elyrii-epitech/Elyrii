@@ -58,4 +58,4 @@ jobs:
           echo "The monolithic API documentation is now available as a workflow artifact." >> $GITHUB_STEP_SUMMARY
           echo "You can download it from the 'Actions' tab in the repository." >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "The documentation is generated using TypeDoc and includes comprehensive API references for all modules: Auth, Chat, Journal, Quest, and User." >> $GITHUB_STEP_SUMMARY
+          echo "The documentation is generated using TypeDoc and covers every module of the server." >> $GITHUB_STEP_SUMMARY

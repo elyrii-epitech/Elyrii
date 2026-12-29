@@ -71,3 +71,10 @@ def load_tokenizer(source):
     if 'chat_template' not in config and template.is_file():
         config['chat_template'] = template.read_text(encoding='utf-8')
     return PreTrainedTokenizerFast(tokenizer_file=str(source / 'tokenizer.json'), **config)
+
+
+def vocabulary_sha256(tokenizer):
+    """Identifies the vocabulary prepared token IDs belong to."""
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(tokenizer.get_vocab(), sort_keys=True).encode()).hexdigest()

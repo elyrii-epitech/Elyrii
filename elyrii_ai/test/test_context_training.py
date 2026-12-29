@@ -224,6 +224,7 @@ class CuratedContentTests(unittest.TestCase):
             words = normalize(text).split()
             return {"id": name, "split": "held_out", "kind": "text", "text": text, "words": words, "grams": trigrams(words)}
         held_out = targets() + [target(c["id"], c["prompt"]) for c in GATE_CASES]
+        held_out += [target(c["id"], m["content"]) for c in GATE_CASES for m in c.get("history", []) if m["role"] == "user"]
         for case in json.loads((FIXTURES / "journal_recall_v1.json").read_text(encoding="utf-8")):
             response = case["response"]
             held_out.append(target(case["id"], response["query"]))
