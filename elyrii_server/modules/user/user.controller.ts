@@ -50,17 +50,9 @@ const AVATAR_CONTENT_TYPES: Record<string, string> = {
 };
 
 function parseStatsRange(range?: string): number {
-    if (!range) return 7;
-    const normalized = range.trim().toLowerCase();
-    if (normalized === "7d") return 7;
-    if (normalized === "30d") return 30;
-    if (normalized === "90d") return 90;
-    if (normalized === "365d") return 365;
-    const parsed = Number(normalized.replace("d", ""));
-    if (Number.isFinite(parsed) && parsed > 0) {
-        return Math.min(parsed, 365);
-    }
-    return 7;
+    const match = /^(\d+)d?$/i.exec(range?.trim() ?? "");
+    const days = Number(match?.[1]);
+    return Number.isInteger(days) && days > 0 ? Math.min(days, 365) : 7;
 }
 
 function publicBaseUrl(ctx: { req: { header: (name: string) => string | undefined } }) {
@@ -213,19 +205,18 @@ class UserController {
         const range = parseStatsRange(ctx.req.query("range"));
 
         try {
-            const [stats, activeChallenges, pendingChallenges, latestMood] = await Promise.all([
+            const [stats, activeChallenges, pendingChallenges] = await Promise.all([
                 this.userRepository.getStats(userId, range),
-                this.questRepository.getUserChallenges(userId, "ACTIVE"),
-                this.questRepository.getUserChallenges(userId, "PENDING"),
-                this.userRepository.getLatestMood(userId),
+                this.questRepository.getUserChallengePage(userId, "ACTIVE", 5),
+                this.questRepository.getUserChallengePage(userId, "PENDING", 5),
             ]);
 
             return ctx.json({
-                latestMood: latestMood?.moodType ?? null,
+                latestMood: stats.latestMood,
                 stats,
                 challenges: {
-                    active: activeChallenges.slice(0, 5),
-                    pending: pendingChallenges.slice(0, 5),
+                    active: activeChallenges.items,
+                    pending: pendingChallenges.items,
                 },
             }, 200);
         } catch (error) {
