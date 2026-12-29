@@ -15,6 +15,30 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test(
+    'malformed local preferences cannot hide a valid dashboard response',
+    () async {
+      const key = 'cache_dashboard_data_alice_30d';
+      final prefs = await SharedPreferences.getInstance();
+      addTearDown(() => prefs.remove(key));
+      await prefs.setInt(key, 1);
+      final api = ApiClient(
+        storage: SecureStorageService(),
+        client: MockClient(
+          (_) async => http.Response('{"latestMood":"happy"}', 200),
+        ),
+      );
+      addTearDown(api.dispose);
+      final repository = DashboardRepository(client: api, prefs: prefs)
+        ..onUserChanged(userId: 'alice');
+      expect((await repository.getDashboard()).latestMood, 'happy');
+      expect((await repository.getCachedDashboard())?.latestMood, 'happy');
+      await prefs.setBool(key, true);
+      expect(await repository.getCachedDashboard(), isNull);
+      expect(prefs.containsKey(key), isFalse);
+    },
+  );
+
+  test(
     'offline dashboard cache has a lifetime, a period and an account',
     () async {
       var now = DateTime.utc(2026, 10, 6);

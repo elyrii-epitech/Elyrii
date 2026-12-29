@@ -37,6 +37,7 @@ class DashboardProvider extends ChangeNotifier {
   DateTime? _cachedAt;
   final DateTime Function() _now;
   int _moodVersion = 0;
+  bool _hasSavedMood = false;
   String? _error;
 
   MoodType? _selectedMood;
@@ -83,6 +84,8 @@ class DashboardProvider extends ChangeNotifier {
     _loadInFlight = null;
     _loadInFlightDays = 0;
     _queuedDays = 0;
+    _refreshQueued = false;
+    _hasSavedMood = false;
     _selectedMood = null;
     _moodVersion++;
     _isSavingMood = false;
@@ -98,8 +101,8 @@ class DashboardProvider extends ChangeNotifier {
   }
 
   void onUserChanged({String? userId, bool isDemo = false}) {
-    resetSession();
     _repository.onUserChanged(userId: userId, isDemo: isDemo);
+    resetSession();
   }
 
   void _applyDevStats(int days) {
@@ -135,26 +138,28 @@ class DashboardProvider extends ChangeNotifier {
     }
     try {
       await _repository.logMood(mood.name);
-      if (session != _sessionRevision || _disposed) return false;
-      _isSavingMood = false;
-      _notify();
-      _recordMoodLocally(mood);
-      onMoodSaved?.call();
-      await loadDashboardData();
-      return true;
     } catch (error) {
       if (session != _sessionRevision || _disposed) return false;
       _selectedMood = previous;
+      _isSavingMood = false;
       _error = error is ApiException
           ? error.message
           : 'Ton humeur n’a pas été enregistrée. Réessaie.';
+      _notify();
       return false;
-    } finally {
-      if (session == _sessionRevision && !_disposed) {
-        _isSavingMood = false;
-        _notify();
-      }
     }
+    if (session != _sessionRevision || _disposed) return false;
+    // A read started before the write finished cannot confirm the new mood.
+    _moodVersion++;
+    _hasSavedMood = true;
+    _isSavingMood = false;
+    _recordMoodLocally(mood);
+    onMoodSaved?.call();
+    _notify();
+    if (session == _sessionRevision && !_disposed) {
+      await _startLoad(_widestDays, refresh: true);
+    }
+    return true;
   }
 
   void _recordMoodLocally(MoodType mood) {
@@ -168,6 +173,7 @@ class DashboardProvider extends ChangeNotifier {
   Future<void>? _loadInFlight;
   int _loadInFlightDays = 0;
   int _queuedDays = 0;
+  bool _refreshQueued = false;
 
   Future<void> loadDashboardData() => _startLoad(_widestDays);
 
@@ -190,33 +196,36 @@ class DashboardProvider extends ChangeNotifier {
         !coverage.throughDay.isBefore(today);
   }
 
-  Future<void> _startLoad(int days) {
+  Future<void> _startLoad(int days, {bool refresh = false}) {
+    if (_disposed) return Future.value();
     final inFlight = _loadInFlight;
     if (inFlight != null) {
+      if (refresh) _refreshQueued = true;
       if (days > _loadInFlightDays && days > _queuedDays) _queuedDays = days;
       return inFlight;
     }
     late final Future<void> future;
-    future = _runLoad(days).whenComplete(() {
+    future = _runLoad(days, _sessionRevision).whenComplete(() {
       if (identical(_loadInFlight, future)) _loadInFlight = null;
     });
     _loadInFlight = future;
     return future;
   }
 
-  Future<void> _runLoad(int days) async {
+  Future<void> _runLoad(int days, int session) async {
     var rangeDays = days;
     while (true) {
       _loadInFlightDays = rangeDays;
-      try {
-        await _loadDashboardData(rangeDays);
-      } finally {
-        _loadInFlightDays = 0;
-      }
+      await _loadDashboardData(rangeDays);
+      // A new account owns its own range and refresh queue.
+      if (_disposed || session != _sessionRevision) return;
+      _loadInFlightDays = 0;
       final queued = _queuedDays;
+      final refresh = _refreshQueued;
       _queuedDays = 0;
-      if (queued <= rangeDays || _coversDays(queued)) return;
-      rangeDays = queued;
+      _refreshQueued = false;
+      if (!refresh && (queued <= rangeDays || _coversDays(queued))) return;
+      if (queued > rangeDays) rangeDays = queued;
     }
   }
 
@@ -264,12 +273,16 @@ class DashboardProvider extends ChangeNotifier {
   void _applyDashboardData(DashboardData data, int moodVersion) {
     final moodTypeStr = data.latestMood;
     _cachedAt = data.cachedAt;
-    if (moodVersion == _moodVersion && moodTypeStr != null) {
+    final canUpdateMood =
+        moodVersion == _moodVersion &&
+        !_isSavingMood &&
+        (!_hasSavedMood || data.cachedAt == null);
+    if (canUpdateMood && moodTypeStr != null) {
       _selectedMood = MoodType.values.firstWhere(
         (m) => m.name == moodTypeStr,
         orElse: () => MoodType.neutral,
       );
-    } else if (moodVersion == _moodVersion) {
+    } else if (canUpdateMood) {
       _selectedMood = null;
     }
     _applyStats(data.stats, fetchedAt: data.cachedAt);

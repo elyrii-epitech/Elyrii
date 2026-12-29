@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:elyrii_app/core/config/dev_session.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
@@ -26,6 +28,35 @@ class _RangeRepository extends DashboardRepository {
           ],
         },
       }),
+    );
+  }
+}
+
+class _PendingRepository extends _RangeRepository {
+  final reads = <Completer<DashboardData>>[];
+  final writes = <Completer<void>>[];
+
+  @override
+  Future<DashboardData> getDashboard({String range = '30d'}) {
+    ranges.add(range);
+    final request = Completer<DashboardData>();
+    reads.add(request);
+    return request.future;
+  }
+
+  @override
+  Future<void> logMood(String moodType) {
+    final request = Completer<void>();
+    writes.add(request);
+    return request.future;
+  }
+
+  void respond(int index, String mood, {bool cached = false}) {
+    reads[index].complete(
+      DashboardData.fromJson({
+        'latestMood': mood,
+        'stats': {'rangeDays': int.parse(ranges[index].replaceAll('d', ''))},
+      }, cachedAt: cached ? DateTime(2026, 10, 22) : null),
     );
   }
 }
@@ -113,6 +144,72 @@ void main() {
         }),
         throwsFormatException,
       );
+    });
+  });
+
+  group('DashboardProvider overlapping requests', () {
+    late _PendingRepository repository;
+    late DashboardProvider provider;
+    setUp(() {
+      repository = _PendingRepository();
+      provider = DashboardProvider(
+        repository: repository,
+        now: () => DateTime(2026, 10, 22, 9),
+      )..onUserChanged(userId: 'alice');
+      addTearDown(provider.dispose);
+    });
+
+    test(
+      'a previous account cannot consume the next account’s calendar request',
+      () async {
+        final first = provider.loadDashboardData();
+        provider.onUserChanged(userId: 'bob');
+        final next = provider.loadDashboardData();
+        final history = provider.ensureCalendarHistory(CivilMonth(2026, 2));
+        repository.respond(0, 'happy');
+        await Future<void>.delayed(Duration.zero);
+        expect(repository.ranges, ['30d', '30d']);
+        expect(provider.selectedMood, isNull);
+        repository.respond(1, 'sad');
+        await Future<void>.delayed(Duration.zero);
+        expect(repository.ranges, ['30d', '30d', '264d']);
+        repository.respond(2, 'sad');
+        await Future.wait([first, next, history]);
+        expect(provider.selectedMood, MoodType.sad);
+        expect(provider.coverage!.firstDay, CivilDay(2026, 2, 1));
+      },
+    );
+
+    test('saving during a read requests fresh data and keeps the saved mood offline', () async {
+      final read = provider.loadDashboardData();
+      final save = provider.selectMood(MoodType.happy);
+      repository.writes.single.complete();
+      await Future<void>.delayed(Duration.zero);
+      repository.respond(0, 'sad');
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.ranges, ['30d', '30d']);
+      repository.respond(1, 'sad', cached: true);
+      expect(await save, isTrue);
+      await read;
+      expect(provider.selectedMood, MoodType.happy);
+      expect(provider.cachedAt, isNotNull);
+    });
+
+    test('a previous refresh cannot unlock a later mood write', () async {
+      final first = provider.selectMood(MoodType.happy);
+      repository.writes.first.complete();
+      await Future<void>.delayed(Duration.zero);
+      final second = provider.selectMood(MoodType.sad);
+      repository.respond(0, 'happy');
+      await first;
+      expect(provider.isSavingMood, isTrue);
+      expect(provider.selectedMood, MoodType.sad);
+      expect(await provider.selectMood(MoodType.neutral), isFalse);
+      repository.writes.last.complete();
+      await Future<void>.delayed(Duration.zero);
+      repository.respond(1, 'sad');
+      expect(await second, isTrue);
+      expect(provider.isSavingMood, isFalse);
     });
   });
 
