@@ -4,14 +4,16 @@ import { journalEntriesTable } from "../../config/db/journal.table";
 import {
     challengesTable,
     userChallengesTable,
+    type UserChallenge,
 } from "../../config/db/quest.table";
-import { eq, and, isNull, desc, gte, sql } from "drizzle-orm";
+import { eq, and, isNull, desc, gte, inArray, sql } from "drizzle-orm";
 import type {
     ChallengeCondition,
     ChallengeProgress,
     ConditionProgress,
     TriggerEvent,
 } from "./quest.types";
+import { consecutiveDayStreak } from "../../utils/activity-days";
 import QuestRepository from "../../repository/quest.repository";
 import UserRepository from "../../repository/user.repository";
 import { sendQuestEvent } from "./producer.service";
@@ -52,46 +54,43 @@ class QuestLogic {
                 console.warn("[Quest] Skipping an invalid challenge definition");
                 continue;
             }
-            const conditions = parsed.data;
-            const currentProgress =
-                (userChallenge.progress as ChallengeProgress) ?? {};
-            const newProgress: ChallengeProgress = { ...currentProgress };
-            let changed = false;
-
-            for (let i = 0; i < conditions.length; i++) {
-                const condition = conditions[i];
-                if (!condition || (event && !this.isRelevantToEvent(condition, event)))
-                    continue;
-
-                const key = `condition_${i}`;
-                const prev = newProgress[key];
-                const startedAt = this.resolveStartedAt(userChallenge, prev);
-                const { current, completed } = this.settle(
-                    prev,
-                    await this.evaluateCondition(userId, condition, startedAt),
-                    condition.target,
-                );
-
-                if (
-                    !prev ||
-                    prev.current !== current ||
-                    prev.completed !== completed
-                ) {
-                    newProgress[key] = {
-                        current,
-                        target: condition.target,
-                        completed,
-                        updatedAt: new Date().toISOString(),
-                        startedAt: prev?.startedAt ?? startedAt?.toISOString(),
-                    };
-                    changed = true;
-                }
-            }
-
-            if (!changed) continue;
-
-            await this.questRepository.saveProgress(userChallenge, newProgress);
+            const { progress, changed } = await this.evaluateProgress(userChallenge, parsed.data, event);
+            if (changed) await this.questRepository.saveProgress(userChallenge, progress);
         }
+    }
+
+    /** Activity updates and manual claims must apply exactly the same rules. */
+    private async evaluateProgress(
+        assignment: UserChallenge,
+        conditions: ChallengeCondition[],
+        event?: TriggerEvent,
+    ) {
+        const progress: ChallengeProgress = { ...(assignment.progress as ChallengeProgress) };
+        let changed = false;
+        for (const [index, condition] of conditions.entries()) {
+            if (event && !this.isRelevantToEvent(condition, event)) continue;
+            const key = `condition_${index}`;
+            const prev = progress[key];
+            const startedAt = this.resolveStartedAt(assignment, prev);
+            const since = this.effectiveStart(condition.period, startedAt);
+            const { current, completed } = this.settle(
+                prev,
+                await this.evaluateCondition(assignment.userId, condition, since),
+                condition.target,
+            );
+            if (prev?.current === current && prev.target === condition.target && prev.completed === completed) {
+                continue;
+            }
+            progress[key] = {
+                current,
+                target: condition.target,
+                completed,
+                updatedAt: new Date().toISOString(),
+                startedAt: startedAt?.toISOString(),
+            };
+            changed = true;
+        }
+        return { progress, changed };
     }
 
     async completeChallenge(userId: string, userChallengeId: string) {
@@ -109,48 +108,16 @@ class QuestLogic {
             throw new QuestRequestError("Invalid challenge conditions", 422);
         }
 
-        const currentProgress = (joined.progress as ChallengeProgress) ?? {};
-        const newProgress: ChallengeProgress = {};
-        let changed = false;
-
-        for (let i = 0; i < parsed.data.length; i++) {
-            const condition = parsed.data[i]!;
-            const key = `condition_${i}`;
-            const prev = currentProgress[key];
-            const startedAt = this.resolveStartedAt(joined, prev);
-            const { current, completed } = this.settle(
-                prev,
-                await this.evaluateCondition(userId, condition, startedAt),
-                condition.target,
-            );
-            const conditionChanged =
-                !prev ||
-                prev.current !== current ||
-                prev.target !== condition.target ||
-                prev.completed !== completed;
-
-            if (conditionChanged) changed = true;
-
-            newProgress[key] = {
-                current,
-                target: condition.target,
-                completed,
-                updatedAt: conditionChanged
-                    ? new Date().toISOString()
-                    : (prev.updatedAt ?? new Date().toISOString()),
-                startedAt: prev?.startedAt ?? startedAt?.toISOString(),
-            };
-        }
-
+        const { progress, changed } = await this.evaluateProgress(joined, parsed.data);
         if (
             !conditionsMet(
-                newProgress,
+                progress,
                 parsed.data.length,
                 joined.challenge.aggregator,
             )
         ) {
             if (changed) {
-                await this.questRepository.saveProgress(joined, newProgress);
+                await this.questRepository.saveProgress(joined, progress);
             }
             throw new QuestRequestError(
                 "Challenge conditions are not met yet",
@@ -162,7 +129,7 @@ class QuestLogic {
             await this.questRepository.completeAssignment(
                 userId,
                 userChallengeId,
-                newProgress,
+                progress,
             );
         if (granted) {
             this.userRepository
@@ -212,29 +179,56 @@ class QuestLogic {
     private async evaluateCondition(
         userId: string,
         condition: ChallengeCondition,
-        startedAt?: Date,
+        since?: Date,
     ): Promise<number> {
+        const moods = and(
+            eq(moodLogsTable.userId, userId),
+            since && gte(moodLogsTable.createdAt, since),
+            condition.filter?.moodTypes?.length
+                ? inArray(moodLogsTable.moodType, condition.filter.moodTypes)
+                : undefined,
+        );
+        const journals = and(
+            eq(journalEntriesTable.userId, userId),
+            isNull(journalEntriesTable.deletedAt),
+            since && gte(journalEntriesTable.createdAt, since),
+        );
         switch (condition.type) {
             case "mood_count":
-                return this.countMoods(userId, condition, startedAt);
-            case "mood_streak":
-                return this.calcMoodStreak(userId, startedAt);
-            case "mood_variety":
-                return this.countMoodVariety(userId, condition, startedAt);
+                return db.$count(moodLogsTable, moods);
             case "journal_count":
-                return this.countJournalEntries(userId, condition, startedAt);
-            case "journal_streak":
-                return this.calcJournalStreak(userId, startedAt);
-            case "journal_min_words":
-                return this.getLatestEntryWordCount(userId, startedAt);
-            case "mood_and_journal_same_day":
-                return this.countMoodAndJournalSameDay(
-                    userId,
-                    condition,
-                    startedAt,
-                );
-            default:
-                return 0;
+                return db.$count(journalEntriesTable, journals);
+            case "mood_variety": {
+                const [row] = await db.select({
+                    count: sql<number>`count(distinct ${moodLogsTable.moodType})`.mapWith(Number),
+                }).from(moodLogsTable).where(moods);
+                return row?.count ?? 0;
+            }
+            case "mood_streak":
+            case "journal_streak": {
+                const isMood = condition.type === "mood_streak";
+                const table = isMood ? moodLogsTable : journalEntriesTable;
+                const rows = await db.select({ createdAt: table.createdAt })
+                    .from(table)
+                    .where(isMood ? moods : journals)
+                    .orderBy(desc(table.createdAt));
+                return consecutiveDayStreak(rows.map(row => row.createdAt));
+            }
+            case "journal_min_words": {
+                // A later short entry must not hide an earlier qualifying entry.
+                const [row] = await db.select({
+                    words: sql<number | null>`max(regexp_count(${journalEntriesTable.content}, '[^[:space:]]+'))`,
+                }).from(journalEntriesTable).where(journals);
+                return row?.words ?? 0;
+            }
+            case "mood_and_journal_same_day": {
+                const moodDays = db.select({ day: sql`${moodLogsTable.createdAt}::date` })
+                    .from(moodLogsTable).where(moods);
+                const journalDays = db.select({ day: sql`${journalEntriesTable.createdAt}::date` })
+                    .from(journalEntriesTable).where(journals);
+                // INTERSECT counts a shared day once, regardless of activity volume.
+                return db.$count(moodDays.intersect(journalDays).as("shared_days"));
+            }
         }
     }
 
@@ -292,210 +286,6 @@ class QuestLogic {
             return d;
         }
         return undefined;
-    }
-
-    // ─── Évaluateurs de conditions ───────────────────────────────────────────
-
-    private async countMoods(
-        userId: string,
-        condition: ChallengeCondition,
-        startedAt?: Date,
-    ): Promise<number> {
-        const since = this.effectiveStart(condition.period, startedAt);
-        const filters = [eq(moodLogsTable.userId, userId)];
-        if (since) filters.push(gte(moodLogsTable.createdAt, since));
-
-        if (condition.filter?.moodTypes?.length) {
-            const logs = await db
-                .select({ moodType: moodLogsTable.moodType })
-                .from(moodLogsTable)
-                .where(and(...filters));
-            return logs.filter((l) =>
-                condition.filter!.moodTypes!.includes(l.moodType),
-            ).length;
-        }
-
-        const [result] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(moodLogsTable)
-            .where(and(...filters));
-        return Number(result?.count ?? 0);
-    }
-
-    private async calcMoodStreak(
-        userId: string,
-        startedAt?: Date,
-    ): Promise<number> {
-        const filters = [eq(moodLogsTable.userId, userId)];
-        if (startedAt) filters.push(gte(moodLogsTable.createdAt, startedAt));
-
-        const logs = await db
-            .select({ createdAt: moodLogsTable.createdAt })
-            .from(moodLogsTable)
-            .where(and(...filters))
-            .orderBy(desc(moodLogsTable.createdAt));
-
-        return this.consecutiveDayStreak(logs.map((l) => l.createdAt));
-    }
-
-    private async countMoodVariety(
-        userId: string,
-        condition: ChallengeCondition,
-        startedAt?: Date,
-    ): Promise<number> {
-        const since = this.effectiveStart(condition.period, startedAt);
-        const filters = [eq(moodLogsTable.userId, userId)];
-        if (since) filters.push(gte(moodLogsTable.createdAt, since));
-
-        const logs = await db
-            .select({ moodType: moodLogsTable.moodType })
-            .from(moodLogsTable)
-            .where(and(...filters));
-
-        return new Set(logs.map((l) => l.moodType)).size;
-    }
-
-    private async countJournalEntries(
-        userId: string,
-        condition: ChallengeCondition,
-        startedAt?: Date,
-    ): Promise<number> {
-        const since = this.effectiveStart(condition.period, startedAt);
-        const filters = [
-            eq(journalEntriesTable.userId, userId),
-            isNull(journalEntriesTable.deletedAt),
-        ];
-        if (since) filters.push(gte(journalEntriesTable.createdAt, since));
-
-        const [result] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(journalEntriesTable)
-            .where(and(...filters));
-        return Number(result?.count ?? 0);
-    }
-
-    private async calcJournalStreak(
-        userId: string,
-        startedAt?: Date,
-    ): Promise<number> {
-        const filters = [
-            eq(journalEntriesTable.userId, userId),
-            isNull(journalEntriesTable.deletedAt),
-        ];
-        if (startedAt)
-            filters.push(gte(journalEntriesTable.createdAt, startedAt));
-
-        const entries = await db
-            .select({ createdAt: journalEntriesTable.createdAt })
-            .from(journalEntriesTable)
-            .where(and(...filters))
-            .orderBy(desc(journalEntriesTable.createdAt));
-
-        return this.consecutiveDayStreak(entries.map((e) => e.createdAt));
-    }
-
-    private async getLatestEntryWordCount(
-        userId: string,
-        startedAt?: Date,
-    ): Promise<number> {
-        const filters = [
-            eq(journalEntriesTable.userId, userId),
-            isNull(journalEntriesTable.deletedAt),
-        ];
-        if (startedAt)
-            filters.push(gte(journalEntriesTable.createdAt, startedAt));
-
-        const [latest] = await db
-            .select({ content: journalEntriesTable.content })
-            .from(journalEntriesTable)
-            .where(and(...filters))
-            .orderBy(desc(journalEntriesTable.createdAt))
-            .limit(1);
-
-        if (!latest?.content) return 0;
-        return latest.content.trim().split(/\s+/).filter(Boolean).length;
-    }
-
-    private async countMoodAndJournalSameDay(
-        userId: string,
-        condition: ChallengeCondition,
-        startedAt?: Date,
-    ): Promise<number> {
-        const since = this.effectiveStart(condition.period, startedAt);
-
-        const moodFilters = [eq(moodLogsTable.userId, userId)];
-        if (since) moodFilters.push(gte(moodLogsTable.createdAt, since));
-
-        const journalFilters = [
-            eq(journalEntriesTable.userId, userId),
-            isNull(journalEntriesTable.deletedAt),
-        ];
-        if (since)
-            journalFilters.push(gte(journalEntriesTable.createdAt, since));
-
-        const [moods, journals] = await Promise.all([
-            db
-                .select({ createdAt: moodLogsTable.createdAt })
-                .from(moodLogsTable)
-                .where(and(...moodFilters)),
-            db
-                .select({ createdAt: journalEntriesTable.createdAt })
-                .from(journalEntriesTable)
-                .where(and(...journalFilters)),
-        ]);
-
-        const moodDays = new Set(
-            moods.map((m) => new Date(m.createdAt!).toDateString()),
-        );
-        const journalDays = new Set(
-            journals.map((j) => new Date(j.createdAt!).toDateString()),
-        );
-
-        let count = 0;
-        for (const day of moodDays) {
-            if (journalDays.has(day)) count++;
-        }
-        return count;
-    }
-
-    // ─── Streak helper ───────────────────────────────────────────────────────
-
-    private consecutiveDayStreak(dates: (Date | string | null)[]): number {
-        if (dates.length === 0) return 0;
-
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const firstDate = new Date(dates[0]!);
-        firstDate.setHours(0, 0, 0, 0);
-
-        const diffFromToday = Math.floor(
-            (today.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24),
-        );
-        if (diffFromToday > 1) return 0; // Streak cassé
-
-        let streak = 1;
-        let lastDate = firstDate;
-
-        for (let i = 1; i < dates.length; i++) {
-            const current = new Date(dates[i]!);
-            current.setHours(0, 0, 0, 0);
-
-            const dayDiff = Math.floor(
-                (lastDate.getTime() - current.getTime()) /
-                    (1000 * 60 * 60 * 24),
-            );
-            if (dayDiff === 1) {
-                streak++;
-                lastDate = current;
-            } else if (dayDiff === 0) {
-                continue; // Même jour, on ignore les doublons
-            } else {
-                break;
-            }
-        }
-
-        return streak;
     }
 }
 

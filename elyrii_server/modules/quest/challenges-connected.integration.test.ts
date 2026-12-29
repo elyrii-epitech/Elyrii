@@ -268,16 +268,35 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         expect(await deliver()).toBe("created");
     });
 
-    test("a database failure rolls back the template and request claim before Kafka retries", async () => {
+    test("a permanent constraint violation rolls back both inserts without blocking Kafka", async () => {
         const {deliver, findTemplates} = await generationFixture();
         // Fail the second insert on the disposable database, after creating the template.
         await db.execute(sql`ALTER TABLE user_challenges ADD CONSTRAINT fixture_fail_pending
             CHECK (status <> 'PENDING') NOT VALID`);
         try {
-            await expect(deliver()).rejects.toMatchObject({retriable: true});
+            expect(await deliver()).toBe("failed");
             expect(await findTemplates()).toBeEmpty();
         } finally {
             await db.execute(sql`ALTER TABLE user_challenges DROP CONSTRAINT fixture_fail_pending`);
+        }
+        expect(await deliver()).toBe("created");
+    });
+
+    test("a serialization failure rolls back the template and request claim before Kafka retries", async () => {
+        const {deliver, findTemplates} = await generationFixture();
+        await db.execute(sql`CREATE FUNCTION fixture_retry_pending() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'fixture failure' USING ERRCODE = '40001';
+            END;
+        $$`);
+        try {
+            await db.execute(sql`CREATE TRIGGER fixture_retry BEFORE INSERT ON user_challenges
+                FOR EACH ROW WHEN (NEW.status = 'PENDING') EXECUTE FUNCTION fixture_retry_pending()`);
+            await expect(deliver()).rejects.toMatchObject({retriable: true});
+            expect(await findTemplates()).toBeEmpty();
+        } finally {
+            await db.execute(sql`DROP TRIGGER IF EXISTS fixture_retry ON user_challenges`);
+            await db.execute(sql`DROP FUNCTION fixture_retry_pending()`);
         }
         expect(await deliver()).toBe("created");
         expect(await deliver()).toBe("duplicate");
@@ -351,6 +370,13 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
             } else {
                 await json("/user/mood", 1, {moodType: "happy"});
             }
+            const ready = (await json("/challenge/active", 1)).find((row: any) => row.id === active.id);
+            expect(ready.progress.condition_0).toMatchObject({current: condition.target, completed: true});
+            expect(await ledger(active.id)).toBeEmpty();
+            const claim = () => json("/challenge/active/" + active.id + "/complete", 1, {});
+            const results = await Promise.all([claim(), claim()]);
+            for (const result of results) expect(result).toMatchObject({id: active.id, status: "COMPLETED"});
+            expect(await ledger(active.id)).toHaveLength(1);
             expect((await json("/challenge/completed", 1)).some((row: any) => row.id === active.id)).toBe(true);
         }
     });
@@ -371,6 +397,52 @@ connected("new frontend challenges against disposable PostgreSQL and HTTP", () =
         expect((await job())?.context.week.mood_count).toBeNull();
         await db.insert(journalEntriesTable).values({userId, title: "Excluded", contextSuppressed: true});
         expect(await job()).toBeNull();
+    });
+
+    test("journal word goals count the longest eligible entry, even after a shorter entry", async () => {
+        const challengeId = await template("journal_min_words", 4);
+        const {userChallenge} = await json("/challenge/available/" + challengeId + "/start", 1, {});
+        const userId = accounts[1]!.id;
+        await db.insert(journalEntriesTable).values([
+            {userId, title: "Deleted", content: "a b c d e f", deletedAt: new Date()},
+            {userId, title: "Older", content: "a b c d e", createdAt: new Date(Date.now() - 86400000)},
+            {userId, title: "Blank", content: "   "},
+        ]);
+        const progress = async () => (await json("/challenge/active", 1))
+            .find((row: any) => row.id === userChallenge.id).progress.condition_0;
+        expect(await progress()).toMatchObject({current: 0, completed: false});
+        // Simulate two committed writes before the next progress refresh.
+        await db.insert(journalEntriesTable).values({userId, title: "Long", content: "  un\tdeux  trois\nquatre  "});
+        await db.insert(journalEntriesTable).values({userId, title: "Short", content: "court"});
+        expect(await progress()).toMatchObject({current: 4, completed: true});
+    });
+
+    test("rolling conditions share date bounds, filters and distinct calendar days", async () => {
+        const userId = accounts[1]!.id;
+        const yesterday = sql`current_date - 1`;
+        for (const createdAt of [yesterday, sql`now()`, sql`now()`]) {
+            await db.insert(moodLogsTable).values({userId, moodType: "verySad", createdAt});
+            await db.insert(journalEntriesTable).values({userId, title: "Day", createdAt});
+        }
+        const filter = {moodTypes: ["verySad"]};
+        const {userChallenge} = await json("/challenge/proposals", 1, {
+            title: "Checking dates",
+            conditions: [
+                {type: "mood_count", target: 3, period: "day", filter},
+                {type: "mood_variety", target: 2, period: "week", filter},
+                {type: "journal_streak", target: 2, period: "day"},
+                {type: "mood_streak", target: 2, period: "day", filter},
+                {type: "mood_and_journal_same_day", target: 2, period: "week", filter},
+            ],
+        });
+        const active = await json("/challenge/proposals/" + userChallenge.id + "/accept", 1, {});
+        expect(active.progress).toMatchObject({
+            condition_0: {current: 2, completed: false},
+            condition_1: {current: 1, completed: false},
+            condition_2: {current: 1, completed: false},
+            condition_3: {current: 1, completed: false},
+            condition_4: {current: 2, completed: true},
+        });
     });
 
     test("account deletion removes private proposal templates and rewards while retaining shared and system challenges", async () => {
