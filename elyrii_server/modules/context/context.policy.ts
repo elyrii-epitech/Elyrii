@@ -4,6 +4,9 @@ import { z } from "zod";
 import { userContextFactsTable as facts, userMemoriesTable as memories } from "../../config/db/context.table";
 import type { ParsedMemoryCandidate } from "./context.candidates";
 
+/** Off by default. While it is off, replies use no context and nothing is extracted from chat. */
+export const contextEnabled = () => process.env.ENABLE_PERSISTENT_CONTEXT === "true";
+
 export type Clock = () => Date;
 const hour = 60 * 60 * 1000;
 const retentionConfigSchema = z.strictObject({

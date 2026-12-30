@@ -1,10 +1,12 @@
 import { Kafka } from "kafkajs";
 import { resolveKafkaBroker } from "../../utils/kafka-broker.utils";
 import { ExtractionRepository } from "../../repository/extraction.repository";
+import { contextEnabled } from "./context.policy";
 import { EXTRACTION_JOBS_TOPIC, EXTRACTION_RESULTS_TOPIC, RESULT_LIMIT_BYTES } from "./extraction.contracts";
 
 /** Independent Kafka clients: extraction connection failures never gate chat startup. */
 export function startExtractionService() {
+    if (!contextEnabled()) return;
     return startDurableContextService({ clientId: "elyrii-context", groupId: "elyrii-context-results-v1",
         jobsTopic: EXTRACTION_JOBS_TOPIC, resultsTopic: EXTRACTION_RESULTS_TOPIC,
         resultLimitBytes: RESULT_LIMIT_BYTES, repository: new ExtractionRepository() });

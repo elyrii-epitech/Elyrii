@@ -52,12 +52,13 @@ facts and memories  -->  embeddings (search by meaning)
         prompt of the next reply
 ```
 
-**Only the extraction from chat runs by default.** The other steps have their own switch, and
-replies use none of it until `ENABLE_PERSISTENT_CONTEXT` is `true`.
+**By default, Elyrii extracts and remembers nothing.** `ENABLE_PERSISTENT_CONTEXT=true`
+starts the extraction from chat and lets replies use what is stored. The other steps also
+have their own switch.
 
 | Guide | What it covers | Default |
 |---|---|---|
-| [Context extraction](context-extraction.md) | Facts and memories found in chat | On |
+| [Context extraction](context-extraction.md) | Facts and memories found in chat | Follows persistent context |
 | [Journal sources](journal-source-foundation.md) | How a memory keeps its link to a note | Always recorded |
 | [Journal extraction](journal-extraction.md) | Facts and memories found in the journal | Off, failed its quality review |
 | [Rolling summaries](rolling-summaries.md) | One summary per conversation | Off |

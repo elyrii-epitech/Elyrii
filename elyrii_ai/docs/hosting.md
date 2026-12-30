@@ -17,7 +17,7 @@ the repository.
 | `ollama-init` | Adds the LoRA adapter to Ollama, then exits | none |
 | `ai-bridge` | Chat replies | none |
 | `quest-worker` | Challenge suggestions | none |
-| `context-extractor` | Facts and memories found in chat | none |
+| `context-extractor` | Facts and memories found in chat, only with persistent context | none |
 | `summary-worker` | Conversation summaries, profile `summaries` | none |
 | `embedding-worker` | Memory search, profile `embeddings` | none |
 
@@ -104,7 +104,7 @@ They are all off by default. Each guide lists the exact settings:
 
 | Feature | Turned on with | Guide |
 |---|---|---|
-| Facts, memories and summary in replies | `ENABLE_PERSISTENT_CONTEXT=true` | [Context rollout](../server/context-rollout.md) |
+| Facts and memories found in chat, and used in replies with the summary | `ENABLE_PERSISTENT_CONTEXT=true` | [Context rollout](../server/context-rollout.md) |
 | Conversation summaries | `ENABLE_SUMMARIES=true`, profile `summaries` | [Rolling summaries](../server/rolling-summaries.md) |
 | Memory search | `ENABLE_EMBEDDINGS=true`, profile `embeddings` | [Memory embeddings](../server/memory-embeddings.md) |
 | Recent mood in replies | `ENABLE_MOOD_CONTEXT=true` | [Dated mood context](../server/context-rollout.md#dated-mood-log-context-229) |

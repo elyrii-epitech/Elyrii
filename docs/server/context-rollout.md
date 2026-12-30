@@ -1,6 +1,8 @@
 # Budgeted context rollout
 
-With persistent context, a reply can use what Elyrii remembers: facts and preferences, the conversation summary, past experiences and the latest mood record. **It is off by default** (`ENABLE_PERSISTENT_CONTEXT=false`), and the server and the AI bridge must use the same value. When it is off, the bridge uses the ordinary `/api/chat` path, with the recent messages only.
+With persistent context, a reply can use what Elyrii remembers: facts and preferences, the conversation summary, past experiences and the latest mood record. **It is off by default** (`ENABLE_PERSISTENT_CONTEXT=false`), and the server and the AI bridge must use the same value. When it is off, the bridge uses the ordinary `/api/chat` path, with the recent messages only, and the server [extracts nothing](context-extraction.md) from chat messages.
+
+**Facts and memories only build up once it is on.** Messages sent before are not extracted.
 
 Run `bun run db:migrate` before turning it on. It applies every migration needed, in the right [order](database.md#order).
 
