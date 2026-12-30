@@ -37,9 +37,13 @@ colors, radii and spacing written by hand outside `lib/core/theme`. Use the valu
 
 ## Compatibility and native integration
 
-The Android wrapper uses **Gradle 8.14.3**, with Java 17, AGP 8.12.1, and
-Kotlin 2.2.20. These meet the minimum versions required by Flutter 3.47.4 and
-the installed sharing/version plugins; SDK compatibility checks remain enabled.
+The Android wrapper uses **Gradle 9.3.1**, with Java 17, AGP 9.1.1, and
+Kotlin 2.4.0, the versions that Flutter 3.47.4 supports. SDK compatibility checks
+remain enabled.
+
+`android.r8.proguardAndroidTxt.disallowed=false` in `gradle.properties` is there for
+`flutter_inappwebview_android` 1.1.3, which `flutter_3d_controller` needs. Remove it when
+that plugin supports AGP 9.
 
 Flows wait for the launch screen to finish and scroll controls into view before
 tapping, so they work at simulator screen sizes.
