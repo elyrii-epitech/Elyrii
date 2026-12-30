@@ -22,6 +22,8 @@ MAX_RESPONSE_BYTES = 65536
 MAX_INPUT_BYTES = 24000
 MAX_TOKENS = 2048
 PROMPT_VERSION = "v1"
+# Ollama compiles the schema to a grammar that refuses repetitions of 2000 or more.
+OLLAMA_MAX_LENGTH = 1999
 
 
 class ExtractionError(ValueError):
@@ -147,6 +149,61 @@ class ExtractionResult(StrictModel):
     candidates: Annotated[list[Proposal], Field(max_length=8)]
 
 
+def ollama_schema(model: type[BaseModel]) -> dict:
+    """JSON schema for Ollama's `format`, without string limits it cannot compile.
+
+    Ollama answers HTTP 400 to patterns not anchored with ^ and $, and to large
+    maxLength values. This only guides generation: callers must still validate the
+    output against the model, which keeps every limit.
+    """
+    def clean(node):
+        if isinstance(node, list):
+            return [clean(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        return {key: clean(value) for key, value in node.items() if not (
+            (key == "pattern" and isinstance(value, str)
+             and not (value.startswith("^") and value.endswith("$")))
+            or (key == "maxLength" and isinstance(value, int) and value > OLLAMA_MAX_LENGTH)
+        )}
+    return clean(model.model_json_schema())
+
+
+def ollama_proposal_schema(model: type[BaseModel]) -> dict:
+    """ollama_schema for a list of proposals, with the rules between their fields.
+
+    Pydantic leaves validator rules out of the JSON schema, so models often pick
+    labels that contradict each other and the whole output is refused. Listing
+    the consistent combinations keeps generation inside what validation accepts.
+    """
+    schema = ollama_schema(model)
+    definitions = schema["$defs"]
+    name = schema["properties"]["candidates"]["items"]["$ref"].rsplit("/", 1)[-1]
+    proposal = definitions[name]
+    kinds = proposal["properties"]["candidate"]["discriminator"]["mapping"]
+    others = {key: value for key, value in proposal["properties"].items() if key != "category"}
+    variants = []
+    for kind, retention, categories in (
+        ("fact", None, ["stable_fact"]),
+        ("preference", None, ["stable_preference"]),
+        ("memory", "short_term", ["temporary_emotion", "minor_event"]),
+        ("memory", "long_term", ["durable_life_event"]),
+    ):
+        candidate = definitions[kinds[kind].rsplit("/", 1)[-1]]
+        for origin, certainties in (("explicit", ["certain", "uncertain"]), ("inferred", ["uncertain"])):
+            fields = {**candidate["properties"], "kind": {"const": kind}, "origin": {"const": origin}}
+            if retention:
+                fields["retention"] = {"const": retention}
+            # Generation follows this order: the category must decide the kind, not the reverse.
+            variants.append({**proposal, "properties": {
+                "category": {"enum": categories}, **others,
+                "candidate": {**candidate, "properties": fields},
+                "certainty": {"enum": certainties},
+            }})
+    definitions[name] = {"anyOf": variants}
+    return schema
+
+
 def _unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -222,7 +279,7 @@ class ContextExtractor:
             "messages": [{"role": "system", "content": prompt},
                          {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
             "stream": False,
-            "format": ExtractionResult.model_json_schema(),
+            "format": ollama_proposal_schema(ExtractionResult),
             "options": {"temperature": 0, "num_predict": MAX_TOKENS},
         }
         try:

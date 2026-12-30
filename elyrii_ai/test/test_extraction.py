@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import itertools
 import json
 from pathlib import Path
 import unittest
@@ -8,12 +9,24 @@ import httpx
 from pydantic import ValidationError
 
 from elyrii_ai.extraction import (
-    ContextExtractor, ExtractionError, ExtractionRequest, MAX_INPUT_BYTES,
-    MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_TOKENS, validate_output,
+    ContextExtractor, ExtractionError, ExtractionRequest, ExtractionResult, MAX_INPUT_BYTES,
+    MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_TOKENS, Proposal, ollama_proposal_schema, validate_output,
 )
+from elyrii_ai.journal_extraction import JournalExtractor, JournalInput, JournalOutput, JournalProposal
+from elyrii_ai.quest_worker import Context, generate
 
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/extraction_v1.json").read_text())
+JOURNAL_FIXTURES = json.loads((Path(__file__).parent / "fixtures/journal_extraction_v1.json").read_text())
+
+
+def schema_nodes(node):
+    if isinstance(node, dict):
+        yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            yield from schema_nodes(child)
 
 
 class ExtractionTests(unittest.IsolatedAsyncioTestCase):
@@ -56,6 +69,84 @@ class ExtractionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["source"]["messageAt"], "2026-10-08T00:30:00+02:00")
             return httpx.Response(200, json=self.envelope())
         await self.run_model(handler, ExtractionRequest.model_validate(data))
+
+    async def test_schemas_sent_to_ollama_compile_to_a_grammar(self):
+        # Ollama 0.31.1 answers HTTP 400 to unanchored patterns and to maxLength >= 2000.
+        sent = []
+        def handler(request):
+            sent.append(json.loads(request.content)["format"])
+            return httpx.Response(503)
+        async with httpx.AsyncClient(base_url="http://ollama.test", transport=httpx.MockTransport(handler)) as client:
+            calls = [
+                ContextExtractor(client, "test-model").extract(self.request),
+                JournalExtractor(client, "test-model").extract(JournalInput.model_validate(JOURNAL_FIXTURES[0]["input"])),
+                generate(Context(wellnessGoal="Sleep", language="en", week={"journal_count": 1, "mood_count": 1}),
+                         client, "test-model"),
+            ]
+            for call in calls:
+                with self.assertRaises((ExtractionError, httpx.HTTPError)):
+                    await call
+        self.assertEqual(len(sent), 3)
+        for schema in sent:
+            for node in schema_nodes(schema):
+                with self.subTest(schema=schema["title"], node=node):
+                    if isinstance(node.get("pattern"), str):
+                        self.assertRegex(node["pattern"], r"^\^.*\$$")
+                    if isinstance(node.get("maxLength"), int):
+                        self.assertLess(node["maxLength"], 2000)
+
+    def test_schema_allows_exactly_the_label_combinations_validation_accepts(self):
+        journal = JOURNAL_FIXTURES[0]["output"]["candidates"][0]
+        for model, proposal_model, base, extra in [
+            (ExtractionResult, Proposal, self.output["candidates"][0], {"sourceMessageId": self.request.source.id}),
+            (JournalOutput, JournalProposal, journal, {}),
+        ]:
+            allowed = set()
+            for variant in ollama_proposal_schema(model)["$defs"][proposal_model.__name__]["anyOf"]:
+                fields = variant["properties"]
+                labels = fields["candidate"]["properties"]
+                self.assertEqual(set(variant["required"]), set(fields))
+                self.assertEqual(next(iter(fields)), "category")
+                self.assertEqual(set(fields["candidate"]["required"]), set(labels))
+                allowed.update(itertools.product(
+                    [labels["kind"]["const"]], [labels.get("retention", {}).get("const")], [labels["origin"]["const"]],
+                    fields["certainty"]["enum"], fields["category"]["enum"]))
+            accepted = set()
+            for combination in itertools.product(
+                ["fact", "preference", "memory"], [None, "short_term", "long_term"], ["explicit", "inferred"],
+                ["certain", "uncertain"],
+                ["stable_fact", "stable_preference", "temporary_emotion", "minor_event", "durable_life_event"]):
+                kind, retention, origin, certainty, category = combination
+                candidate = {**extra, "kind": kind, "origin": origin}
+                candidate.update({"content": "text", "eventAt": None} if kind == "memory" else {"key": "key", "value": "value"})
+                if retention:
+                    candidate["retention"] = retention
+                try:
+                    proposal_model.model_validate({**base, "candidate": candidate, "certainty": certainty, "category": category})
+                    accepted.add(combination)
+                except ValidationError:
+                    pass
+            with self.subTest(model=model.__name__):
+                self.assertEqual(allowed, accepted)
+
+    def test_limits_left_out_of_the_schema_are_still_validated(self):
+        fact, memory = FIXTURES[0], FIXTURES[1]
+        cases = [(fact, "key", " "), (fact, "key", "k" * 201), (memory, "content", " \n"), (memory, "content", "c" * 10001)]
+        for fixture, field, value in cases:
+            output = copy.deepcopy(fixture["output"])
+            output["candidates"][0]["candidate"][field] = value
+            with self.subTest(field=field, value=value[:5]), self.assertRaises(ExtractionError):
+                validate_output(json.dumps(output), ExtractionRequest.model_validate(fixture["request"]))
+        data = copy.deepcopy(fact["request"])
+        data["source"]["content"] += "  "
+        for field in ["evidence", "temporalExpression"]:
+            output = copy.deepcopy(fact["output"])
+            output["candidates"][0][field] = "  "  # An exact quote, but blank.
+            with self.subTest(field=field), self.assertRaises(ExtractionError):
+                validate_output(json.dumps(output), ExtractionRequest.model_validate(data))
+        # Cleaning works on a copy: the model keeps its own schema.
+        ollama_proposal_schema(ExtractionResult)
+        self.assertEqual(ExtractionResult.model_json_schema()["$defs"]["Proposal"]["properties"]["evidence"]["pattern"], r"\S")
 
     def test_contract_and_provenance_fail_closed(self):
         mutations = [
