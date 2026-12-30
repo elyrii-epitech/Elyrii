@@ -5,7 +5,8 @@ import { db } from "../../config/db.config";
 import { chatMessagesTable as messages } from "../../config/db/chat.table";
 import { userTable as users } from "../../config/db/user.table";
 import { ContextRetrievalService } from "../context/retrieval.service";
-import { bounded, contextEnabled, metric, verifyTicket } from "./context-dispatch";
+import { contextEnabled } from "../context/context.policy";
+import { bounded, metric, verifyTicket } from "./context-dispatch";
 
 /** Short-lived, signed capability; caller cannot choose another owner or source. */
 export function createContextRefreshRouter(database = db, retrieval = new ContextRetrievalService()) {

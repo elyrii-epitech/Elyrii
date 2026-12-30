@@ -1,13 +1,20 @@
 # Asynchronous context extraction
 
-After each user message is saved, an AI worker looks for facts and memories worth
-keeping. The server checks its proposals and stores the valid ones. Replies never wait
-for this work.
+With [persistent context](context-rollout.md) on, an AI worker looks for facts and memories
+worth keeping after each user message is saved. The server checks its proposals and stores
+the valid ones. Replies never wait for this work. Users can correct or forget what is
+stored through the [context API](context-lifecycle.md).
 
-**This runs by default, for every user.** It starts with the Kafka consumers, even when
-persistent context is off. What it stores only reaches a reply when
-[persistent context](context-rollout.md) is on. Users can correct or forget it through the
-[context API](context-lifecycle.md).
+**It is off by default**, because it follows `ENABLE_PERSISTENT_CONTEXT` on the server.
+While that setting is off:
+
+- Messages are saved, but none is queued for extraction. Turning the setting on later does
+  not extract them. They can still be sent as context for a newer message.
+- The worker may run, but it receives no job.
+- What was stored before stays in the database, and replies do not use it. Jobs queued
+  while the setting was on wait until it is on again.
+
+The setting applies to every user of a server.
 
 The server uses separate Kafka clients for this work, with their own reconnections.
 
@@ -83,8 +90,8 @@ candidate output; the worker copies correlation fields from the validated job.
 
 ## Delivery and recovery
 
-User-message insertion and outbox insertion share one database transaction and a
-user-row lock. Assistant messages create no jobs. Failure in either insert rolls
+With persistent context on, user-message insertion and outbox insertion share one database
+transaction and a user-row lock. Assistant messages create no jobs. Failure in either insert rolls
 back both. Oversized/unsupported source input is still saved for ordinary chat,
 with a terminal `invalid_input` job instead of silently truncating its evidence.
 

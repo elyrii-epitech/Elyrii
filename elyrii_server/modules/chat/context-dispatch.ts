@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { contextEnabled } from "../context/context.policy";
 import { ContextRetrievalService } from "../context/retrieval.service";
 import type { RetrievedContext } from "../context/retrieval.contracts";
 
-export const contextEnabled = () => process.env.ENABLE_PERSISTENT_CONTEXT === "true";
 export function metric(stage: string, started: number, outcome: string, count = 0) {
     console.info(JSON.stringify({ event: "chat_context", stage, durationMs: Math.round(performance.now() - started), outcome, count }));
 }

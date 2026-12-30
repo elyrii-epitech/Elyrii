@@ -56,6 +56,25 @@ suite("Asynchronous extraction (PostgreSQL)", () => {
         expect(job.input.context).toEqual([]);
     });
 
+    test("persistent context off saves messages without queueing extraction, even once it is on", async () => {
+        const previous = process.env.ENABLE_PERSISTENT_CONTEXT;
+        try {
+            for (const value of [undefined, "false"]) {
+                if (value === undefined) delete process.env.ENABLE_PERSISTENT_CONTEXT; else process.env.ENABLE_PERSISTENT_CONTEXT = value;
+                await source("Sent while context is off");
+            }
+            await expect(chat.createMessage({ userId: randomUUID(), role: "user", message: "No user" })).rejects.toThrow();
+            expect(await chat.getHistory(owner)).toHaveLength(2);
+            expect(await database.select().from(schema.extractionJobs).where(eq(schema.extractionJobs.userId, owner))).toHaveLength(0);
+            process.env.ENABLE_PERSISTENT_CONTEXT = "true";
+            const saved = await source("Sent while context is on");
+            expect((await claim()).sourceMessageId).toBe(saved.id);
+            expect(await repo.claim()).toBeNull();
+        } finally {
+            if (previous === undefined) delete process.env.ENABLE_PERSISTENT_CONTEXT; else process.env.ENABLE_PERSISTENT_CONTEXT = previous;
+        }
+    });
+
     test("publish outage and crash after lease recover with backoff and fenced attempts", async () => {
         const saved = await source();
         let failedJob: ExtractionJob | undefined;
