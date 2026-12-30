@@ -250,8 +250,9 @@ services:
       - KAFKA_BROKER=redpanda:9092
       - AI_BASE_URL=http://ollama:11434
       - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
-      # Must match the prompt version the served adapter was trained with.
-      - PROMPT_VERSION=${PROMPT_VERSION:-2}
+      # Must match the prompt version the served adapter was trained with. v3 is the one
+      # exception: it is v2 plus who created Elyrii, so it also serves v2 adapters.
+      - PROMPT_VERSION=${PROMPT_VERSION:-3}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - CHAT_TOKENIZER_DIR=/generation-tokenizer

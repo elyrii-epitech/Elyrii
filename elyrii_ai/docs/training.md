@@ -91,7 +91,7 @@ Set these as environment variables:
 | Variable | Default | Role |
 |---|---|---|
 | `BASE_MODEL` | `mistral-7b` | Base model, see above |
-| `PROMPT_VERSION` | `2` | System prompt used for data, training and gate. **Production must use the same one** |
+| `PROMPT_VERSION` | `2` | System prompt used for data, training and gate. **Production must use the same one**, or `3` for an adapter trained with `2` |
 | `MAX_MODEL_LEN` | `1536` | Longest row, in tokens. The curated rows need at least 1,428 |
 | `LR` | `5e-5` | Learning rate |
 | `LORA_R`, `LORA_ALPHA`, `LORA_DROPOUT` | `16`, `16`, `0.10` | Adapter size, scale and dropout |

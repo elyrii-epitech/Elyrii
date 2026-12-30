@@ -14,8 +14,8 @@ Flutter app  <-- WebSocket -->  Hono server  -- elyrii.chat.messages -->  ai-bri
 ```
 
 1. The server saves the user's message, then publishes it with the recent history.
-2. `ai-bridge` (`kafka_bridge.py`) adds the system prompt. With prompt v2, it also adds a
-   line that says which language to reply in.
+2. `ai-bridge` (`kafka_bridge.py`) adds the system prompt. With prompt v2 or v3, it also
+   adds a line that says which language to reply in.
 3. Ollama generates the reply.
 4. If the conversation shows a risk of suicide or self-harm and the reply gives no emergency
    number, the bridge [adds one](#prompts-and-safety).
@@ -53,7 +53,7 @@ server checks each result, then decides what to keep.
 | `KAFKA_BROKER` | `localhost:9092` | Kafka address |
 | `AI_BASE_URL` | `http://localhost:11434` | Ollama address |
 | `AI_MODEL` | `mistral` | Model name in Ollama |
-| `PROMPT_VERSION` | `1` (`2` in `docker-compose-vm.yml`) | System prompt. It must be the one the served adapter was trained with |
+| `PROMPT_VERSION` | `1` (`3` in `docker-compose-vm.yml`) | System prompt. It must be the one the served adapter was trained with, except that v3 also serves v2 adapters |
 | `ENABLE_PERSISTENT_CONTEXT` | `false` | Use the user's facts, memories and summary |
 | `ENABLE_JOURNAL_RECALL` | `false` | Also accept memories that come from the journal |
 | `CHAT_TOKENIZER_DIR` | none | The model's tokenizer files, needed with persistent context |
@@ -68,6 +68,11 @@ System prompts are versioned files in `elyrii_ai/prompt/persona/` and
 - **v2** asks for 2 to 5 sentences, forbids invented memories, diagnoses and promises, and
   gives the emergency numbers to use: 3114, 15 or 112 in France, 988 or 911 in the United
   States. It is the default for training.
+- **v3** is v2 plus one instruction: when asked who made it, Elyrii answers that the Elyrii
+  team created it. With v2, Mistral Nemo answers "Mistral AI and NVIDIA". It is the default in
+  production, where it serves adapters trained with v2: no adapter has been trained with v3
+  yet, and the two have not been tested together. Training rows get 46 tokens longer with
+  the 7B and 40 with Nemo, and still fit the 1,536 limit.
 
 Elyrii replies in French or in English, following the user's message.
 

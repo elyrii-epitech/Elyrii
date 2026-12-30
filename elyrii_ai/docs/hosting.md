@@ -37,7 +37,7 @@ There is no journal extractor in this file, and the server gets none of its sett
 | Variable | Value |
 |---|---|
 | `DB_PASSWORD`, `SECRET_KEY`, `REFRESH_SECRET_KEY` | Long random values. **The defaults are public, in this repository** |
-| `PROMPT_VERSION` | The prompt version the adapter was trained with: `2` with the current training pipeline, and by default |
+| `PROMPT_VERSION` | Default: `3`, for adapters trained with prompt v2 (the current training pipeline) or v3. v3 is v2 plus [who created Elyrii](index.md#prompts-and-safety). An adapter trained with v1 needs `1` |
 | `OLLAMA_BASE_MODEL` | The base model of the adapter. Default: `mistral-nemo:12b-instruct-2407-q4_K_M`. **An adapter trained on Mistral 7B needs `mistral:7b-instruct-v0.3-q4_K_M`** |
 | `OLLAMA_TEMPERATURE` | How much chat replies vary. Default: `0.3`. Higher values made Nemo less reliable, see [Mistral Nemo 12B](training/hardware.md#mistral-nemo-12b) |
 
