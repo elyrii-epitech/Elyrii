@@ -9,9 +9,13 @@ import httpx
 from pydantic import Field, ValidationError, model_validator
 
 try:  # Package import for tests; direct script execution in the bridge image.
-    from .extraction import ContextExtractor, ExtractionRequest, StrictModel, Identifier, strict_json
+    from .extraction import (
+        ContextExtractor, ExtractionRequest, InputTooLong, StrictModel, Identifier, lease_expired, limits_from_env, strict_json,
+    )
 except ImportError:
-    from extraction import ContextExtractor, ExtractionRequest, StrictModel, Identifier, strict_json
+    from extraction import (
+        ContextExtractor, ExtractionRequest, InputTooLong, StrictModel, Identifier, lease_expired, limits_from_env, strict_json,
+    )
 
 JOBS_TOPIC = "elyrii.context.extraction.jobs.v1"
 RESULTS_TOPIC = "elyrii.context.extraction.results.v1"
@@ -36,7 +40,7 @@ class ExtractionJob(StrictModel):
         return self
 
 
-async def process_job(raw: bytes, extractor, publish):
+async def process_job(raw: bytes, extractor, publish, timestamp_ms: int | None = None):
     """Publish before committing the input offset. Errors contain no private data."""
     if len(raw) > 65536:
         return
@@ -46,11 +50,14 @@ async def process_job(raw: bytes, extractor, publish):
         # An untrusted envelope cannot safely identify a job. The outbox timeout
         # bounds retries and records exhaustion even when no result can be sent.
         return
+    if lease_expired(timestamp_ms, job.attempt):
+        logger.warning("Skipped an attempt that waited too long; the server sends it again")
+        return
     result = job.model_dump(exclude={"input"})
     try:
         output = await extractor.extract(job.input)
         result.update(status="success", output=output.model_dump())
-    except ValidationError:
+    except (ValidationError, InputTooLong):
         result.update(status="failure", error="invalid_input")
     except Exception:
         result.update(status="failure", error="inference_failed")
@@ -58,7 +65,7 @@ async def process_job(raw: bytes, extractor, publish):
     await publish(job.userId, result)
 
 
-async def run_worker():
+async def run_worker(limits):
     # Keep Kafka optional for deterministic unit tests and extractor-only callers.
     from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
     import json
@@ -73,11 +80,11 @@ async def run_worker():
         await producer.start()
         await consumer.start()
         async with httpx.AsyncClient(base_url=os.getenv("EXTRACTION_AI_BASE_URL", os.getenv("AI_BASE_URL", "http://localhost:11434"))) as client:
-            extractor = ContextExtractor(client, os.getenv("EXTRACTION_AI_MODEL", os.getenv("AI_MODEL", "mistral")))
+            extractor = ContextExtractor(client, os.getenv("EXTRACTION_AI_MODEL", os.getenv("AI_MODEL", "mistral")), **limits)
             async def publish(user_id, result):
                 await producer.send_and_wait(RESULTS_TOPIC, result, key=user_id.encode("utf-8"))
             async for message in consumer:
-                await process_job(message.value, extractor, publish)
+                await process_job(message.value, extractor, publish, message.timestamp)
                 # Only this processed record, never offsets for prefetched partitions.
                 from aiokafka import TopicPartition
                 await consumer.commit({TopicPartition(message.topic, message.partition): message.offset + 1})
@@ -87,9 +94,10 @@ async def run_worker():
 
 
 async def main():
+    limits = limits_from_env("EXTRACTION")
     while True:
         try:
-            await run_worker()
+            await run_worker(limits)
         except Exception:
             logger.warning("Extraction worker disconnected; reconnecting")
             await asyncio.sleep(5)

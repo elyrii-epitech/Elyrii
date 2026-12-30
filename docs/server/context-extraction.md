@@ -34,6 +34,33 @@ Separate workers remove application-level blocking; sharing the same model serve
 still shares its compute capacity. Extraction Kafka/model outages do not gate the
 chat clients, although ordinary replies still depend on their own Kafka/model path.
 
+### Time limit and context size
+
+| Variable | Default | Role |
+|---|---|---|
+| `EXTRACTION_TIMEOUT_SECONDS` | `60` | Time allowed for one job, at most 110 |
+| `EXTRACTION_CONTEXT_TOKENS` | `4096` | Context size requested from Ollama (`num_ctx`), more than 2048 |
+
+The worker refuses to start with an invalid value.
+
+**Time limit.** A message with eight facts takes about 19 seconds with Mistral 7B alone on
+the GPU. Expect about 35 with Nemo, from its chat speed of 32 tokens per second, and more
+while a chat reply is running. The limit stays under 120 seconds because the server then
+sends the job again and ignores the late result. For the same reason, the worker skips an
+attempt that the server has already replaced. One job also stays well under Kafka's
+`max_poll_interval_ms` (300 seconds).
+
+**Context size.** Keep it equal to the `num_ctx` of the chat model when both share an
+Ollama. With another value, Ollama reloads the model for the extraction, then again for the
+next reply. To use a larger context, give extraction its own Ollama with
+`EXTRACTION_AI_BASE_URL`.
+
+**Input that is too long.** The worker sends `truncate: false`; by default Ollama removes
+the start of the input, instructions included, and answers normally. When the input or its
+output does not fit, the worker leaves out the older half of the context messages and tries
+again. It never shortens the source message. If that message does not fit alone, the job
+fails with `invalid_input` and is not retried. Checked with Ollama 0.31.1.
+
 ## Wire contracts
 
 The server schemas live in `modules/context/extraction.contracts.ts`. The AI worker

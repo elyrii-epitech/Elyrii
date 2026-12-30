@@ -1,10 +1,11 @@
 import copy
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock
 
-from elyrii_ai.extraction import ExtractionError, ExtractionResult
+from elyrii_ai.extraction import ExtractionError, ExtractionResult, InputTooLong
 from elyrii_ai.extraction_worker import process_job
 
 
@@ -34,6 +35,20 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["error"], "inference_failed")
         self.assertNotIn("private", json.dumps(result))
         self.assertNotIn("output", result)
+
+    async def test_input_too_long_is_final(self):
+        self.extractor.extract.side_effect = InputTooLong("private message")
+        await process_job(json.dumps(self.job).encode(), self.extractor, self.publish)
+        self.assertEqual(self.publish.call_args.args[1]["error"], "invalid_input")
+
+    async def test_replaced_attempts_do_not_use_the_model(self):
+        now = int(time.time() * 1000)
+        with self.assertLogs("elyrii_ai.extraction_worker", "WARNING"):
+            await process_job(json.dumps(self.job).encode(), self.extractor, self.publish, now - 200_000)
+        self.extractor.extract.assert_not_called()
+        self.publish.assert_not_called()
+        await process_job(json.dumps(self.job).encode(), self.extractor, self.publish, now - 60_000)
+        self.publish.assert_called_once()
 
     async def test_publish_failure_escapes_for_redelivery(self):
         self.publish.side_effect = RuntimeError("Kafka down")

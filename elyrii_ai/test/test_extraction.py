@@ -2,15 +2,19 @@ import asyncio
 import copy
 import itertools
 import json
+import os
 from pathlib import Path
+import re
 import unittest
+from unittest.mock import patch
 
 import httpx
 from pydantic import ValidationError
 
 from elyrii_ai.extraction import (
-    ContextExtractor, ExtractionError, ExtractionRequest, ExtractionResult, MAX_INPUT_BYTES,
-    MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_TOKENS, Proposal, ollama_proposal_schema, validate_output,
+    ContextExtractor, DEFAULT_CONTEXT_TOKENS, DEFAULT_TIMEOUT, ExtractionError, ExtractionRequest, ExtractionResult,
+    InputTooLong, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_TIMEOUT, MAX_TOKENS, Proposal,
+    SERVER_LEASE, lease_expired, limits_from_env, ollama_proposal_schema, validate_output,
 )
 from elyrii_ai.journal_extraction import JournalExtractor, JournalInput, JournalOutput, JournalProposal
 from elyrii_ai.quest_worker import Context, generate
@@ -225,6 +229,77 @@ class ExtractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(json.dumps(data).encode()), MAX_INPUT_BYTES)
         with self.assertRaises(ValidationError):
             ExtractionRequest.model_validate(data)
+
+    def long_conversation(self, messages=12):
+        data = self.request.model_dump()
+        data["context"] = [{**data["source"], "id": f"{index:08d}-2222-4222-8222-222222222222", "content": f"Message {index}"}
+                           for index in range(messages)]
+        return ExtractionRequest.model_validate(data)
+
+    async def test_ollama_is_told_not_to_truncate_or_reload(self):
+        sent = []
+        def handler(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json=self.envelope())
+        await self.run_model(handler)
+        self.assertIs(sent[0]["truncate"], False)
+        self.assertNotIn("shift", sent[0])  # It reloads the model.
+        self.assertEqual(sent[0]["options"]["num_ctx"], DEFAULT_CONTEXT_TOKENS)
+
+    def test_default_context_is_the_one_of_the_served_model(self):
+        root = Path(__file__).parents[2]
+        for name in ["elyrii_ai/ollama/Modelfile", "docker-compose-vm.yml"]:
+            sizes = re.findall(r"PARAMETER num_ctx (\d+)", (root / name).read_text())
+            self.assertEqual(sizes, [str(DEFAULT_CONTEXT_TOKENS)], name)
+
+    async def test_long_conversations_leave_out_the_oldest_whole_messages(self):
+        refused = httpx.Response(400, json={"error": {"code": 400, "type": "exceed_context_size_error"}})
+        crowded = httpx.Response(200, json=self.envelope(prompt_eval_count=4000, eval_count=97))
+        for overflow in [refused, crowded]:
+            sent = []
+            def handler(request):
+                payload = json.loads(json.loads(request.content)["messages"][1]["content"])
+                sent.append([m["content"] for m in payload["context"]])
+                self.assertEqual(payload["source"]["content"], self.request.source.content)
+                return overflow if len(sent) < 3 else httpx.Response(200, json=self.envelope(prompt_eval_count=4000, eval_count=96))
+            with self.subTest(status=overflow.status_code):
+                result = await self.run_model(handler, self.long_conversation())
+                self.assertEqual(result.model_dump(), self.output)
+                self.assertEqual([len(context) for context in sent], [12, 6, 3])
+                self.assertEqual(sent[-1], ["Message 9", "Message 10", "Message 11"])
+
+    async def test_source_that_does_not_fit_is_refused(self):
+        calls = []
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(400, json={"error": '{"error":{"code":400,"type":"exceed_context_size_error"}}'})
+        with self.assertRaises(InputTooLong):
+            await self.run_model(handler, self.long_conversation(3))
+        self.assertEqual(len(calls), 3)  # 3 context messages, then 1, then none.
+
+    async def test_other_bad_requests_are_not_reported_as_too_long(self):
+        with self.assertRaises(ExtractionError) as raised:
+            await self.run_model(lambda request: httpx.Response(400, json={"error": "failed to parse grammar"}))
+        self.assertNotIsInstance(raised.exception, InputTooLong)
+
+    def test_limits_from_the_environment(self):
+        with patch.dict(os.environ, {"X_TIMEOUT_SECONDS": "", "X_CONTEXT_TOKENS": ""}):
+            self.assertEqual(limits_from_env("X"), {"timeout": DEFAULT_TIMEOUT, "context_tokens": DEFAULT_CONTEXT_TOKENS})
+        with patch.dict(os.environ, {"X_TIMEOUT_SECONDS": "90", "X_CONTEXT_TOKENS": "16384"}):
+            self.assertEqual(limits_from_env("X"), {"timeout": 90.0, "context_tokens": 16384})
+        for name, value in [("TIMEOUT_SECONDS", "0"), ("TIMEOUT_SECONDS", "120"), ("TIMEOUT_SECONDS", "nan"),
+                            ("TIMEOUT_SECONDS", "soon"), ("CONTEXT_TOKENS", "2048"), ("CONTEXT_TOKENS", "4k")]:
+            with self.subTest(name=name, value=value), patch.dict(os.environ, {f"X_{name}": value}), self.assertRaises(ValueError):
+                limits_from_env("X")
+        self.assertLess(MAX_TIMEOUT, SERVER_LEASE)
+
+    def test_attempts_expire_when_the_server_replaces_them(self):
+        now = lambda: 1_000_000
+        for attempt, lease in [(1, 125), (2, 130), (5, 200)]:
+            with self.subTest(attempt=attempt):
+                self.assertFalse(lease_expired((1_000_000 - lease) * 1000, attempt, now))
+                self.assertTrue(lease_expired((1_000_000 - lease - 1) * 1000, attempt, now))
+        self.assertFalse(lease_expired(None, 1, now))
 
     async def test_timeout_has_no_retry(self):
         calls = []

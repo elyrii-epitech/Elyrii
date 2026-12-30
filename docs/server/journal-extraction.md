@@ -52,13 +52,22 @@ observations even when the import's creation time is recent.
 The compact UTF-8 JSON input must be at most **24,000 bytes**, including metadata;
 title/body each allow at most 24,000 characters, mood 1,000. A quote is at most 4,000
 characters and the output at most eight proposals. The entire entry is sent or the
-job fails with `invalid_input`. The worker explicitly requests a 32,768-token
-context window and reserves 4,096 output tokens plus template overhead using a
-conservative UTF-8 byte bound. No truncation, chunks, overlap or partial publication
+job fails with `invalid_input`. No truncation, chunks, overlap or partial publication
 are used. A valid event near the end of a supported entry is included. Duplicate
 proposals are deduplicated; any invalid proposal or incomplete model response fails
 the complete result. Classification limits mean this is selective extraction, not
 an exhaustive inventory of every event in the journal.
+
+**The model's context is a second, lower limit by default.** The worker requests 4,096
+tokens, the context of the chat model, for the instructions, the entry and up to 2,048
+output tokens. With Mistral 7B, a French entry of 1,200 words fits and one of 1,600 words
+does not. An entry that does not fit fails with `invalid_input` and is not retried.
+
+To accept longer entries, give the worker its own Ollama and set
+`JOURNAL_EXTRACTION_CONTEXT_TOKENS=16384`, enough for 24,000 bytes of French or English. **Do not raise it on the Ollama that serves the
+chat:** it would reload the chat model at each journal entry. See
+[Time limit and context size](context-extraction.md#time-limit-and-context-size), which
+also applies here, for the details.
 
 ## Queue, retries and atomicity
 
@@ -98,7 +107,8 @@ journal worker.** Add them there first. To enable new events:
   development/production default).
 - Start the AI compose `journal-extraction` profile, with
   `JOURNAL_EXTRACTION_ENABLED=true`, `JOURNAL_EXTRACTION_AI_BASE_URL` and
-  `JOURNAL_EXTRACTION_AI_MODEL` configured. Model timeout is 20 seconds by default.
+  `JOURNAL_EXTRACTION_AI_MODEL` configured. `JOURNAL_EXTRACTION_TIMEOUT_SECONDS`
+  defaults to 60 seconds, at most 110.
 - Configure the existing embedding worker separately for searchable memory vectors.
 
 No full-history backfill runs on deployment. An operator can explicitly enqueue one
@@ -188,7 +198,8 @@ semantic failure was repaired or silently accepted by the evaluator.
 The [initial baseline](journal-extraction-evaluation-mistral-baseline.json) used
 Ollama's automatic 4,096-token context: 3 validated/17 rejected, no end-to-end correct
 cases, and a 29.786-second cold-start maximum. Inspection of that configuration led
-to the explicit context-budget fix; the final report uses 32,768 tokens. The
-evaluator allows 60 seconds per case, while the production worker defaults to 20;
-cold starts can therefore require a retry or prewarming. Deterministic regression
+to the explicit context-budget fix; the final report uses 32,768 tokens. The worker
+has since gone back to 4,096 tokens, but it now refuses an entry that does not fit
+instead of truncating it. The evaluator allows 110 seconds per case and the worker 60 by
+default; cold starts can therefore require a retry or prewarming. Deterministic regression
 tests still pass and are separate from these failed live quality checks.

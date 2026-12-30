@@ -3,7 +3,9 @@
 import asyncio
 import json
 import math
+import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal, Union
@@ -22,12 +24,24 @@ MAX_RESPONSE_BYTES = 65536
 MAX_INPUT_BYTES = 24000
 MAX_TOKENS = 2048
 PROMPT_VERSION = "v1"
+# The server resends a job after 120 seconds plus its retry delay, then ignores the late
+# result. Stay below that, with time to publish.
+SERVER_LEASE = 120
+MAX_TIMEOUT = 110
+DEFAULT_TIMEOUT = 60.0
+# Same as num_ctx in the chat model's Modelfile: another value makes Ollama reload the
+# model, which stops the chat meanwhile.
+DEFAULT_CONTEXT_TOKENS = 4096
 # Ollama compiles the schema to a grammar that refuses repetitions of 2000 or more.
 OLLAMA_MAX_LENGTH = 1999
 
 
 class ExtractionError(ValueError):
     """Extraction failed closed; callers must not treat this as an empty result."""
+
+
+class InputTooLong(ExtractionError):
+    """The input and its output do not fit in the model's context; a retry cannot help."""
 
 
 class StrictModel(BaseModel):
@@ -253,52 +267,103 @@ def validate_output(raw: str, request: ExtractionRequest) -> ExtractionResult:
         raise ExtractionError("Invalid extraction output") from exc
 
 
+def limits_from_env(prefix: str) -> dict:
+    """Read a worker's time limit and context size, and refuse invalid values at startup."""
+    limits = {"timeout": float(os.getenv(f"{prefix}_TIMEOUT_SECONDS") or DEFAULT_TIMEOUT),
+              "context_tokens": int(os.getenv(f"{prefix}_CONTEXT_TOKENS") or DEFAULT_CONTEXT_TOKENS)}
+    check_limits(**limits)
+    return limits
+
+
+def check_limits(timeout: float, context_tokens: int):
+    if not 0 < timeout <= MAX_TIMEOUT:
+        raise ValueError(f"The extraction timeout must be in (0, {MAX_TIMEOUT}] seconds")
+    if not MAX_TOKENS < context_tokens <= 131072:
+        raise ValueError(f"The extraction context must be in ({MAX_TOKENS}, 131072] tokens")
+
+
+def lease_expired(timestamp_ms: int | None, attempt: int, now=time.time) -> bool:
+    """Whether the server has already replaced this attempt, so its result would be ignored."""
+    if timestamp_ms is None:
+        return False
+    return now() - timestamp_ms / 1000 > SERVER_LEASE + min(300, 5 * 2 ** (attempt - 1))
+
+
 class ContextExtractor:
-    """One bounded Ollama request, with an injected client for deterministic tests.
+    """Bounded Ollama inference, with an injected client for deterministic tests.
 
     The caller owns the HTTP client's lifetime and supplies persisted source data.
-    No retries, JSON repair, logging of private messages, or database writes.
+    No JSON repair, logging of private messages, or database writes. The only retry
+    is with fewer context messages, when they do not all fit in the model's context.
     """
 
-    def __init__(self, client: httpx.AsyncClient, model: str, timeout: float = 20.0):
-        if not model.strip() or not math.isfinite(timeout) or not 0 < timeout <= 60:
-            raise ValueError("A model and timeout in (0, 60] seconds are required")
+    def __init__(self, client: httpx.AsyncClient, model: str, timeout: float = DEFAULT_TIMEOUT,
+                 context_tokens: int = DEFAULT_CONTEXT_TOKENS):
+        if not model.strip():
+            raise ValueError("A model is required")
+        check_limits(timeout, context_tokens)
         self.client = client
         self.model = model
         self.timeout = timeout
+        self.context_tokens = context_tokens
+
+    def body(self, prompt: str, payload: str, schema: dict) -> dict:
+        return {
+            "model": self.model,
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": payload}],
+            "stream": False,
+            "format": schema,
+            # Without this, Ollama silently removes the start of an input that is too long.
+            # Do not send "shift": it makes Ollama reload the model, like another num_ctx.
+            "truncate": False,
+            "options": {"temperature": 0, "num_predict": MAX_TOKENS, "num_ctx": self.context_tokens},
+        }
 
     async def extract(self, request: ExtractionRequest) -> ExtractionResult:
         # Revalidate even constructed or mutated models at the trust boundary.
         request = ExtractionRequest.model_validate(request.model_dump())
         prompt = (Path(__file__).parent / "prompt" / "extraction" / "v1.txt").read_text(encoding="utf-8")
+        schema = ollama_proposal_schema(ExtractionResult)
         payload = request.model_dump()
-        # Assistant/system claims cannot supply evidence, including via context.
-        payload["context"] = [m.model_dump() for m in request.context if m.role == "user"]
-        body = {
-            "model": self.model,
-            "messages": [{"role": "system", "content": prompt},
-                         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-            "stream": False,
-            "format": ollama_proposal_schema(ExtractionResult),
-            "options": {"temperature": 0, "num_predict": MAX_TOKENS},
-        }
+
+        async def infer():
+            # Assistant/system claims cannot supply evidence, including via context.
+            context = [m.model_dump() for m in request.context if m.role == "user"]
+            while True:
+                payload["context"] = context
+                try:
+                    return await self._infer(self.body(prompt, json.dumps(payload, ensure_ascii=False), schema))
+                except InputTooLong:
+                    if not context:
+                        raise
+                    # Context only clears up the source message: leave out the older half,
+                    # as whole messages. The source itself is never shortened.
+                    context = context[(len(context) + 1) // 2:]
+
         try:
-            raw = await asyncio.wait_for(self._infer(body), timeout=self.timeout)
+            raw = await asyncio.wait_for(infer(), timeout=self.timeout)
             return validate_output(raw, request)
+        except InputTooLong:
+            raise
         except (httpx.HTTPError, asyncio.TimeoutError, ValueError, KeyError, TypeError, RecursionError) as exc:
             raise ExtractionError("Context extraction failed") from exc
 
     async def _infer(self, body):
         async with self.client.stream("POST", "/api/chat", json=body, timeout=self.timeout) as response:
-            response.raise_for_status()
             data = bytearray()
             async for chunk in response.aiter_bytes():
                 if len(data) + len(chunk) > MAX_RESPONSE_BYTES:
                     raise ExtractionError("Inference response exceeds limit")
                 data.extend(chunk)
+            if response.status_code == 400 and b"exceed_context_size_error" in data:
+                raise InputTooLong("Input exceeds the model's context")
+            response.raise_for_status()
             envelope = strict_json(data)
             if not isinstance(envelope, dict):
                 raise ExtractionError("Invalid inference envelope")
+            if envelope.get("prompt_eval_count", 0) + envelope.get("eval_count", 0) > self.context_tokens:
+                # Ollama dropped the start of the prompt to keep generating.
+                raise InputTooLong("Input leaves too little context for the output")
             if envelope.get("done") is not True or envelope.get("done_reason") == "length":
                 raise ExtractionError("Incomplete inference response")
             return envelope["message"]["content"]
