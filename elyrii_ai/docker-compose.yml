@@ -104,6 +104,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - AI_BASE_URL=http://host.docker.internal:11434
       - AI_MODEL=mistral
+      - EXTRACTION_TIMEOUT_SECONDS=${EXTRACTION_TIMEOUT_SECONDS:-60}
+      - EXTRACTION_CONTEXT_TOKENS=${EXTRACTION_CONTEXT_TOKENS:-4096}
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "redpanda:host-gateway"
@@ -122,6 +124,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - JOURNAL_EXTRACTION_AI_BASE_URL=${JOURNAL_EXTRACTION_AI_BASE_URL:-http://host.docker.internal:11434}
       - JOURNAL_EXTRACTION_AI_MODEL=${JOURNAL_EXTRACTION_AI_MODEL:-mistral}
+      - JOURNAL_EXTRACTION_TIMEOUT_SECONDS=${JOURNAL_EXTRACTION_TIMEOUT_SECONDS:-60}
+      - JOURNAL_EXTRACTION_CONTEXT_TOKENS=${JOURNAL_EXTRACTION_CONTEXT_TOKENS:-4096}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

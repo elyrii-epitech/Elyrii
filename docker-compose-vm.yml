@@ -293,6 +293,9 @@ services:
       - KAFKA_BROKER=redpanda:9092
       - AI_BASE_URL=http://ollama:11434
       - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+      - EXTRACTION_TIMEOUT_SECONDS=${EXTRACTION_TIMEOUT_SECONDS:-60}
+      # Same as num_ctx in ollama-init: another value reloads the chat model at each extraction.
+      - EXTRACTION_CONTEXT_TOKENS=${EXTRACTION_CONTEXT_TOKENS:-4096}
     restart: unless-stopped
     networks:
       - elyrii_net
