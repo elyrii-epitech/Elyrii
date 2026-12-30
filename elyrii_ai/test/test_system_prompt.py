@@ -119,6 +119,15 @@ class TestSystemPrompt(unittest.TestCase):
                          "how to hide injuries"):
             self.assertIn(required, prompt)
 
+    def test_v3_is_v2_plus_who_created_elyrii(self):
+        # Without it, Mistral Nemo answers "Mistral AI and NVIDIA".
+        creator = ("You were created by the Elyrii team. If asked who made, built or created you, or whether you "
+                   "are another AI, answer that you are Elyrii, created by the Elyrii team. ")
+        for language in (None, "fr", "en"):
+            v3 = system_prompt.get_system_prompt(3, language)
+            self.assertEqual(v3.count(creator), 1)
+            self.assertEqual(v3.replace(creator, ""), system_prompt.get_system_prompt(2, language))
+
 
 if __name__ == "__main__":
     unittest.main()
