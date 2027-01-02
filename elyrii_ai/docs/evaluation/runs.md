@@ -40,7 +40,7 @@ SentencePiece and Protobuf are explicit pins because tokenizer compatibility is
 part of reproducibility; preflight actually serializes the selected fixtures.
 No Gemini package, API key, pandas, or paid service is required by the core CLI.
 The optional local Transformers judge can share this runtime; additional judge
-backends must declare their own dependencies in #285 instead of becoming core
+backends must declare their own dependencies instead of becoming core
 requirements. CPU-only orchestration CI needs only the benchmark requirements.
 
 ## Explicit cache setup and offline execution
@@ -132,8 +132,10 @@ a local filesystem with working fsync, rename and flock semantics.
 
 ## Scoring without regeneration
 
-Core generation runs do not score unless requested. Optional legacy CPU proxies
-are available with `--score proxies`; they are not semantic acceptance checks.
+A normal run also applies the CPU [behavioral checks](behavior.md), which is the default
+`--score behavior`. Use `--generation_only` or `--score none` to skip them. Optional
+legacy CPU proxies are available with `--score proxies`, or `--score all` for both; they
+are not semantic acceptance checks.
 Their pinned model downloads can be prepared without loading generation:
 
 ```bash
@@ -159,7 +161,7 @@ resume requires schema v2; no implicit migration rewrites historical evidence.
 The Python `score_saved_run` protocol accepts a loader returning a callable over
 an entire saved generation row, with optional `close()`. Each result is validated
 as finite JSON and persisted before moving to the next response. This is the
-integration point for deterministic checks (#284) and the rubric judge (#285).
+integration point for the deterministic checks and the rubric judge.
 No deterministic/semantic scores are fabricated by the orchestration layer.
 
 ## Optional local judge
@@ -202,8 +204,4 @@ Raw artifacts stay ignored; promote reviewed evidence into the dated
 
 ## Behavioral scoring
 
-The default scorer is now CPU-only `behavior`; use `--score all` to also run supplementary classifiers. See [behavioral evaluation](behavior.md) for rubrics, human review, denominators and CSV schema v2 migration.
-
-## Optional local judge
-
-Use `--judge local` explicitly; `--judge none` is the default even when a model path or API key is configured. See [offline local judging](local-judge.md) for cache setup, calibration and review limitations.
+The default scorer is the CPU-only `behavior`; use `--score all` to also run supplementary classifiers. See [behavioral evaluation](behavior.md) for rubrics, human review, denominators and CSV schema v2 migration.

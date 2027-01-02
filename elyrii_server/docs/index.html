@@ -144,89 +144,123 @@
         .footer a:hover {
             text-decoration: underline;
         }
+
+        .service-card .route {
+            margin-bottom: 0;
+        }
+
+        .links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            color: #333;
+        }
+
+        .credit {
+            margin-top: 10px;
+            font-size: 0.9rem;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
             <h1>Elyrii Server</h1>
-            <p class="subtitle">API Documentation Hub</p>
+            <p class="subtitle">API reference</p>
         </div>
         
         <div class="content">
             <div class="intro">
-                <h3>Welcome to Elyrii Server Documentation</h3>
+                <h3>About this reference</h3>
                 <p>
-                    Explore the comprehensive API documentation for all Elyrii server services.
-                    Each service documentation is automatically generated using TypeDoc and provides
-                    detailed information about classes, interfaces, functions, and types.
+                    The server is one application, split into nine modules. TypeDoc generates this
+                    reference from the code: run <code>bun run docs:build</code> first.
                 </p>
             </div>
+
+            <p class="links">
+                <a href="api/modules.md" class="service-link">Open the reference</a>
+                <a href="http://localhost:3000/swagger" class="service-link">Try the routes (server running)</a>
+            </p>
             
-            <h2 style="margin-bottom: 10px; color: #333;">Core Modules</h2>
-            <p style="color: #666; margin-bottom: 30px;">Explore the integrated modules of the Elyrii monolithic server.</p>
+            <h2 class="section-title">Modules</h2>
             
             <div class="services-grid">
                 <div class="service-card">
                     <div class="service-icon">🔐</div>
                     <h2>Auth</h2>
-                    <p>
-                        Handles user authentication, authorization, and session management.
-                        Provides secure endpoints for login, registration, and token validation.
-                    </p>
-                    <a href="api/modules/auth.html" class="service-link">View Documentation →</a>
-                </div>
-                
-                <div class="service-card">
-                    <div class="service-icon">💬</div>
-                    <h2>Chat</h2>
-                    <p>
-                        Manages real-time messaging, WebSocket connections, and message history.
-                        Includes Kafka integration for AI-powered interactions.
-                    </p>
-                    <a href="api/modules/chat.html" class="service-link">View Documentation →</a>
-                </div>
-                
-                <div class="service-card">
-                    <div class="service-icon">📔</div>
-                    <h2>Journal</h2>
-                    <p>
-                        Handles personal journaling, including creation, retrieval, multimedia 
-                        support, and tagging for a rich personal experience.
-                    </p>
-                    <a href="api/modules/journal.html" class="service-link">View Documentation →</a>
-                </div>
-
-                <div class="service-card">
-                    <div class="service-icon">⚔️</div>
-                    <h2>Quest</h2>
-                    <p>
-                        Manages gamified challenges and AI-proposed quests, 
-                        tracking progress and rewarding user achievements.
-                    </p>
-                    <a href="api/modules/quest.html" class="service-link">View Documentation →</a>
+                    <p>Registration, sign-in, email verification and password reset.</p>
+                    <p class="route"><code>/auth</code></p>
                 </div>
 
                 <div class="service-card">
                     <div class="service-icon">👤</div>
                     <h2>User</h2>
-                    <p>
-                        Handles user profile management, profile updates, and 
-                        retrieval of account-specific information.
-                    </p>
-                    <a href="api/modules/user.html" class="service-link">View Documentation →</a>
+                    <p>Profile, mood, settings, mascot, Home activities, export and account deletion.</p>
+                    <p class="route"><code>/user</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">💬</div>
+                    <h2>Chat</h2>
+                    <p>WebSocket, conversations and history. Replies come from the AI workers, through Kafka.</p>
+                    <p class="route"><code>/chat</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">📔</div>
+                    <h2>Journal</h2>
+                    <p>Notes, tags and media.</p>
+                    <p class="route"><code>/journal</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">⚔️</div>
+                    <h2>Quest</h2>
+                    <p>Challenges, AI suggestions and completion.</p>
+                    <p class="route"><code>/challenge</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">🧭</div>
+                    <h2>Coach</h2>
+                    <p>Guided programmes and their steps.</p>
+                    <p class="route"><code>/coach</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">🌿</div>
+                    <h2>Meditation</h2>
+                    <p>Catalog and sessions.</p>
+                    <p class="route"><code>/meditation</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">🔔</div>
+                    <h2>Notification</h2>
+                    <p>In-app notifications.</p>
+                    <p class="route"><code>/notifications</code></p>
+                </div>
+
+                <div class="service-card">
+                    <div class="service-icon">🧠</div>
+                    <h2>Context</h2>
+                    <p>Facts, memories and summaries, and what the user can correct or forget.</p>
+                    <p class="route"><code>/context</code></p>
                 </div>
             </div>
         </div>
         
         <div class="footer">
             <p>
-                Generated with <a href="https://typedoc.org/" target="_blank">TypeDoc</a> |
-                <a href="https://github.com/elyrii-epitech/Elyrii" target="_blank">GitHub Repository</a>
+                Generated with <a href="https://typedoc.org/" target="_blank" rel="noopener">TypeDoc</a> |
+                <a href="https://github.com/elyrii-epitech/Elyrii" target="_blank" rel="noopener">GitHub repository</a>
             </p>
-            <p style="margin-top: 10px; font-size: 0.9rem;">
-                © 2024 Elyrii Project. All rights reserved.
-            </p>
+            <p class="credit">Elyrii, end-of-study project at EPITECH Paris</p>
         </div>
     </div>
 </body>

@@ -160,7 +160,7 @@ def main(argv=None):
             atomic_json(path, reports)
             try:
                 if not args.judge_saved:
-                    from elyrii_ai.prompt.system_prompt import get_system_prompt
+                    from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
                     settings.validate(args.model_path, args.adapter_path)
                     cases = load_test_prompts(args.prompts_file, args.language, args.split, args.subset)
                     destination = Path(args.run_dir or 'elyrii_ai/artifacts/evaluation/preflight-run')
@@ -170,7 +170,7 @@ def main(argv=None):
                         writable_directory(destination)
                     reports['adapter'] = adapter_preflight(args.adapter_path)
                     reports['generation'] = model_preflight(args.model_path, args.revision, settings,
-                                                           environment, cases, get_system_prompt())
+                                                           environment, cases, get_system_prompt(), get_language_hints())
                 if score in {'proxies', 'all'}:
                     reports['proxies'] = {name: str(cache_proxy(name, environment)) for name in PROXY_MODELS}
                 reports['semantic_judging'] = optional_judge_preflight(args.judge_model if args.judge == 'local' else None, args.judge_revision,
@@ -188,14 +188,14 @@ def main(argv=None):
             directory = Path(args.judge_saved)
             validate_export_paths(directory, args.output_file, args.summary_file)
         else:
-            from elyrii_ai.prompt.system_prompt import get_system_prompt
+            from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
             cases = load_test_prompts(args.prompts_file, args.language, args.split, args.subset)
             directory = Path(args.run_dir or (str(Path(args.output_file).with_suffix('.run')) if args.output_file else f'elyrii_ai/artifacts/evaluation/{settings.mode}-{args.language}'))
             validate_export_paths(directory, args.output_file, args.summary_file)
             generate = generate_isolated if args.judge == 'local' else generate_run
             generate(cases, args.model_path, args.adapter_path, settings, get_system_prompt(),
                          args.prompts_file, directory, resume=args.resume, retry_failed=args.retry_failed,
-                         max_attempts=args.max_attempts, environment=environment)
+                         max_attempts=args.max_attempts, environment=environment, language_hints=get_language_hints())
         with locked(directory):
             requested_path = directory / 'requested-stages.json'
             requested = json.loads(requested_path.read_text()) if requested_path.exists() else {}

@@ -1,7 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "../config/db.config";
 import { userTable, type NewUser, type User } from "../config/db/user.table";
-import { oauthAccountsTable, type OAuthAccount } from "../config/db/oauth.table";
 import { emailVerificationTokensTable } from "../config/db/email-verification.table";
 
 class AuthRepository {
@@ -50,44 +49,6 @@ class AuthRepository {
         }).where(eq(userTable.id, userId)).returning({ id: userTable.id });
 
         return Boolean(updated);
-    }
-
-    public async updateEmailVerified(userId: string, verified: boolean): Promise<boolean> {
-        const [updated] = await db.update(userTable).set({
-            emailVerified: verified,
-        }).where(eq(userTable.id, userId)).returning({ id: userTable.id });
-        return Boolean(updated);
-    }
-
-    public async findOAuthAccount(provider: string, providerUserId: string): Promise<OAuthAccount | undefined> {
-        const result = await db
-            .select()
-            .from(oauthAccountsTable)
-            .where(and(
-                eq(oauthAccountsTable.provider, provider),
-                eq(oauthAccountsTable.providerUserId, providerUserId),
-            ))
-            .limit(1);
-        return result[0];
-    }
-
-    public async linkOAuthAccount(
-        userId: string,
-        provider: string,
-        providerUserId: string,
-        email?: string,
-    ): Promise<OAuthAccount | undefined> {
-        const linked = await db.insert(oauthAccountsTable).values({
-            userId,
-            provider,
-            providerUserId,
-            email: email ?? null,
-        }).onConflictDoNothing().returning();
-
-        if (linked[0]) {
-            return linked[0];
-        }
-        return this.findOAuthAccount(provider, providerUserId);
     }
 
     public async createEmailVerificationToken(userId: string, ttlSeconds = 60 * 60 * 24): Promise<string> {

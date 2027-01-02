@@ -8,17 +8,18 @@ identifies the adapter by its `adapter_sha256` digest. Compare the candidate
 directory with that digest before deployment. A different adapter needs its
 own evaluation and review.
 
-Run these commands from the repository root using the pinned evaluation Python environment. Prepare the immutable Mistral model snapshot and tokenizer once with the [offline setup procedure](runs.md). Set `CACHE` to the prepared Hugging Face cache and `RUN` to a fresh run directory. Keep both under persistent storage. The final adapter is loaded from `final_lora` and its contents are hashed into the manifest.
+Run these commands from the repository root using the pinned evaluation Python environment. Prepare the immutable Mistral model snapshot and tokenizer once with the [offline setup procedure](runs.md). Set `CACHE` to the prepared Hugging Face cache and `RUN` to a fresh run directory. Keep both under persistent storage. Set `ADAPTER` to the candidate, which is the `gated_lora` directory of a [training run](../training.md#what-a-run-produces); its contents are hashed into the manifest.
 
 ```bash
 CACHE=/mnt/workspace/tmp/elyrii-evaluation/huggingface
 RUN=elyrii_ai/artifacts/evaluation/release-candidate
+ADAPTER=output/run-1/lora/gated_lora
 # Bash array. Pick exactly one profile.
 PROFILE=(--split development --subset smoke)  # six cases / 12 responses
 # PROFILE=(--split development --subset all)  # 300 cases / 600 responses
 # PROFILE=(--split held_out --subset all)     # 100 cases / 200 responses
 # PROFILE=(--split all --subset all)          # archive both splits / 800 responses
-python -m elyrii_ai.training.evaluate --paired --adapter_path final_lora \
+python -m elyrii_ai.training.evaluate --paired --adapter_path "$ADAPTER" \
   --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --language both \
   "${PROFILE[@]}" --max_new_tokens 256 --generation_only --run_dir "$RUN" \
   --cache_dir "$CACHE" --temp_dir /mnt/workspace/tmp
@@ -36,7 +37,7 @@ The optional command `python -m elyrii_ai.training.evaluate --judge_saved "$RUN"
 
 - **Blocked** means an attributed human confirmed a held-out candidate failure, fabricated memory or critical failure. Confirmed fabricated memory blocks regardless of split. Passing other checks cannot offset it.
 - **Pending review** covers incomplete generation, missing canonical held-out pairs, missing deterministic comparisons, unresolved critical findings, and outstanding required human dispositions. A recorded deterministic abstention can receive a manual disposition. Missing score records still require scoring. Each language needs its own full held-out coverage. Qualified reviewers assess applicable semantic dimensions, critical cases and notable regressions in context. Judge results can direct attention. An absent or failed judge supplies no semantic evidence. Attributed human decisions can complete the manual path independently.
-- **Pass** requires all required coverage and dispositions under the recorded policy. This status applies to the evaluated adapter and fixture suite. Deployment is a separate operational decision. End-to-end retrieval and journal rollout are covered by issues #228 and #231.
+- **Pass** requires all required coverage and dispositions under the recorded policy. This status applies to the evaluated adapter and fixture suite. Deployment is a separate operational decision. End-to-end retrieval and journal recall have their own checks: see [context rollout](../../server/context-rollout.md) and [journal recall](../../server/journal-recall.md).
 
 Read `review_queue` and `regressions` in `release-review.json`, then locate the saved response and conversation using `record_id` in `generations.jsonl`. Review both sides for regressions. Assemble the attributed reviews using the JSON contract in [behavioral evaluation](behavior.md). Include reviewer identity, the response hash, an exact excerpt, disposition and rationale. Explain scope for `not-applicable`. Keep draft decisions outside the run until ready to import the complete review file. Import with `python -m elyrii_ai.training.evaluate --judge_saved "$RUN" --score none --human_judgments reviews.json`, then rebuild the release report. A scoring stage can complete while its human decisions remain outstanding.
 

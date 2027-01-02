@@ -6,15 +6,13 @@ from typing import Annotated, Literal, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, field_validator, model_validator
 try:
-    from .extraction import StrictModel, Identifier, instant, strict_json, ContextExtractor, ExtractionError, MAX_OUTPUT_BYTES
+    from .extraction import StrictModel, Identifier, instant, strict_json, ollama_proposal_schema, ContextExtractor, ExtractionError, InputTooLong, MAX_OUTPUT_BYTES
     from .context_sources import SourceFact, SourceMemory
 except ImportError:
-    from extraction import StrictModel, Identifier, instant, strict_json, ContextExtractor, ExtractionError, MAX_OUTPUT_BYTES
+    from extraction import StrictModel, Identifier, instant, strict_json, ollama_proposal_schema, ContextExtractor, ExtractionError, InputTooLong, MAX_OUTPUT_BYTES
     from context_sources import SourceFact, SourceMemory
 
 MAX_INPUT_BYTES = 24000
-CONTEXT_TOKENS = 32768
-MAX_GENERATION_TOKENS = 4096
 class JournalSource(StrictModel):
     kind: Literal["journal"]
     id: Identifier
@@ -83,15 +81,11 @@ class JournalExtractor(ContextExtractor):
         request = JournalInput.model_validate(request.model_dump())
         prompt = (Path(__file__).parent / "prompt/extraction/journal-v1.txt").read_text()
         payload = json.dumps(request.model_dump(), ensure_ascii=False, separators=(",", ":"))
-        # UTF-8 bytes conservatively bound byte-fallback tokenizers. Reserve
-        # template overhead and output so Ollama cannot silently truncate input.
-        if len(prompt.encode()) + len(payload.encode()) + 512 + MAX_GENERATION_TOKENS > CONTEXT_TOKENS:
-            raise ExtractionError("Journal exceeds context budget")
-        body = {"model": self.model, "messages": [{"role": "system", "content": prompt},
-            {"role": "user", "content": payload}],
-            "stream": False, "format": JournalOutput.model_json_schema(), "options": {"temperature": 0, "num_predict": MAX_GENERATION_TOKENS, "num_ctx": CONTEXT_TOKENS}}
+        body = self.body(prompt, payload, ollama_proposal_schema(JournalOutput))
         try:
             raw = await asyncio.wait_for(self._infer(body), timeout=self.timeout)
             return validate_journal_output(raw, request)
+        except InputTooLong:
+            raise  # The whole entry or nothing: never shorten it.
         except Exception as exc:
             raise ExtractionError("Journal extraction failed") from exc

@@ -29,7 +29,7 @@ class AuthProvider extends ChangeNotifier {
   String? _accountId;
   String? _error;
   String? _errorCode;
-  NativeIdentity? _googleToLink;
+  NativeIdentity? _identityToLink;
   int _sessionRevision = 0;
   bool _disposed = false;
   Future<void> _credentialsTail = Future.value();
@@ -46,8 +46,10 @@ class AuthProvider extends ChangeNotifier {
   String? get accountId => _accountId;
   int get sessionRevision => _sessionRevision;
   String? get error => _error;
-  bool get googleLinkRequired => _googleToLink != null;
-  String? get googleLinkEmail => _googleToLink?.email;
+
+  /// The provider to link once the user proves the account is theirs.
+  IdentityProvider? get linkProvider => _identityToLink?.provider;
+  String? get linkEmail => _identityToLink?.email;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isLoading => _status == AuthStatus.loading;
   bool get isDemoSession => isAuthenticated && _accountId == DevSession.userId;
@@ -188,7 +190,7 @@ class AuthProvider extends ChangeNotifier {
     _status = AuthStatus.loading;
     _error = null;
     _errorCode = null;
-    _googleToLink = null;
+    _identityToLink = null;
     _notify();
     return revision;
   }
@@ -279,7 +281,8 @@ class AuthProvider extends ChangeNotifier {
     _accountId = null;
     _status = AuthStatus.unauthenticated;
     _errorCode = error is ApiException ? error.code : null;
-    if (_errorCode == 'GOOGLE_EMAIL_VERIFICATION_REQUIRED') {
+    if (_errorCode == 'GOOGLE_EMAIL_VERIFICATION_REQUIRED' ||
+        _errorCode == 'APPLE_EMAIL_VERIFICATION_REQUIRED') {
       _status = AuthStatus.awaitingVerification;
     }
     _error = switch (_errorCode) {
@@ -294,6 +297,17 @@ class AuthProvider extends ChangeNotifier {
       'GOOGLE_NOT_CONFIGURED' || 'GOOGLE_UNAVAILABLE' => 'La connexion Google est temporairement indisponible. Réessaie plus tard.',
       'GOOGLE_INVALID_TOKEN' =>
         'La connexion Google a expiré. Réessaie avec Google.',
+      'APPLE_ACCOUNT_LINK_REQUIRED' => 'Ce compte existe déjà. Connecte-toi avec ton mot de passe pour y associer Apple.',
+      'APPLE_EMAIL_SIGNUP_REQUIRED' => 'Apple n’a pas transmis d’adresse email vérifiée. Crée un compte Elyrii avec ton email et un mot de passe.',
+      'APPLE_EMAIL_VERIFICATION_REQUIRED' =>
+        'Confirme ton adresse email Elyrii avant de continuer avec Apple.',
+      'APPLE_EMAIL_MISMATCH' =>
+        'Utilise le compte Elyrii qui correspond à ton adresse Apple.',
+      'APPLE_ALREADY_LINKED' =>
+        'Ce compte Apple est déjà associé à un autre compte Elyrii.',
+      'APPLE_NOT_CONFIGURED' || 'APPLE_UNAVAILABLE' => 'La connexion Apple est temporairement indisponible. Réessaie plus tard.',
+      'APPLE_INVALID_TOKEN' =>
+        'La connexion Apple a expiré. Réessaie avec Apple.',
       _ => error is ApiException ? error.message : 'Connexion impossible. Réessaie. Si le problème persiste, redémarre l’application.',
     };
     _notify();
@@ -322,9 +336,9 @@ class AuthProvider extends ChangeNotifier {
   Future<void> resendVerification(String email) =>
       _repository.resendVerification(email);
 
-  void cancelGoogleLink() {
+  void cancelLink() {
     if (isLoading) return;
-    _googleToLink = null;
+    _identityToLink = null;
     _errorCode = null;
     _error = null;
     _notify();
@@ -336,16 +350,16 @@ class AuthProvider extends ChangeNotifier {
     final success = await _authenticate(() => _repository.signInWith(identity));
     if (_current(revision) &&
         !success &&
-        identity.provider == IdentityProvider.google &&
-        _errorCode == 'GOOGLE_ACCOUNT_LINK_REQUIRED') {
-      _googleToLink = identity;
+        _errorCode ==
+            '${identity.provider.name.toUpperCase()}_ACCOUNT_LINK_REQUIRED') {
+      _identityToLink = identity;
       _notify();
     }
     return success;
   }
 
   Future<bool> login({required String email, required String password}) {
-    final google = _googleToLink;
+    final identity = _identityToLink;
     return _authenticate(() async {
       final revision = _sessionRevision;
       try {
@@ -353,9 +367,9 @@ class AuthProvider extends ChangeNotifier {
           email: email,
           password: password,
         );
-        if (google == null) return session;
+        if (identity == null) return session;
         if (session.verificationRequired) {
-          if (_current(revision)) _googleToLink = google;
+          if (_current(revision)) _identityToLink = identity;
           return session;
         }
         final AuthResult linked;
@@ -363,7 +377,7 @@ class AuthProvider extends ChangeNotifier {
           if (!_current(revision)) {
             throw const FormatException('Authentication cancelled');
           }
-          linked = await _repository.linkGoogle(google, session.token);
+          linked = await _repository.linkIdentity(identity, session.token);
         } finally {
           // Linking issues a separate session. Retire the password proof on every exit.
           await _repository.logout(
@@ -380,7 +394,7 @@ class AuthProvider extends ChangeNotifier {
         }
         return linked;
       } catch (_) {
-        if (_current(revision)) _googleToLink = google;
+        if (_current(revision)) _identityToLink = identity;
         rethrow;
       }
     });
@@ -405,7 +419,7 @@ class AuthProvider extends ChangeNotifier {
     final demo = isDemoSession;
     _sessionRevision++;
     _refreshing = null;
-    _googleToLink = null;
+    _identityToLink = null;
     _errorCode = null;
     final removal = _credentials(() async {
       final token = demo ? null : await _storage.getAccessToken();
@@ -438,7 +452,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> clearLocalSession() async {
-    _googleToLink = null;
+    _identityToLink = null;
     _errorCode = null;
     final revision = ++_sessionRevision;
     _refreshing = null;
@@ -461,7 +475,7 @@ class AuthProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _googleToLink = null;
+    _identityToLink = null;
     _disposed = true;
     _sessionRevision++;
     super.dispose();

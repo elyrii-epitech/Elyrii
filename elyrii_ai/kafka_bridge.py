@@ -13,11 +13,15 @@ from typing import Dict, Any, List
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 import httpx
 try:
-    from .prompt.system_prompt import get_system_prompt
+    from .prompt.system_prompt import get_system_prompt, get_language_hints
+    from .prompt.language import reply_language
     from .chat_context import NativePromptBudget, InputTooLarge, safe_sections, bounded_json, verify_generation_model, metric
+    from .crisis_safety import add_crisis_line
 except ImportError:
-    from prompt.system_prompt import get_system_prompt
+    from prompt.system_prompt import get_system_prompt, get_language_hints
+    from prompt.language import reply_language
     from chat_context import NativePromptBudget, InputTooLarge, safe_sections, bounded_json, verify_generation_model, metric
+    from crisis_safety import add_crisis_line
 import time
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -39,6 +43,8 @@ class AiBridge:
         self.producer: AIOKafkaProducer = None
         self.client = httpx.AsyncClient(base_url=AI_BASE_URL, timeout=300.0)
         self.system_prompt = get_system_prompt(PROMPT_VERSION)
+        # "Reply in French." lines for prompt versions that define one (v2+); v1 has none.
+        self.language_hints = get_language_hints(PROMPT_VERSION)
         self.context_enabled = os.getenv("ENABLE_PERSISTENT_CONTEXT", "false") == "true"
         self.budget = None
         self.context_client = httpx.AsyncClient(base_url=os.getenv("CONTEXT_SERVER_URL", "http://localhost:3000"), timeout=5.0)
@@ -63,7 +69,7 @@ class AiBridge:
 
         await self.consumer.start()
         await self.producer.start()
-        logger.info(f"Kafka bridge started. Using AI at {AI_BASE_URL} with model {AI_MODEL}")
+        logger.info(f"Kafka bridge started. Using AI at {AI_BASE_URL} with model {AI_MODEL}, prompt v{PROMPT_VERSION}")
 
         try:
             async for msg in self.consumer:
@@ -89,8 +95,19 @@ class AiBridge:
 
         if not user_id or not message:
             return
+        # The message's own language when clear, else the conversation's, else the app language setting.
+        earlier = [h.get("message") for h in history or [] if isinstance(h, dict) and h.get("role") == "user"]
+        language = reply_language(message, data.get("language"), earlier)
+        system_prompt = self.system_prompt + self.language_hints.get(language, "")
 
         started = time.monotonic()
+        # The earlier turns this reply may use. With context on, only revalidated ones.
+        turns = [] if self.context_enabled else history
+        def with_crisis_line(text):
+            # A reply to someone at risk always gives an emergency number, even if the model forgot.
+            text, added = add_crisis_line(text, message, turns, language)
+            if added: metric("crisis_line", started, "added")
+            return text
         async def publish(text, outcome="reply"):
             # "error" is delivered to the socket but never saved as the message's reply,
             # so a retry generates again instead of returning the failure text.
@@ -103,7 +120,7 @@ class AiBridge:
                     await publish("Le service est temporairement indisponible. Réessayez dans un instant.", "error")
                     metric("generation", started, "configuration_failure")
                     return
-                sections = None
+                sections = zone = None
                 envelope = data.get("context")
                 if envelope:
                     refresh_started = time.monotonic()
@@ -112,9 +129,10 @@ class AiBridge:
                             {"ticket": envelope["ticket"]}), timeout=5.0)
                         identity = {"userId": user_id, "conversationId": conversation_id, "sourceMessageId": data.get("sourceMessageId")}
                         if any(fresh.get(k) != v for k, v in identity.items()): raise ValueError("Identity mismatch")
-                        message = fresh["query"]
+                        message, zone = fresh["query"], fresh.get("timezone")
                         if fresh.get("sections") is not None:
                             sections = safe_sections(fresh, identity)
+                            turns = sections["continuity"]["messages"]
                         metric("refresh", refresh_started, "ok" if sections is not None else "ordinary_fallback")
                     except Exception:
                         # Never use stale Kafka sections/history when validation fails.
@@ -122,7 +140,7 @@ class AiBridge:
                         await publish("Ce message n’est plus disponible ou n’a pas pu être vérifié. Envoyez un nouveau message.", "error")
                         return
                 composition_started = time.monotonic()
-                body, counts = self.budget.compose(self.system_prompt, message, sections)
+                body, counts = self.budget.compose(system_prompt, message, sections, timezone_name=zone)
                 metric("composition", composition_started, "ok", **counts)
                 generation_started = time.monotonic()
                 await asyncio.wait_for(verify_generation_model(self.client, self.budget), timeout=5.0)
@@ -135,7 +153,7 @@ class AiBridge:
                 ai_response = generated["response"]
                 metric("generation", generation_started, "ok", outputTokens=generated.get("eval_count", 0))
             else:
-                ollama_messages = [{"role": "system", "content": self.system_prompt}]
+                ollama_messages = [{"role": "system", "content": system_prompt}]
                 for h in history:
                     role = "assistant" if h.get("role") == "ai" else h.get("role")
                     if role in ("user", "assistant") and isinstance(h.get("message"), str):
@@ -144,13 +162,13 @@ class AiBridge:
                 response = await self.client.post("/api/chat", json={"model": AI_MODEL, "messages": ollama_messages, "stream": False})
                 response.raise_for_status()
                 ai_response = response.json()["message"]["content"]
-            await publish(ai_response)
+            await publish(with_crisis_line(ai_response))
         except InputTooLarge:
             metric("composition", started, "input_too_large")
-            await publish("Votre message est trop long pour être traité en entier. Raccourcissez-le ou envoyez-le en plusieurs parties.")
+            await publish(with_crisis_line("Votre message est trop long pour être traité en entier. Raccourcissez-le ou envoyez-le en plusieurs parties."))
         except Exception:
             metric("generation", started, "failure")
-            await publish("Une erreur temporaire empêche la réponse. Réessayez dans un instant.", "error")
+            await publish(with_crisis_line("Une erreur temporaire empêche la réponse. Réessayez dans un instant."), "error")
 
 if __name__ == "__main__":
     bridge = AiBridge()

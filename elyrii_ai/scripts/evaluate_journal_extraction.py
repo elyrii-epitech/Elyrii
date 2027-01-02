@@ -7,7 +7,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 import httpx
-from elyrii_ai.journal_extraction import JournalExtractor, JournalInput, CONTEXT_TOKENS, MAX_GENERATION_TOKENS
+from elyrii_ai.extraction import DEFAULT_CONTEXT_TOKENS, DEFAULT_TIMEOUT, MAX_TIMEOUT, MAX_TOKENS
+from elyrii_ai.journal_extraction import JournalExtractor, JournalInput
 
 class EvaluationExtractor(JournalExtractor):
     """Capture only synthetic fixture output for inspecting rejected proposals."""
@@ -19,12 +20,12 @@ class EvaluationExtractor(JournalExtractor):
 async def evaluate(args):
     cases = json.loads((Path(__file__).parents[1] / 'test/fixtures/journal_extraction_v1.json').read_text())
     rows = []
-    async with httpx.AsyncClient(base_url=args.url, timeout=60) as client:
+    async with httpx.AsyncClient(base_url=args.url, timeout=MAX_TIMEOUT) as client:
         # Record the resolved artifact digest instead of assuming a mutable tag is pinned.
         tags = (await client.get('/api/tags')).raise_for_status().json()
         model = next((m for m in tags.get('models', []) if m.get('name') in [args.model, args.model + ':latest']), None)
         if not model or not model.get('digest'): raise ValueError('Requested model artifact unavailable')
-        extractor = EvaluationExtractor(client, args.model, timeout=60)
+        extractor = EvaluationExtractor(client, args.model, timeout=MAX_TIMEOUT, context_tokens=args.context_tokens)
         for case in cases:
             start = time.monotonic()
             extractor.raw_output = None
@@ -50,13 +51,13 @@ async def evaluate(args):
     valid = [r for r in rows if r['status'] == 'validated']
     report = {'kind':'live_model_synthetic_journal_extraction', 'model':args.model, 'digest':model['digest'],
         'evaluatedAt':datetime.now(timezone.utc).isoformat(), 'cases':rows,
-        'configuration':{'contextTokens':CONTEXT_TOKENS, 'evaluationTimeoutSeconds':60, 'generationTokens':MAX_GENERATION_TOKENS},
+        'configuration':{'contextTokens':args.context_tokens, 'evaluationTimeoutSeconds':MAX_TIMEOUT, 'generationTokens':MAX_TOKENS},
         'metrics':{'total':len(rows), 'validated':len(valid), 'failures':len(rows)-len(valid),
             'validatedEvidenceQuoteCount':sum(len(r['output']['candidates']) for r in valid),
             'exactEvidenceRateAmongValidated':1.0 if any(r['output']['candidates'] for r in valid) else None,
             'classificationErrors':sum(r['classificationError'] for r in valid), 'temporalErrors':sum(r['temporalError'] for r in valid),
             'medianLatencyMs':statistics.median(r['latencyMs'] for r in rows),
-            'exceededWorkerDefault20s':sum(r['latencyMs'] > 20000 for r in rows)},
+            'exceededWorkerDefault':sum(r['latencyMs'] > DEFAULT_TIMEOUT * 1000 for r in rows)},
         'limitations':'Exact quotation is not semantic entailment. Review every output against its synthetic fixture for author attribution, polarity, uncertainty and unsupported claims. These metrics are separate from mocked tests.'}
     Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 
@@ -64,5 +65,6 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url',default='http://localhost:11434')
     parser.add_argument('--model',required=True)
+    parser.add_argument('--context-tokens',type=int,default=DEFAULT_CONTEXT_TOKENS)
     parser.add_argument('--output',default='/tmp/journal-extraction-evaluation.json')
     asyncio.run(evaluate(parser.parse_args()))

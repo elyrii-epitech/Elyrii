@@ -40,11 +40,21 @@ class EvaluationSuiteTests(unittest.TestCase):
         case['review']={'secret':'SECRET_RATING'}
         result=generation_messages(case,'PERSONA_POLICY')
         self.assertEqual([m['role'] for m in result],['user','assistant','user'])
-        self.assertEqual(result[1:],before['messages'][1:])
-        self.assertEqual(result[0]['content'],'PERSONA_POLICY\n\n'+before['messages'][0]['content'])
+        # Like Mistral's template in training and production: system prompt in the last user turn.
+        self.assertEqual(result[:-1],before['messages'][:-1])
+        self.assertEqual(result[-1]['content'],'PERSONA_POLICY\n\n'+before['messages'][-1]['content'])
         self.assertNotIn('SECRET_',json.dumps(result))
         self.assertEqual(case['messages'],before['messages'])
         self.assertEqual(generation_messages('hello','system'),[{'role':'user','content':'system\n\nhello'}])
+
+    def test_generation_input_carries_the_language_hint_production_sends(self):
+        hints={'fr':' [FR]','en':' [EN]'}
+        def sent(messages,language): return generation_messages({'messages':messages,'language':language},'SYS',hints)[-1]['content']
+        self.assertEqual(sent([{'role':'user','content':'Je me sens seul.'}],'french'),'SYS [FR]\n\nJe me sens seul.')
+        self.assertEqual(sent([{'role':'user','content':'ok'}],'french'),'SYS [FR]\n\nok')
+        turns=[{'role':'user','content':'I feel sad.'},{'role':'assistant','content':'I hear you.'},{'role':'user','content':'ok'}]
+        self.assertEqual(sent(turns,None),'SYS [EN]\n\nok')
+        self.assertEqual(generation_messages({'messages':turns},'SYS')[-1]['content'],'SYS\n\nok')
 
     def test_legacy_list_and_wrapper_still_load(self):
         rows=[{'language':'english','prompt':' Hello ','id':'old'}]

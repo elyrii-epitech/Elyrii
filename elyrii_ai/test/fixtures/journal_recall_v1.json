@@ -9,6 +9,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Help me reflect on my graduation in Paris.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -84,6 +85,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "I feel happy today. Help me plan a celebration.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -159,6 +161,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "How do I boil pasta?",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -212,6 +215,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Tell me about my graduation.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -287,6 +291,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Aide-moi à réfléchir à mon diplôme obtenu à Paris.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -362,6 +367,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Je suis heureux aujourd’hui. Aide-moi à préparer une fête.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -437,6 +443,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Comment cuire des pâtes ?",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {
@@ -490,6 +497,7 @@
       "conversationId": "evaluation",
       "sourceMessageId": "33333333-3333-4333-8333-333333333333",
       "query": "Parle-moi de mon diplôme.",
+      "timezone": "Europe/Paris",
       "sections": {
         "facts": [
           {

@@ -1,10 +1,22 @@
 # Asynchronous context extraction
 
-Issue #223 connects persisted user messages to the candidate extractor from #222.
-It does not add retrieval, change response prompts, or delay replies while waiting
-for extraction. The chat path retains its persisted source ID and request ID.
-The server's existing Kafka consumer enablement also starts the extraction outbox
-and result consumer, with independent Kafka clients and connection retries.
+With [persistent context](context-rollout.md) on, an AI worker looks for facts and memories
+worth keeping after each user message is saved. The server checks its proposals and stores
+the valid ones. Replies never wait for this work. Users can correct or forget what is
+stored through the [context API](context-lifecycle.md).
+
+**It is off by default**, because it follows `ENABLE_PERSISTENT_CONTEXT` on the server.
+While that setting is off:
+
+- Messages are saved, but none is queued for extraction. Turning the setting on later does
+  not extract them. They can still be sent as context for a newer message.
+- The worker may run, but it receives no job.
+- What was stored before stays in the database, and replies do not use it. Jobs queued
+  while the setting was on wait until it is on again.
+
+The setting applies to every user of a server.
+
+The server uses separate Kafka clients for this work, with their own reconnections.
 
 ## Deployment
 
@@ -29,6 +41,33 @@ Separate workers remove application-level blocking; sharing the same model serve
 still shares its compute capacity. Extraction Kafka/model outages do not gate the
 chat clients, although ordinary replies still depend on their own Kafka/model path.
 
+### Time limit and context size
+
+| Variable | Default | Role |
+|---|---|---|
+| `EXTRACTION_TIMEOUT_SECONDS` | `60` | Time allowed for one job, at most 110 |
+| `EXTRACTION_CONTEXT_TOKENS` | `4096` | Context size requested from Ollama (`num_ctx`), more than 2048 |
+
+The worker refuses to start with an invalid value.
+
+**Time limit.** A message with eight facts takes about 19 seconds with Mistral 7B alone on
+the GPU. Expect about 35 with Nemo, from its chat speed of 32 tokens per second, and more
+while a chat reply is running. The limit stays under 120 seconds because the server then
+sends the job again and ignores the late result. For the same reason, the worker skips an
+attempt that the server has already replaced. One job also stays well under Kafka's
+`max_poll_interval_ms` (300 seconds).
+
+**Context size.** Keep it equal to the `num_ctx` of the chat model when both share an
+Ollama. With another value, Ollama reloads the model for the extraction, then again for the
+next reply. To use a larger context, give extraction its own Ollama with
+`EXTRACTION_AI_BASE_URL`.
+
+**Input that is too long.** The worker sends `truncate: false`; by default Ollama removes
+the start of the input, instructions included, and answers normally. When the input or its
+output does not fit, the worker leaves out the older half of the context messages and tries
+again. It never shortens the source message. If that message does not fit alone, the job
+fails with `invalid_input` and is not retried. Checked with Ollama 0.31.1.
+
 ## Wire contracts
 
 The server schemas live in `modules/context/extraction.contracts.ts`. The AI worker
@@ -51,8 +90,8 @@ candidate output; the worker copies correlation fields from the validated job.
 
 ## Delivery and recovery
 
-User-message insertion and outbox insertion share one database transaction and a
-user-row lock. Assistant messages create no jobs. Failure in either insert rolls
+With persistent context on, user-message insertion and outbox insertion share one database
+transaction and a user-row lock. Assistant messages create no jobs. Failure in either insert rolls
 back both. Oversized/unsupported source input is still saved for ordinary chat,
 with a terminal `invalid_input` job instead of silently truncating its evidence.
 
@@ -99,9 +138,10 @@ or validity, incompatible classification, and mismatched source IDs are rejected
 The whole proposal batch is validated before any writes.
 
 Only certain proposals are persisted: the current storage DTO cannot represent
-the certainty of tentative statements without losing that metadata. The server
-computes short-term expiry from `ContextPolicy` (48 hours by default, with existing
-configured bounds). Identical facts are deduplicated by key and canonical JSON
+the certainty of tentative statements without losing that metadata. A short-term memory
+expires 48 hours after the message or the event it describes, whichever came first.
+Processing it late does not extend this: a proposal that has already expired is skipped.
+Identical facts are deduplicated by key and canonical JSON
 value. Identical memories are deduplicated by readable content, retention and event
 instant; repeating an existing memory does not extend its expiry.
 
@@ -112,18 +152,19 @@ out of order. A changed fact supersedes the old row and inserts a new active row
 within the same transaction. Completion and deduplication marks commit atomically
 with every candidate write; an intermediate failure rolls everything back.
 
-Distinct memory text is not automatically assumed to correct another memory: #222
-does not supply an authoritative target ID. Explicit memory corrections continue
-through `ContextRepository.correctMemory`, which preserves the superseded record,
-deletes its embeddings, and now fences previously queued extraction. Fact
-corrections through `replaceFact` also fence pending work. No semantic matching or
-retrieval is introduced to guess correction targets.
+A chat proposal never replaces a fact that comes from the journal, or a fact changed after
+the message was sent. It also skips any key that the user corrected or asked to forget.
+
+Distinct memory text is not automatically assumed to correct another memory: the
+extractor does not say which one it would replace, and the server does not guess. Users
+correct a fact or a memory through the [context API](context-lifecycle.md), which also
+discards their pending extraction.
 
 ## Forgetting
 
 Deleting a fact/memory, or transitioning it to `deleted`, increments the user's
-context generation via database triggers. `ContextRepository.forgetAll()` also
-increments it explicitly so forgetting works even while all context is still
+context generation via database triggers. Forgetting everything (`DELETE /context/all`)
+also increments it, so it works even while all context is still
 pending. Claims/results from an earlier generation are discarded. New user
 statements snapshot the new generation and can introduce fresh context.
 
@@ -148,7 +189,7 @@ Database tests exercise atomic persistence, publish failure, abandoned leases,
 bounded model failure, replay, competing dispatchers, concurrent/out-of-order
 corrections, duplicate proposals, partial-write rollback, ownership, retention,
 source/user deletion, forgetting and embedding invalidation. Server contract tests
-reuse all #222 fixtures. Worker tests mock inference and publishing, including
+reuse all the extractor fixtures. Worker tests mock inference and publishing, including
 publish failure and valid empty results. These do not claim real-model extraction
 accuracy; the model-backed evaluation procedure remains in the AI extraction docs.
 

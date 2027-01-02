@@ -8,7 +8,7 @@ import { sourceResultSchema } from "../modules/context/source.contracts";
 import { ContextPolicy } from "../modules/context/context.policy";
 import { canonical } from "../modules/context/extraction.contracts";
 
-/** Persistence boundary for a future journal consumer. No inference or dispatch runs here. */
+/** Stores validated journal candidates for JournalExtractionRepository. No inference or dispatch runs here. */
 export class ContextSourceRepository {
     constructor(private readonly database: typeof db = db, private readonly policy = new ContextPolicy()) {}
 

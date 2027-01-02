@@ -1,5 +1,13 @@
-Configuration Guide
-===================
+vLLM Prototype: Configuration
+=============================
+
+.. warning::
+
+   These variables belong to the unused vLLM prototype. For the workers that the app uses,
+   see the AI overview and the hosting guide in the main documentation site.
+
+``AIConfig`` reads them. ``AI`` does not: pass it the values yourself, as shown in
+:doc:`deployment`.
 
 Environment Variables
 ---------------------
@@ -78,7 +86,7 @@ The configuration module includes recommendations for different hardware setups:
 Small GPU (16GB VRAM)
 ~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: python
+.. code-block:: bash
 
    AI_MODEL=mistralai/Mistral-7B-Instruct-v0.2
    GPU_MEMORY_UTILIZATION=0.85
@@ -87,7 +95,7 @@ Small GPU (16GB VRAM)
 Medium GPU (24GB VRAM)
 ~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: python
+.. code-block:: bash
 
    AI_MODEL=meta-llama/Llama-2-13b-chat-hf
    GPU_MEMORY_UTILIZATION=0.85
@@ -96,7 +104,7 @@ Medium GPU (24GB VRAM)
 Large GPU (40GB+ VRAM)
 ~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: python
+.. code-block:: bash
 
    AI_MODEL=mistralai/Mixtral-8x7B-Instruct-v0.1
    GPU_MEMORY_UTILIZATION=0.90
@@ -105,7 +113,7 @@ Large GPU (40GB+ VRAM)
 Code Specialization
 ~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: python
+.. code-block:: bash
 
    AI_MODEL=codellama/CodeLlama-13b-Instruct-hf
    GPU_MEMORY_UTILIZATION=0.85

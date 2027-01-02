@@ -1,12 +1,12 @@
 # Versioned memory embeddings
 
-Embeddings are a rebuildable cache of readable `user_memories.content`. They are generated asynchronously and do not change memories, conversation history, summaries, or chat prompts. This foundation does not yet perform retrieval or inject memory into chat.
+Embeddings are a rebuildable cache of readable `user_memories.content`. They are generated asynchronously and never change the memories themselves. [Context retrieval](context-retrieval.md) uses them to find the memories that matter for a message. **They are off by default.**
 
 ## Model and encoding contract
 
 The selected provider is self-hosted Ollama, serving **`embeddinggemma:300m`**, with **768 dimensions**, cosine distance, and explicit unit normalization. The [Ollama model page](https://ollama.com/library/embeddinggemma:300m) lists a 622 MB BF16 artifact, a 2,048-token context, support for more than 100 languages, and Ollama 0.11.10 or later. The [Google model card](https://ai.google.dev/gemma/docs/embeddinggemma/model_card) describes its multilingual embedding architecture. English and French are intended application languages; retrieval quality in either language still requires application-specific evaluation.
 
-`raw-v1` sends the exact readable memory content without a task prefix, trimming, truncation, or summarization. Future query embeddings must use the same artifact, preprocessing, dimensions and normalization. Changing any of those requires a new model version. The [Ollama embedding API](https://docs.ollama.com/api/embed) is called with `dimensions: 768`, `truncate: false`, and `options.num_ctx: 2048`.
+`raw-v1` sends the exact readable memory content without a task prefix, trimming, truncation, or summarization. Search queries use the same artifact, preprocessing, dimensions and normalization. Changing any of those requires a new model version. The [Ollama embedding API](https://docs.ollama.com/api/embed) is called with `dimensions: 768`, `truncate: false`, and `options.num_ctx: 2048`.
 
 The immutable identity is `embeddinggemma-300m@sha256:<full-64-character-digest>:raw-v1:768`. `EMBEDDING_MODEL_DIGEST` must contain the lowercase 64-character digest, without `sha256:`. A mutable tag alone is insufficient. The worker checks `/api/tags` against the configured digest before and after each request. Do not pull or repoint the model tag on an active provider instance; deploy different artifacts on separate provider instances when keeping versions running together. Registry metadata cannot be edited in place.
 
@@ -27,7 +27,7 @@ Jobs contain the memory ID, owner, content revision, model identity, generation 
 
 Provider/publication failures retry with bounded backoff, up to five attempts. A dispatch lease lasts 120 seconds plus backoff; abandoned leases are retried. Invalid input and artifact mismatch fail immediately. Generation, revision and attempt checks reject late results; duplicate deliveries are harmless. Vector insertion and job completion commit atomically. Workers publish results before committing Kafka offsets.
 
-Time-based expiry is enforced on reads and completion immediately, even before cleanup. The publisher also removes expired/ineligible derived vectors in bounded batches. Readable-memory retention remains the responsibility of the existing retention process.
+Time-based expiry is enforced on reads and completion immediately, even before cleanup. The publisher also removes expired/ineligible derived vectors in bounded batches. The [cleanup job](context-lifecycle.md#expiry-and-cleanup) deletes the expired memories themselves.
 
 ## Backfill, rebuild and recovery
 
@@ -49,7 +49,7 @@ These commands queue work; the server publisher and Python worker must run to ge
 
 ## Exact-search boundary
 
-The cache key is `(memory_id, model)`, with dimensions and content revision stored alongside the vector. `EmbeddingRepository.listVectors` filters by owner, exact model identity, dimensions, enabled registry entry, current revision and temporal eligibility. It returns bounded candidates, not nearest-neighbor rankings. Any future exact cosine query using pgvector's `<=>` must preserve all these filters and encode its query with the identical model contract. Comparing two different version spaces is invalid even when their dimensions match. No HNSW or IVFFlat index is introduced.
+The cache key is `(memory_id, model)`, with dimensions and content revision stored alongside the vector. `EmbeddingRepository.listVectors` filters by owner, exact model identity, dimensions, enabled registry entry, current revision and temporal eligibility. It returns bounded candidates, not nearest-neighbor rankings. The search itself is `RetrievalRepository.search`: an exact cosine query with pgvector's `<=>`, behind the same filters. Any other query must keep these filters and encode its text with the identical model contract. Comparing two different version spaces is invalid even when their dimensions match. No HNSW or IVFFlat index is introduced.
 
 The existing `ContextRepository.putEmbedding` also requires the expected `contentRevision`; stale writes fail. It remains a lower-level cache API, while normal production generation uses registered models and durable jobs.
 

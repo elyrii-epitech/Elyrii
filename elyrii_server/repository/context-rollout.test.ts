@@ -83,6 +83,7 @@ check("extraction → embeddings → summaries → refresh → prompt evaluation
             cases.push({ name, now: now.toISOString(), response, present, absent, retrievalMs: performance.now() - started });
             return response;
         };
+        expect((await refresh()).timezone).toBeNull(); // Unset zone: the bridge falls back to UTC.
         let response = await record("older-recall-and-expiry", ["SHORT_REPLIES", "GRADUATION_PARIS", "CONTINUITY_MARKER"], ["MONDAY_SADNESS", "FOREIGN_SECRET"]);
         expect(response.sections.memories.map((m: any) => m.content)).toEqual(["GRADUATION_PARIS"]);
         expect(await chat.getRecentMessagesForContext(owner, "current", 12, current.id)).not.toContainEqual({ role: "user", message: current.message });

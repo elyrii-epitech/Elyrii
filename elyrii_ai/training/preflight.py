@@ -167,7 +167,7 @@ def memory_check(config, params, settings, context_tokens, minimum):
     return result
 
 
-def model_preflight(model, revision, settings, environment, cases=None, system_prompt='', context_tokens=2048):
+def model_preflight(model, revision, settings, environment, cases=None, system_prompt='', language_hints=None, context_tokens=2048):
     from .prompt_suite import generation_messages
     if settings.dtype == 'auto':
         settings = replace(settings, dtype=resolve_dtype('auto', settings.device))
@@ -182,15 +182,16 @@ def model_preflight(model, revision, settings, environment, cases=None, system_p
     if not isinstance(limit, int) or limit <= 0:
         raise EvaluationError('Model must declare max_position_embeddings')
     params = parameter_count(source)
-    from transformers import AutoConfig, AutoTokenizer
+    from transformers import AutoConfig
+    from .hardware import load_tokenizer
     AutoConfig.from_pretrained(source, local_files_only=True)
     try:
-        tokenizer = AutoTokenizer.from_pretrained(source, use_fast=False, local_files_only=True)
+        tokenizer = load_tokenizer(source)
         if not tokenizer.chat_template or tokenizer.eos_token_id is None:
             raise EvaluationError('Tokenizer requires a chat template and EOS token')
         lengths = []
         for case in cases or []:
-            messages = generation_messages(case, system_prompt)
+            messages = generation_messages(case, system_prompt, language_hints)
             tokens = tokenizer.apply_chat_template(messages, add_generation_prompt=True, truncation=False)
             lengths.append(len(tokens))
         if lengths:

@@ -85,7 +85,7 @@ class _LoginPageState extends State<LoginPage> {
       if (success) {
         context.go(AppRoutes.home);
       } else {
-        if ((auth.googleLinkRequired ||
+        if ((auth.linkProvider != null ||
                 auth.status == AuthStatus.awaitingVerification) &&
             identity.email != null) {
           _email.text = identity.email!;
@@ -299,15 +299,15 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
               ArrivalFeedback(_error),
-              if (context.watch<AuthProvider>().googleLinkRequired)
+              if (auth.linkProvider case final provider?)
                 TextButton(
                   onPressed: busy
                       ? null
                       : () {
-                          context.read<AuthProvider>().cancelGoogleLink();
+                          context.read<AuthProvider>().cancelLink();
                           setState(() => _error = null);
                         },
-                  child: const Text('Continuer sans associer Google'),
+                  child: Text('Continuer sans associer ${provider.label}'),
                 ),
               if (auth.status == AuthStatus.awaitingVerification)
                 if (_linkSent)
@@ -341,9 +341,7 @@ class _LoginPageState extends State<LoginPage> {
               ]) ...[
                 ArrivalButton(
                   secondary: true,
-                  label: provider == IdentityProvider.apple
-                      ? 'Continuer avec Apple'
-                      : 'Continuer avec Google',
+                  label: 'Continuer avec ${provider.label}',
                   busy: _pendingProvider == provider,
                   icon: provider == IdentityProvider.apple ? Icons.apple : null,
                   onPressed: busy ? null : () => _signInWith(provider),

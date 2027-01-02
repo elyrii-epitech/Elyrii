@@ -27,8 +27,8 @@ owner, generation, typed source and candidates; it accepts neither a conversatio
 nor caller-selected expiry. `ContextSourceRepository.apply` validates the event,
 locks the owner, fences revisions and forgetting generations, and commits accepted
 candidates and event completion together. Duplicate completion is idempotent.
-This is a persistence boundary, not an exposed extraction endpoint or consumer;
-future inference must validate candidate evidence before invoking it.
+It has no public endpoint: only the [journal extraction](journal-extraction.md) consumer
+calls it, after checking the evidence of each candidate.
 
 ## Invalidation, time and privacy
 
@@ -58,8 +58,9 @@ journals with no derived rows yet. Cleanup preserves this exclusion. Corrections
 can remain active at the same revision after source exclusion; subsequent source
 edits invalidate their old provenance, while the correction's key barrier remains.
 Source-less/manual context keeps its existing behavior. Journal-derived records
-are filtered from retrieval unless the separate journal recall flag is enabled;
-excluded sources remain withheld even when enabled (see [recall](journal-recall.md)).
+are filtered from retrieval unless the separate journal recall flag is enabled. Even then,
+an excluded note stays withheld, except for the facts and memories that the user corrected
+(see [recall](journal-recall.md)).
 
 ## Deployment and rollback
 

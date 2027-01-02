@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { startExtractionService } from "./extraction.service";
 import { canonical, extractionResultSchema, retryDelay, supportedBySource } from "./extraction.contracts";
 import fixtures from "../../../elyrii_ai/test/fixtures/extraction_v1.json";
 
@@ -12,6 +13,18 @@ test("all #222 fixtures pass the server's strict proposal contract", () => {
         for (const proposal of result.output.candidates) {
             expect(supportedBySource(proposal, { id: fixture.request.source.id, message: fixture.request.source.content })).toBe(true);
         }
+    }
+});
+
+test("extraction does not connect to Kafka while persistent context is off", () => {
+    const previous = process.env.ENABLE_PERSISTENT_CONTEXT;
+    try {
+        for (const value of [undefined, "false", "1"]) {
+            if (value === undefined) delete process.env.ENABLE_PERSISTENT_CONTEXT; else process.env.ENABLE_PERSISTENT_CONTEXT = value;
+            expect(startExtractionService()).toBeUndefined();
+        }
+    } finally {
+        if (previous === undefined) delete process.env.ENABLE_PERSISTENT_CONTEXT; else process.env.ENABLE_PERSISTENT_CONTEXT = previous;
     }
 });
 

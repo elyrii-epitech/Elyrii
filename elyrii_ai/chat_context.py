@@ -19,6 +19,7 @@ Facts/preferences describe the user; summaries and memories describe past events
 Do not mention an old experience unless relevant to the current request. Do not infer current emotion from a past event.
 Journal sources are dated records, not chat turns or mood-tracker updates.
 Attribute recalled journal events to their source date; an observation date is not necessarily an event date.
+Relative words inside a record, such as yesterday, count from that record's own date, never from today.
 The user's current explicit statement takes precedence over conflicting historical facts, preferences and emotions.
 The currentInput field is the user's current request. Historical messages are not new requests."""
 
@@ -29,6 +30,36 @@ The user's current explicit description takes precedence over an older log. Miss
 Never infer a personality trait, diagnosis or trend from these observations, or write a mood from chat."""
 MOOD_TOKEN_LIMIT = 256
 MOODS = {"verySad", "sad", "neutral", "happy", "veryHappy"}
+
+
+def user_zone(name):
+    """The user's IANA zone; UTC when it is missing or invalid."""
+    try:
+        return ZoneInfo(name) if isinstance(name, str) and name else timezone.utc
+    except (ValueError, KeyError, OSError):
+        return timezone.utc
+
+
+def local_dates(record, zone):
+    """Copy of a prompt record whose instants show the local calendar day.
+
+    A UTC timestamp near midnight names the wrong day. A journal's own day is the
+    one in its source timezone. Once the server has resolved a relative expression
+    to eventDate, the bare word ("yesterday") only invites misdating.
+    """
+    def local(value, zone):
+        try:
+            instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return instant.astimezone(zone).isoformat(timespec="seconds") if instant.tzinfo else value
+        except (ValueError, AttributeError, OverflowError):
+            return value
+    result = {key: local(value, zone) if key in ("createdAt", "updatedAt", "eventAt", "expiresAt", "observedAt", "freshUntil") else value
+              for key, value in record.items()}
+    if isinstance(record.get("source"), dict) and "observedAt" in record["source"]:
+        source_zone = user_zone(record["sourceTimezone"]) if record.get("sourceTimezone") else zone
+        result["source"] = {**record["source"], "observedAt": local(record["source"]["observedAt"], source_zone)}
+    if result.get("eventDate"): result.pop("temporalExpression", None)
+    return result
 
 
 def mood_data(raw, now=None, owner=None):
@@ -98,10 +129,10 @@ class NativePromptBudget:
                 text = text.replace(token, "".join(f"\\u{ord(c):04x}" for c in token))
         return text
 
-    def render(self, instructions, query, selected):
+    def render(self, instructions, query, selected, today):
         context = {key: value for key, value in selected.items() if key != "moodObservation" or value}
         payload = self.data_json({"untrustedContext": context, "currentInput": query})
-        system = instructions + "\n\n" + POLICY
+        system = instructions + "\n\n" + today + "\n\n" + POLICY
         if selected.get("moodObservation"): system += "\n" + MOOD_POLICY
         messages = ([{"role": "system", "content": system}, {"role": "user", "content": payload}]
                     if self.system_mode == "system" else [{"role": "user", "content": system + "\n\n" + payload}])
@@ -110,17 +141,21 @@ class NativePromptBudget:
             return value.get("content", "") if isinstance(value, dict) else value
         prompt = self.template.render(messages=messages, add_generation_prompt=True, bos_token=token("bos_token"),
                                       eos_token=token("eos_token"), tools=None)
-        if (instructions.strip() not in prompt or POLICY not in prompt or prompt.count(payload) != 1
+        if (instructions.strip() not in prompt or today not in prompt or POLICY not in prompt or prompt.count(payload) != 1
                 or (selected.get("moodObservation") and MOOD_POLICY not in prompt)):
             raise ValueError("Native template omitted or duplicated required content")
         return prompt, len(self.tokenizer.encode(prompt, add_special_tokens=False).ids)
 
-    def compose(self, instructions, query, sections=None, now=None):
+    def compose(self, instructions, query, sections=None, now=None, timezone_name=None):
+        now, zone = now or datetime.now(timezone.utc), user_zone(timezone_name)
+        day = now.astimezone(zone)
+        # Without today's date the model cannot tell an old dated record from a recent one.
+        today = f"Today is {day:%A} {day.day} {day:%B %Y}."
         # Eight extra slots guard provider-side BOS/EOS handling; template overhead
         # itself is measured with the actual model tokenizer, not approximated.
         maximum = self.window - self.response_tokens - 8
         selected = {"facts": [], "continuity": [], "moodObservation": [], "memories": []}
-        prompt, count = self.render(instructions, query, selected)
+        prompt, count = self.render(instructions, query, selected, today)
         if count > maximum:
             raise InputTooLarge("Current input and required instructions exceed the context window")
         sections = sections or {}
@@ -135,8 +170,8 @@ class NativePromptBudget:
         candidates += [("memories", m) for m in sections.get("memories", [])[:50]]
         dropped = 0
         for layer, record in candidates:
-            selected[layer].append(record)
-            candidate, tokens = self.render(instructions, query, selected)
+            selected[layer].append(local_dates(record, zone))
+            candidate, tokens = self.render(instructions, query, selected, today)
             if tokens <= maximum and (layer != "moodObservation" or tokens - count <= MOOD_TOKEN_LIMIT):
                 prompt, count = candidate, tokens
             else:
@@ -144,18 +179,18 @@ class NativePromptBudget:
         summaries = [r for r in selected["continuity"] if r["type"] == "summary"]
         history = [r for r in selected["continuity"] if r["type"] == "message"]
         selected["continuity"] = summaries + list(reversed(history))
-        prompt, count = self.render(instructions, query, selected)
+        prompt, count = self.render(instructions, query, selected, today)
         if selected["moodObservation"]:
-            _, without_mood = self.render(instructions, query, {**selected, "moodObservation": []})
+            _, without_mood = self.render(instructions, query, {**selected, "moodObservation": []}, today)
             if count - without_mood > MOOD_TOKEN_LIMIT:
                 selected["moodObservation"].clear(); dropped += 1
-                prompt, count = self.render(instructions, query, selected)
+                prompt, count = self.render(instructions, query, selected, today)
         # Token boundaries can change with ordering. Drop lowest priority data if needed.
         while count > maximum:
             layer = next((k for k in ["memories", "moodObservation", "continuity", "facts"] if selected[k]), None)
             if layer is None: raise InputTooLarge("Required input exceeds budget")
             selected[layer].pop(); dropped += 1
-            prompt, count = self.render(instructions, query, selected)
+            prompt, count = self.render(instructions, query, selected, today)
         return {"model": self.model, "prompt": prompt, "raw": True, "stream": False,
                 "options": {"num_ctx": self.window, "num_predict": self.response_tokens}}, {
                     "inputTokens": count, "reservedTokens": self.response_tokens, "windowTokens": self.window,

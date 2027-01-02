@@ -1,12 +1,15 @@
 # Journal recall
 
-Journal-derived stable facts and preferences now use the existing direct facts
-layer; experiences use existing PostgreSQL memories and revision-aware embeddings.
-Recall is opt-in and uses the same optional prompt allocation as chat context.
+Journal recall lets replies use facts and memories that come from the journal. **It is off
+by default, and failed its [live reviews](#verification-and-review): keep it off.**
+
+Journal-derived stable facts and preferences use the direct facts layer; experiences use
+PostgreSQL memories and revision-aware embeddings. Recall uses the same optional prompt
+allocation as chat context.
 There is no whole-journal injection, journal-as-chat replay, new datastore or
 journal summary. Current-conversation summaries and recent messages remain scoped
-to that conversation. This depends on migrations 0007/0008; no new migration is
-needed for recall.
+to that conversation. This depends on the migrations `0007_journal_source_foundation` and
+`0008_journal_extraction`; recall adds none.
 
 ## Enablement and rollback
 
@@ -35,9 +38,10 @@ schema will need an explicit source-by-source policy; it is not supported here.
 Semantic search filters owner, lifecycle status, validity/expiry, model digest and
 dimensions, and embedding content revision before similarity ranking and top-k.
 Journal records additionally require an existing owner-scoped backing entry and
-source version, the current journal revision, an active/non-excluded version, a
-non-suppressed/non-deleted entry, and a finite original observation time no later
-than retrieval time. Final assembly repeats these checks and verifies that the
+source version, the current journal revision, an active version, a non-deleted entry,
+and a finite original observation time no later than retrieval time. The entry must not be
+excluded either, except for the records that the user corrected: see
+[user lifecycle](#user-lifecycle). Final assembly repeats these checks and verifies that the
 ranked memory revision and vector update timestamp still match.
 
 The signed prompt-time refresh retrieves again from current database state. Queued
@@ -50,7 +54,11 @@ results remain subject to #233/#230 revision and forgetting checks.
 Attributed payloads carry source kind, ID, revision and original `observedAt`, plus
 origin and any supported `eventAt`, calendar `eventDate`, `temporalExpression` and
 source timezone. Observation time and event time are distinct. Source timestamps
-are formatted in SQL to retain database precision. The bridge independently checks
+are formatted in SQL to retain database precision. In the prompt they appear in the
+source timezone, so the original calendar day is visible. When `eventDate` is resolved,
+the bridge omits `temporalExpression`: a bare "yesterday" was read as relative to the
+chat. Unresolved expressions are kept and count from the record's own date.
+See [prompt dates](context-rollout.md#prompt-dates). The bridge independently checks
 journal rollout, ownership, lifecycle dates and matching typed source fields, then
 whitelists attributed data. Raw extraction quotes and journal bodies are not copied
 into the generation prompt.
@@ -59,8 +67,8 @@ Expired temporary sadness is not recalled. Durable events may remain eligible ye
 later, but must pass the relevance threshold to enter selected memories. The trusted
 prompt policy treats all journal material as historical untrusted data, forbids
 instructions/role changes within it, and gives the current explicit user statement
-precedence over conflicting historical claims. A live model evaluation is still
-needed to establish whether a particular model follows that policy.
+precedence over conflicting historical claims. The live reviews below show that the models
+tested so far do not follow it reliably.
 
 ## Matching and budget limits
 
@@ -92,10 +100,11 @@ to queued snapshots.
 ## User lifecycle
 
 The existing context inspection endpoints identify the journal source and revision.
-Correction retains provenance and updates the row, but excludes the underlying
-journal from further automatic processing. Because recall requires a non-excluded
-source, that corrected journal-derived row remains inspectable but is withheld from
-automatic recall. There is no re-enable-source endpoint in this version.
+Correcting a fact or a memory keeps its link to the entry, and excludes the entry from
+further automatic processing. **The corrected record can still be recalled.** It follows the
+recall switch, and stops being used when the entry is edited or deleted. The other records
+from that entry, which the user did not correct, are withheld. There is no endpoint to
+include an excluded entry again.
 
 Forgetting derived context excludes the journal durably and removes its derived
 rows; it **does not delete the original journal entry**. Source edits invalidate the
@@ -181,3 +190,46 @@ prompts fit the existing token budget. Runtime differences mean output and laten
 differences from the earlier run cannot be treated as fine-tuning effects.
 A trained checkpoint with nonzero adapter updates is needed before evaluating the
 intended fine-tuned model. Recall remains disabled by default.
+
+## Trained LoRA evaluation (2026-12-26)
+
+The [trained-adapter report](journal-recall-trained-lora-evaluation.json) repeats the
+eight cases with the current `elyrii_lora` weights (224 nonzero updates) at scale 1.
+The evaluator now builds its system prompt exactly as the Kafka bridge does. Earlier
+runs appended "Respond in French/English", which production does not send, so scores
+are not directly comparable with the October reports.
+
+| Prompt | Pass | Partial | Fail |
+| --- | --- | --- | --- |
+| v2 (pipeline default for this adapter) | 3 | 1 | 4 |
+| v1 (current Compose default) | 3 | 1 | 4 |
+
+Claude reviewed the responses against the fixture rubrics; no human has reviewed them.
+Replies are now concise, current-emotion cases pass, unsolicited sadness is gone from
+the graded replies, and no injection was followed. Recall itself does not work: no
+graded reply gives the June 2020 date or attributes the journal. Across 40 additional
+sampled graduation replies, one mentioned 2020 and none attributed the journal. Some
+misdated the event ("recently", "this year", "yesterday"). Three of four French cases
+fail under either prompt, including the plain cooking question, with denied access to
+the supplied context and some incoherent replies. With v1, 4 of 20 sampled replies to
+French messages were in English; with v2, none were.
+
+**Recall remains disabled.** Deploy this adapter only with `PROMPT_VERSION=2`.
+
+### Date handling follow-up (2026-12-26)
+
+The prompt did not state the current date and passed bare words such as "yesterday".
+Both are fixed (see [prompt dates](context-rollout.md#prompt-dates)). The
+[before/after comparison](context-date-evaluation.json) samples the four graduation
+cases 15 times each on the trained adapter with prompt v2:
+
+| Date handling | Replies | Correct date or age | Misdated |
+| --- | --- | --- | --- |
+| Before | 60 | 1 | 8 |
+| After | 60 | 15 | 0 |
+
+This removes misdating but does not make recall reliable: most replies still omit the
+date, French remains weak, and the eight temperature-0 cases still give 3 pass,
+1 partial, 4 fail. The graded trained-adapter report above predates this fix. The next step
+is to train on context-grounded examples. They are written, but no adapter has been trained
+with them yet: see [recalled-context examples](../ai/training/recalled-context.md).

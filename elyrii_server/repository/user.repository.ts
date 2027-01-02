@@ -47,11 +47,17 @@ class UserRepository {
         };
     }
 
-    async updateUser(userId: string, data: UpdateProfileType) {
-        return (
-            await db
+    /**
+     * Saves what `change` returns for the current picture. The row stays locked meanwhile, so
+     * `previousPfp` is the picture this update replaced, even when two updates run together.
+     */
+    async updateUser(userId: string, change: (currentPfp: string | null) => UpdateProfileType) {
+        return db.transaction(async tx => {
+            const [previous] = await tx.select({pfp: userTable.pfp}).from(userTable).where(eq(userTable.id, userId)).for("update");
+            if (!previous) return null;
+            const [user] = await tx
                 .update(userTable)
-                .set(data)
+                .set(change(previous.pfp))
                 .where(eq(userTable.id, userId))
                 .returning({
                     id: userTable.id,
@@ -68,8 +74,9 @@ class UserRepository {
                     timezone: userTable.timezone,
                     createdAt: userTable.createdAt,
                     updatedAt: userTable.updatedAt,
-                })
-        )[0];
+                });
+            return {user: user!, previousPfp: previous.pfp};
+        });
     }
 
     async updateUserStreak(userId: string) {

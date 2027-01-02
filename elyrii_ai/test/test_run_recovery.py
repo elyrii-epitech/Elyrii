@@ -80,7 +80,7 @@ class RecoveryTests(unittest.TestCase):
         self.run_generation()
         path = self.root / 'run/manifest.json'
         original = path.read_bytes()
-        for changes in ({'system_prompt': 'DIFFERENT'}, {'settings': replace(self.settings, seed=7)}, {'max_attempts': 5}):
+        for changes in ({'system_prompt': 'DIFFERENT'}, {'language_hints': {'fr': ' [FR]'}}, {'settings': replace(self.settings, seed=7)}, {'max_attempts': 5}):
             with self.assertRaisesRegex(ValueError, 'configuration mismatch'):
                 self.run_generation(resume=True, **changes)
             self.assertEqual(path.read_bytes(), original)

@@ -22,8 +22,7 @@ import { startEmbeddingService } from "./modules/context/embedding.service";
 import { createContextRefreshRouter } from "./modules/chat/context-refresh.routes";
 import { createContextRouter } from "./modules/context/lifecycle.routes";
 import { startContextCleanup } from "./modules/context/cleanup.service";
-
-const AVATAR_UPLOAD_DIR = Bun.env.AVATAR_UPLOAD_DIR ?? "./uploads/avatars";
+import { AVATAR_FILE_NAME, AVATAR_UPLOAD_DIR } from "./utils/avatar-files";
 
 const app = new Hono()
 
@@ -51,7 +50,7 @@ app.use("*", cors({
 
 app.get("/uploads/avatars/:filename", async (c) => {
     const filename = c.req.param("filename");
-    if (!/^[a-zA-Z0-9_-]+-[0-9a-f-]+\.(jpg|png|webp|gif)$/.test(filename)) {
+    if (!AVATAR_FILE_NAME.test(filename)) {
         return c.notFound();
     }
 

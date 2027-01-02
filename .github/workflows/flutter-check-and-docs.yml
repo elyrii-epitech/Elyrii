@@ -75,6 +75,47 @@ jobs:
         with:
           name: frontend-${{ matrix.target }}-development-debug
           path: ${{ matrix.artifact }}
+  swift-lint:
+    name: Frontend Swift lint
+    # SwiftLint also runs on Linux, so this check does not wait for a macOS runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SWIFTLINT_VERSION: 0.65.1
+      SWIFTLINT_SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned SwiftLint
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/swiftlint_linux_amd64.zip"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" swiftlint-static -d "$RUNNER_TEMP"
+      # From the repository root, so that GitHub shows each finding on its file.
+      - run: '"$RUNNER_TEMP/swiftlint-static" lint --strict --reporter github-actions-logging --config elyrii_app/ios/.swiftlint.yml'
+  android-lint:
+    name: Frontend Android lint
+    needs: quality
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: elyrii_app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-flutter
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Generate the Gradle wrapper and local settings
+        run: flutter build apk --config-only --debug --no-pub --dart-define=ELYRII_ENV=development
+      # Errors fail the job. Warnings are only listed in the report.
+      - run: ./gradlew :app:lintDebug
+        working-directory: elyrii_app/android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: frontend-android-lint
+          path: elyrii_app/build/app/reports/lint-results-debug.*
   android-smoke:
     name: Frontend Android integration
     needs: quality

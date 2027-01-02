@@ -20,6 +20,7 @@ services:
       - NODE_ENV=development
       - GOOGLE_CLIENT_ID
       - GOOGLE_CLIENT_IDS
+      - APPLE_CLIENT_ID
       - REQUIRE_EMAIL_VERIFICATION
       - PUBLIC_URL
       - EMAIL_VERIFICATION_MAIL_WEBHOOK
@@ -35,6 +36,7 @@ services:
       - PASSWORD_RESET_MAIL_SECRET
       - PASSWORD_RESET_TRUSTED_PROXY_IPS
       - ENABLE_SUMMARIES=${ENABLE_SUMMARIES:-false}
+      # Also starts the extraction of facts and memories from chat messages.
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - ENABLE_MOOD_CONTEXT=${ENABLE_MOOD_CONTEXT:-false}
@@ -52,6 +54,9 @@ services:
       - CONTEXT_RECENT_LIMIT=${CONTEXT_RECENT_LIMIT:-12}
       - CONTEXT_EMBEDDING_TIMEOUT_MS=${CONTEXT_EMBEDDING_TIMEOUT_MS:-3000}
       - SUMMARY_AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+    volumes:
+      # Must match AVATAR_UPLOAD_DIR. Anything outside a volume is lost with the container.
+      - avatar_data:/app/uploads/avatars
     depends_on:
       redpanda:
         condition: service_healthy
@@ -168,6 +173,9 @@ services:
 
   # Legacy adapter import: requires an Ollama version with ADAPTER support.
   # For current local evaluation use elyrii_ai/docs/lora-loading.md.
+  # OLLAMA_BASE_MODEL must be the base model the adapter in ./elyrii_lora was trained on.
+  # OLLAMA_TEMPERATURE applies to chat replies: the bridge sends none, and Ollama alone would
+  # use 0.8. The other workers ask for 0 themselves.
   ollama-init:
     image: ollama/ollama:latest
     container_name: elyrii-ollama-init
@@ -212,16 +220,17 @@ services:
         cp /adapter/adapter_config.json /tmp/ollama-adapter/adapter_config.json
         cp /adapter/adapter_model.safetensors /tmp/ollama-adapter/model.safetensors
         cat > /tmp/Modelfile <<'EOF'
-        FROM mistral:7b-instruct-v0.3-q4_K_M
+        FROM ${OLLAMA_BASE_MODEL:-mistral-nemo:12b-instruct-2407-q4_K_M}
 
         ADAPTER /tmp/ollama-adapter
 
         PARAMETER num_ctx 4096
+        PARAMETER temperature ${OLLAMA_TEMPERATURE:-0.3}
 
         SYSTEM """You are Elyrii, an empathetic and non-judgmental emotional assistant. Your goal is to provide support, listen actively, and help users process their emotions in a safe space. Always respond with kindness and patience."""
         EOF
 
-        ollama pull mistral:7b-instruct-v0.3-q4_K_M
+        ollama pull ${OLLAMA_BASE_MODEL:-mistral-nemo:12b-instruct-2407-q4_K_M}
         ollama create ${OLLAMA_MODEL_NAME:-elyrii-lora} -f /tmp/Modelfile
     restart: "no"
     networks:
@@ -241,6 +250,9 @@ services:
       - KAFKA_BROKER=redpanda:9092
       - AI_BASE_URL=http://ollama:11434
       - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+      # Must match the prompt version the served adapter was trained with. v3 is the one
+      # exception: it is v2 plus who created Elyrii, so it also serves v2 adapters.
+      - PROMPT_VERSION=${PROMPT_VERSION:-3}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - CHAT_TOKENIZER_DIR=/generation-tokenizer
@@ -283,6 +295,9 @@ services:
       - KAFKA_BROKER=redpanda:9092
       - AI_BASE_URL=http://ollama:11434
       - AI_MODEL=${OLLAMA_MODEL_NAME:-elyrii-lora}
+      - EXTRACTION_TIMEOUT_SECONDS=${EXTRACTION_TIMEOUT_SECONDS:-60}
+      # Same as num_ctx in ollama-init: another value reloads the chat model at each extraction.
+      - EXTRACTION_CONTEXT_TOKENS=${EXTRACTION_CONTEXT_TOKENS:-4096}
     restart: unless-stopped
     networks:
       - elyrii_net
@@ -336,4 +351,5 @@ networks:
 volumes:
   redpanda_data:
   pg_data:
+  avatar_data:
   ollama_data:

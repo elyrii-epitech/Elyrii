@@ -3,9 +3,12 @@ name: Build and Deploy Main Docs
 on:
   push:
     branches: [ main ]
-    paths-ignore:
+    paths:
       - 'docs/**'
+      - 'elyrii_ai/docs/**' # docs/ai is a symlink to this folder
       - 'mkdocs.yml'
+      - '.github/workflows/build-and-deploy-docs.yml'
+  # The three workflows that build the API references.
   workflow_run:
     workflows: ["Flutter Style, Test & Docs", "Build Elyrii Server Docs", "Build AI Sphinx Docs"]
     types:
@@ -15,6 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read # to find and download the API references
   contents: read
   pages: write
   id-token: write
@@ -24,88 +28,87 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One merge can start this workflow several times: for its changes to the docs, then each time one
+  # of the three workflows above ends. Only the last run publishes the site. It does so even if one
+  # of them failed: the site then keeps the previous version of that reference.
+  check:
+    name: Check for API references still being built
+    runs-on: ubuntu-latest
+    outputs:
+      building: ${{ steps.references.outputs.building }}
+    steps:
+      - name: Look for running workflows
+        id: references
+        if: github.event_name != 'workflow_dispatch' # a manual run always publishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # GitHub can still list the run that has just ended as running.
+          ENDED_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          sleep 15 # GitHub takes a few seconds to list new runs
+          for workflow in flutter-check-and-docs.yml build-backend-docs.yml build-ai-sphinx-docs.yml; do
+            url=$(gh run list --workflow "$workflow" --branch main --limit 20 --json databaseId,status,url \
+              --jq 'map(select(.status != "completed" and (.databaseId | tostring) != env.ENDED_RUN)) | .[0].url // empty')
+            if [ -n "$url" ]; then
+              echo "::notice title=Not published yet::$url is still running. The site will be published when it ends."
+              echo "building=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
   build:
     name: Assemble and Build MkDocs
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    needs: check
+    if: needs.check.outputs.building != 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # Download sub-doc artifacts produced by their own workflows.
-      - name: Download Mobile docs artifact
-        if: always()
-        uses: actions/download-artifact@v8
-        with:
-          name: dartdoc-html
-          path: _artifacts/mobile
-          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow.name == 'Flutter Style, Test & Docs' && github.event.workflow_run.id || '' }}
-        continue-on-error: true
-
-      - name: Prepare docs/mobile API from artifact
+      # The site menu opens `api/index.md`. Each reference goes in its own folder next to that page,
+      # because its home page (index.html or README.md) would conflict with it.
+      - name: Add the API references
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          rm -rf docs/mobile/api
-          mkdir -p docs/mobile/api
-          if [ -d "_artifacts/mobile" ] && [ "$(ls -A _artifacts/mobile || true)" ]; then
-            cp -r _artifacts/mobile/* docs/mobile/api/
-          fi
+          add_reference() {
+            local name=$1 folder=$2 workflow=$3 artifact=$4 home=$5 run commit date
+            mkdir -p "$folder"
+            printf '# %s API Documentation\n\n' "$name" > "$folder/index.md"
 
-          # Ensure index.md exists for MkDocs build
-          if [ ! -f "docs/mobile/api/index.md" ]; then
-            echo "# Mobile API Documentation" > docs/mobile/api/index.md
-            echo "" >> docs/mobile/api/index.md
-            echo "Mobile API documentation will appear here once its workflow publishes artifacts." >> docs/mobile/api/index.md
-          fi
+            # Newest run first. Runs of pull requests are left out: a fork can also have a branch
+            # named main, and its files must not be published here.
+            gh run list --workflow "$workflow" --branch main --status success --limit 10 \
+              --json databaseId,event,headSha,createdAt \
+              --jq '.[] | select(.event != "pull_request") | "\(.databaseId) \(.headSha[:7]) \(.createdAt[:10])"' \
+              > "$RUNNER_TEMP/runs"
+            while read -r run commit date; do
+              if gh run download "$run" --name "$artifact" --dir "$folder/reference"; then
+                printf '[Open the reference](reference/%s)\n\nGenerated from commit %s on %s.\n' \
+                  "$home" "$commit" "$date" >> "$folder/index.md"
+                return
+              fi
+            done < "$RUNNER_TEMP/runs"
 
-      - name: Download Server docs artifact
-        if: always()
-        uses: actions/download-artifact@v8
-        with:
-          name: server-docs-html
-          path: _artifacts/server
-          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow.name == 'Build Elyrii Server Docs' && github.event.workflow_run.id || '' }}
-        continue-on-error: true
+            echo "::warning title=$name API reference missing::No successful run of $workflow on main still has the artifact $artifact. To build it again, run $workflow by hand on main."
+            echo "$name API documentation will appear here after the next successful run of its workflow." >> "$folder/index.md"
+          }
 
-      - name: Prepare docs/server API from artifact
+          add_reference Mobile docs/mobile/api flutter-check-and-docs.yml dartdoc-html index.html
+          add_reference Server docs/server/api build-backend-docs.yml server-docs-html modules.md
+          add_reference AI docs/ai/api build-ai-sphinx-docs.yml ai-docs-html index.html
+
+      # The server reference is Markdown: MkDocs builds its pages with the guides, and checks their links.
+      - name: Adapt the server reference to the site
         run: |
-          rm -rf docs/server/api
-          mkdir -p docs/server/api
-          if [ -d "_artifacts/server" ] && [ "$(ls -A _artifacts/server || true)" ]; then
-            cp -r _artifacts/server/* docs/server/api/
-          elif [ -d "elyrii_server/docs" ]; then
-            cp -r elyrii_server/docs/index.md docs/server/api/ || true
-          fi
-          
-          # Ensure index.md exists and is valid. 
-          if [ ! -f "docs/server/api/index.md" ]; then
-            echo "# Server API Documentation" > docs/server/api/index.md
-            echo "" >> docs/server/api/index.md
-            echo "Server API documentation will appear here once its workflow publishes artifacts." >> docs/server/api/index.md
-          fi
-
-      - name: Download AI docs artifact
-        if: always()
-        uses: actions/download-artifact@v8
-        with:
-          name: ai-docs-html
-          path: _artifacts/ai
-          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow.name == 'Build AI Sphinx Docs' && github.event.workflow_run.id || '' }}
-        continue-on-error: true
-
-      - name: Prepare docs/ai API from artifact
-        run: |
-          rm -rf docs/ai/api
-          mkdir -p docs/ai/api
-          if [ -d "_artifacts/ai" ] && [ "$(ls -A _artifacts/ai || true)" ]; then
-            cp -r _artifacts/ai/* docs/ai/api/
-          fi
-          
-          # Ensure index.md exists for MkDocs build
-          if [ ! -f "docs/ai/api/index.md" ]; then
-            echo "# AI API Documentation" > docs/ai/api/index.md
-            echo "" >> docs/ai/api/index.md
-            echo "AI API documentation will appear here once its workflow publishes artifacts." >> docs/ai/api/index.md
+          if [ -d docs/server/api/reference ]; then
+            # Its home page is a copy of this file. Use the current version: a broken link in an old
+            # copy would block the whole site.
+            cp elyrii_server/docs/index.md docs/server/api/reference/README.md
+            # List its pages after the guides in the search results.
+            find docs/server/api/reference -name '*.md' -exec sed -i '1i ---\nsearch:\n  boost: 0.1\n---\n' {} +
           fi
 
       - name: Set up Python

@@ -11,6 +11,8 @@ export SECRET_KEY=local-auth-integration-secret REFRESH_SECRET_KEY=local-auth-re
 export REQUIRE_EMAIL_VERIFICATION=false ENABLE_KAFKA_CONSUMERS=false KAFKAJS_NO_PARTITIONER_WARNING=1
 export AUTH_PROFILE_MOOD_INTEGRATION=1 MOBILE_TEST_API_URL="http://127.0.0.1:$PORT"
 export JOURNAL_INTEGRATION=1
+# Uploaded pictures go with the other temporary files, not in the checkout.
+export AVATAR_UPLOAD_DIR="$runtime/avatars"
 # Challenge fixtures create proposals directly; the route is disabled everywhere else.
 export ALLOW_DIRECT_QUEST_PROPOSALS=true
 unset PASSWORD_RESET_MAIL_WEBHOOK PASSWORD_RESET_MAIL_SECRET EMAIL_VERIFICATION_MAIL_WEBHOOK EMAIL_VERIFICATION_MAIL_SECRET
@@ -130,7 +132,7 @@ elif [[ "${MOBILE_TEST_SCOPE:-}" == quest-garden-live ]]; then
     # QUEST_INTEGRATION=1 enables the generation block of this test.
     flutter_connected_tests=(test/frontend/challenges_connected_test.dart)
 else
-    bun --no-env-file test --timeout 30000 modules/user/auth-profile-mood.integration.test.ts modules/auth/auth-database.integration.test.ts modules/journal/journal-connected.integration.test.ts
+    bun --no-env-file test --timeout 30000 modules/user/auth-profile-mood.integration.test.ts modules/user/avatar-files.integration.test.ts modules/auth/auth-database.integration.test.ts modules/journal/journal-connected.integration.test.ts
     flutter_connected_tests=(test/frontend/auth_profile_mood_connected_test.dart test/frontend/journal_connected_test.dart)
     ios_connected_test=integration_test/auth_profile_mood_test.dart
 fi

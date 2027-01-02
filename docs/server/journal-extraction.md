@@ -3,7 +3,9 @@
 The journal worker extracts evidence-backed context into the existing facts and
 memories tables. It does not select context for replies (#231), generate journal
 summaries, inspect media, or write to the mood tracker. It depends on the
-[source foundation](journal-source-foundation.md) and migration 0008.
+[source foundation](journal-source-foundation.md) and the migration
+`0008_journal_extraction`. **It is off by default, and failed its
+[quality review](#mistral-7b-instruct-evaluation-2026-10-22).**
 
 ## Contracts and eligibility
 
@@ -50,13 +52,22 @@ observations even when the import's creation time is recent.
 The compact UTF-8 JSON input must be at most **24,000 bytes**, including metadata;
 title/body each allow at most 24,000 characters, mood 1,000. A quote is at most 4,000
 characters and the output at most eight proposals. The entire entry is sent or the
-job fails with `invalid_input`. The worker explicitly requests a 32,768-token
-context window and reserves 4,096 output tokens plus template overhead using a
-conservative UTF-8 byte bound. No truncation, chunks, overlap or partial publication
+job fails with `invalid_input`. No truncation, chunks, overlap or partial publication
 are used. A valid event near the end of a supported entry is included. Duplicate
 proposals are deduplicated; any invalid proposal or incomplete model response fails
 the complete result. Classification limits mean this is selective extraction, not
 an exhaustive inventory of every event in the journal.
+
+**The model's context is a second, lower limit by default.** The worker requests 4,096
+tokens, the context of the chat model, for the instructions, the entry and up to 2,048
+output tokens. With Mistral 7B, a French entry of 1,200 words fits and one of 1,600 words
+does not. An entry that does not fit fails with `invalid_input` and is not retried.
+
+To accept longer entries, give the worker its own Ollama and set
+`JOURNAL_EXTRACTION_CONTEXT_TOKENS=16384`, enough for 24,000 bytes of French or English. **Do not raise it on the Ollama that serves the
+chat:** it would reload the chat model at each journal entry. See
+[Time limit and context size](context-extraction.md#time-limit-and-context-size), which
+also applies here, for the details.
 
 ## Queue, retries and atomicity
 
@@ -82,8 +93,12 @@ checks. Facts remain directly stored; journal recall is separately gated by [the
 
 ## Rollout and backfill
 
-Apply migration 0008 after 0007 before deploying these writers. Keep the schema on
-application rollback. The new worker is disabled by default. To enable new events:
+Run `bun run db:migrate` before deploying these writers. It applies
+`0007_journal_source_foundation`, then `0008_journal_extraction`. Keep the schema on
+application rollback. The worker is disabled by default.
+
+**No Compose file passes the server variables below, and `docker-compose-vm.yml` has no
+journal worker.** Add them there first. To enable new events:
 
 - Set server `JOURNAL_EXTRACTION_ENABLED=true` and an explicit
   `JOURNAL_EXTRACTION_START_AT` ISO timestamp with offset. Events older than that
@@ -92,7 +107,8 @@ application rollback. The new worker is disabled by default. To enable new event
   development/production default).
 - Start the AI compose `journal-extraction` profile, with
   `JOURNAL_EXTRACTION_ENABLED=true`, `JOURNAL_EXTRACTION_AI_BASE_URL` and
-  `JOURNAL_EXTRACTION_AI_MODEL` configured. Model timeout is 20 seconds by default.
+  `JOURNAL_EXTRACTION_AI_MODEL` configured. `JOURNAL_EXTRACTION_TIMEOUT_SECONDS`
+  defaults to 60 seconds, at most 110.
 - Configure the existing embedding worker separately for searchable memory vectors.
 
 No full-history backfill runs on deployment. An operator can explicitly enqueue one
@@ -182,7 +198,8 @@ semantic failure was repaired or silently accepted by the evaluator.
 The [initial baseline](journal-extraction-evaluation-mistral-baseline.json) used
 Ollama's automatic 4,096-token context: 3 validated/17 rejected, no end-to-end correct
 cases, and a 29.786-second cold-start maximum. Inspection of that configuration led
-to the explicit context-budget fix; the final report uses 32,768 tokens. The
-evaluator allows 60 seconds per case, while the production worker defaults to 20;
-cold starts can therefore require a retry or prewarming. Deterministic regression
+to the explicit context-budget fix; the final report uses 32,768 tokens. The worker
+has since gone back to 4,096 tokens, but it now refuses an entry that does not fit
+instead of truncating it. The evaluator allows 110 seconds per case and the worker 60 by
+default; cold starts can therefore require a retry or prewarming. Deterministic regression
 tests still pass and are separate from these failed live quality checks.

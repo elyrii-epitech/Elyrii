@@ -1,10 +1,9 @@
-# Settings integration with the new frontend
+# Settings in the app
 
-Branch: `feature/rafael-sapalo/frontend-backend-integration`, based on
-`cleanup/frontend-dev-pr`.
+How the app saves its preferences, and what the account export contains. Released with
+version 4.0.0.
 
-The existing Réglages layout, appearance segments, vibration switch, data and
-account actions are preserved. Appearance and haptics use authenticated
+Appearance and haptics use authenticated
 `GET /user/settings` and partial `PUT /user/settings` requests through the shared
 API client. Controls wait for account preferences to load. The backend returns
 `Cache-Control: no-store` and validates theme and boolean values.
@@ -22,18 +21,21 @@ Cache failures do not turn a successful server save into a failed operation.
 Account changes clear active preferences, reset theme/haptics, and fence late
 responses. Removing the device cache still restores preferences from the API.
 
-The API also retains existing language, notification, privacy and mascot fields.
-No new controls, notification permission requests or translation behavior are
-introduced by this milestone.
+The API also has language, notification, privacy and mascot fields. **The settings
+screen has no control for language, notifications or privacy.** The daily reminder is
+scheduled by the phone and never reaches the server.
 
 ## Account export
 
-The existing export action now has an authenticated `GET /user/export` endpoint.
+The export action uses the authenticated `GET /user/export` endpoint.
 It reads a consistent PostgreSQL snapshot without pagination truncation and
 returns `{schemaVersion: 1, exportedAt, profile, settings, moods, journal,
 messages, challenges, meditationSessions, coachSessions, coachJourneys,
-notifications, points}`. All records are scoped to the authenticated account.
-The subsequent Home milestone adds the account's `home` document to this export.
+notifications, points, home}`. All records are scoped to the authenticated account.
+
+**What Elyrii remembers is not in the export**: the facts, memories and conversation
+summaries drawn from chat and the journal are missing. Facts and memories can be read
+through the [context API](context-lifecycle.md), which the app does not use yet.
 
 Journal contains active entries, owned tags, their relations, and attachment
 metadata/URLs. Deleted entries are omitted. Coach includes archived enrollments
@@ -41,19 +43,16 @@ as well as the current one. Credentials, refresh sessions and internal AI jobs
 are excluded through an explicit profile allowlist and selected tables. Binary
 attachments are not embedded in the JSON.
 
-After the existing consent, Flutter waits for pending settings/chat writes,
+After the user's consent, Flutter waits for pending settings/chat writes,
 combines this response with account-owned local conversations, journal drafts
 and current journey, and writes the existing temporary JSON export. Drafts stay
 local; they are not uploaded to prepare the export. Account/session identity is
-checked before the share handoff. The existing next-launch cleanup removes
-temporary exports older than 24 hours.
-Home integration additionally includes local Home data and its encrypted-data
-migration backup in the readable export after the same consent.
+checked before the share handoff. At the next launch, the app removes temporary
+exports older than 24 hours. The file also contains the Home data of the device and
+its backup from before version 4.
 
-The information sheets now describe the server-backed chat and Coach storage
-accurately. Logout and password-confirmed account deletion use their existing
-backend endpoints and local account cleanup. Legal publication status remains
-as presented in the existing frontend.
+Logout and account deletion (confirmed with the password) call the server, then clear
+the account's data from the device.
 
 ## Validation
 
@@ -73,8 +72,5 @@ The native test exercises theme/haptics, consent and actual export file creation
 remote restoration after clearing the fixture cache, logout and fixture account
 deletion. It intercepts the platform share handoff; delivery to a native share
 target is outside that test. Simulator-browser verification checks a real frame
-of the unchanged settings screen. This is local validation, not a production or
+of the settings screen. This is local validation, not a production or
 physical-device audit.
-
-No additional migration or environment variable is required beyond the current
-integration branch migrations (including Coach migration `0009`).

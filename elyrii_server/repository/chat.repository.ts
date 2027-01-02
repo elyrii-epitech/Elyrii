@@ -2,7 +2,9 @@ import { and, desc, eq, ne, lt, or, sql, getTableColumns } from "drizzle-orm";
 import { db } from "../config/db.config";
 import { chatMessagesTable, deletedChatConversations, type ChatMessageRow, type NewChatMessageRow } from "../config/db/chat.table";
 import { userTable } from "../config/db/user.table";
+import { userSettingsTable } from "../config/db/settings.table";
 import { extractionJobs } from "../config/db/extraction.table";
+import { contextEnabled } from "../modules/context/context.policy";
 import { extractionMessageSchema } from "../modules/context/extraction.contracts";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -35,8 +37,9 @@ class ChatRepository {
             if (!row) {
                 throw new Error("Failed to persist chat message");
             }
-            if (row.role === "user") {
-                if (!owner) throw new Error("Message owner is unavailable");
+            if (row.role === "user" && !owner) throw new Error("Message owner is unavailable");
+            // Decided when the message is sent: turning context on later does not extract older messages.
+            if (owner && contextEnabled()) {
                 let timezone = owner.timezone || "UTC";
                 try { timezone = new Intl.DateTimeFormat("en", { timeZone: timezone }).resolvedOptions().timeZone; } catch { timezone = "UTC"; }
                 const eligible = extractionMessageSchema.safeParse({ id: row.id, role: "user", content: row.message,
@@ -123,6 +126,14 @@ class ChatRepository {
             .limit(limit);
 
         return rows.reverse();
+    }
+
+    /** The user's app language as "fr" | "en", or null when unset or another value. */
+    async getUserLanguage(userId: string): Promise<"fr" | "en" | null> {
+        const [row] = await this.database.select({ language: userSettingsTable.language })
+            .from(userSettingsTable).where(eq(userSettingsTable.userId, userId)).limit(1);
+        const value = row?.language.trim().toLowerCase() ?? "";
+        return (["fr", "en"] as const).find(code => value === code || value.startsWith(`${code}-`) || value.startsWith(`${code}_`)) ?? null;
     }
 
     async getRecentMessagesForContext(userId: string, conversationId: string, limit = 12, currentMessageId?: string): Promise<Array<{ role: string; message: string }>> {

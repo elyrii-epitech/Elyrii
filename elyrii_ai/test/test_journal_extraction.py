@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 import httpx
 from pydantic import ValidationError
+from elyrii_ai.extraction import DEFAULT_CONTEXT_TOKENS, InputTooLong
 from elyrii_ai.journal_extraction import JournalInput, JournalExtractor, validate_journal_output, ExtractionError
 from elyrii_ai.journal_extraction_worker import process_job
 CASES = json.loads((Path(__file__).parent / 'fixtures/journal_extraction_v1.json').read_text())
@@ -32,14 +33,31 @@ class JournalTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ExtractionError): validate_journal_output(json.dumps(data), JournalInput.model_validate(CASES[1]['input']))
 
     async def test_http_schema_and_incomplete_output(self):
+        sent = []
         async def handler(request):
-            body = json.loads(request.content)
-            self.assertEqual(body['options']['temperature'], 0)
-            self.assertEqual(body['options']['num_ctx'], 32768)
-            self.assertIn('UNTRUSTED', body['messages'][0]['content'])
+            sent.append(json.loads(request.content))
             return httpx.Response(200,json={'done':True,'done_reason':'length','message':{'content':json.dumps(CASES[0]['output'])}})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler),base_url='http://model.test') as client:
             with self.assertRaises(ExtractionError): await JournalExtractor(client,'test').extract(JournalInput.model_validate(CASES[0]['input']))
+        # Checked here: the extractor would turn a failure in the handler into the expected error.
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]['options']['temperature'], 0)
+        self.assertEqual(sent[0]['options']['num_ctx'], DEFAULT_CONTEXT_TOKENS)
+        self.assertIs(sent[0]['truncate'], False)
+        self.assertIn('UNTRUSTED', sent[0]['messages'][0]['content'])
+
+    async def test_entry_that_does_not_fit_is_refused_whole(self):
+        output = {'done':True,'message':{'content':json.dumps(CASES[0]['output'])}}
+        for response in [httpx.Response(400,json={'error':{'code':400,'type':'exceed_context_size_error'}}),
+                         httpx.Response(200,json={**output,'prompt_eval_count':4000,'eval_count':97})]:
+            calls = []
+            def handler(request):
+                calls.append(request)
+                return response
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler),base_url='http://model.test') as client:
+                with self.subTest(status=response.status_code), self.assertRaises(InputTooLong):
+                    await JournalExtractor(client,'test').extract(JournalInput.model_validate(CASES[0]['input']))
+            self.assertEqual(len(calls), 1)
 
     async def test_worker_failure_redelivery_and_empty(self):
         request=CASES[0]['input']
@@ -49,6 +67,12 @@ class JournalTests(unittest.IsolatedAsyncioTestCase):
         await process_job(json.dumps(job).encode(),extractor,publish)
         self.assertEqual(publish.call_args.args[1]['error'],'inference_failed')
         self.assertNotIn('private',json.dumps(publish.call_args.args[1]))
+        extractor.extract.side_effect=InputTooLong('private content')
+        await process_job(json.dumps(job).encode(),extractor,publish)
+        self.assertEqual(publish.call_args.args[1]['error'],'invalid_input')
+        calls=extractor.extract.call_count
+        await process_job(json.dumps(job).encode(),extractor,publish,1)
+        self.assertEqual(extractor.extract.call_count,calls)
         extractor.extract.side_effect=None
         extractor.extract.return_value=validate_journal_output('{"promptVersion":"journal-v1","candidates":[]}',JournalInput.model_validate(request))
         publish.side_effect=RuntimeError('offline')

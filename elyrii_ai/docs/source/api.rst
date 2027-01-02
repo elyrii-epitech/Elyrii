@@ -5,10 +5,10 @@ API Reference
 
 This section contains the detailed API documentation for all modules in the Elyrii AI package.
 
-AI Module
----------
+AI Module (unused prototype)
+----------------------------
 
-Main AI client for interacting with vLLM models, configuration classes and deployment settings.
+Client and settings of the first vLLM prototype. The app does not use them.
 
 .. automodule:: elyrii_ai.ai
    :members:
@@ -22,10 +22,10 @@ Main AI client for interacting with vLLM models, configuration classes and deplo
    :show-inheritance:
    :member-order: bysource
 
-Controller
-----------
+Controller (unused prototype)
+-----------------------------
 
-FastAPI controller for GPU machine lifecycle management.
+FastAPI controller that started the prototype's GPU machine on Fly.io.
 
 .. automodule:: elyrii_ai.controller.controller
    :members:
@@ -36,7 +36,7 @@ FastAPI controller for GPU machine lifecycle management.
 Training
 --------
 
-Training pipeline including data processing up to training evaluation.
+Data preparation, training and evaluation of the LoRA adapter.
 
 .. automodule:: elyrii_ai.training.prepare_data
    :members:
@@ -51,6 +51,17 @@ Training pipeline including data processing up to training evaluation.
    :member-order: bysource
 
 .. automodule:: elyrii_ai.training.evaluate
+   :members:
+   :undoc-members:
+   :show-inheritance:
+   :member-order: bysource
+
+Chat safety
+-----------
+
+Adds an emergency number to a chat reply when the model forgot it.
+
+.. automodule:: elyrii_ai.crisis_safety
    :members:
    :undoc-members:
    :show-inheritance:

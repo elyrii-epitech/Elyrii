@@ -61,6 +61,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - AI_BASE_URL=http://host.docker.internal:11434
       - AI_MODEL=${AI_MODEL:-mistral}
+      # Must match the prompt version the served adapter was trained with.
+      - PROMPT_VERSION=${PROMPT_VERSION:-1}
       - ENABLE_PERSISTENT_CONTEXT=${ENABLE_PERSISTENT_CONTEXT:-false}
       - ENABLE_JOURNAL_RECALL=${ENABLE_JOURNAL_RECALL:-false}
       - CHAT_TOKENIZER_DIR=/generation-tokenizer
@@ -102,6 +104,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - AI_BASE_URL=http://host.docker.internal:11434
       - AI_MODEL=mistral
+      - EXTRACTION_TIMEOUT_SECONDS=${EXTRACTION_TIMEOUT_SECONDS:-60}
+      - EXTRACTION_CONTEXT_TOKENS=${EXTRACTION_CONTEXT_TOKENS:-4096}
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "redpanda:host-gateway"
@@ -120,6 +124,8 @@ services:
       - KAFKA_BROKER=host.docker.internal:9092
       - JOURNAL_EXTRACTION_AI_BASE_URL=${JOURNAL_EXTRACTION_AI_BASE_URL:-http://host.docker.internal:11434}
       - JOURNAL_EXTRACTION_AI_MODEL=${JOURNAL_EXTRACTION_AI_MODEL:-mistral}
+      - JOURNAL_EXTRACTION_TIMEOUT_SECONDS=${JOURNAL_EXTRACTION_TIMEOUT_SECONDS:-60}
+      - JOURNAL_EXTRACTION_CONTEXT_TOKENS=${JOURNAL_EXTRACTION_CONTEXT_TOKENS:-4096}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

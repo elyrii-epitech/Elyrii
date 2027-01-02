@@ -4,7 +4,11 @@
   "entryPoints": [
     "../modules/auth",
     "../modules/chat",
+    "../modules/coach",
+    "../modules/context",
     "../modules/journal",
+    "../modules/meditation",
+    "../modules/notification",
     "../modules/quest",
     "../modules/user",
     "../repository",
@@ -35,7 +39,6 @@
   "githubPages": true,
   "hideBreadcrumbs": false,
   "hideInPageTOC": false,
-  "publicPath": "/api/",
   "namedAnchors": true,
   "allReflectionsHaveOwnDocument": true
 }

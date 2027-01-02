@@ -1,221 +1,218 @@
-# PostgreSQL context storage
+# Database
 
-This change implements storage and container setup for the three context layers.
-It does not extract memories, generate embeddings or summaries, retrieve context,
-assemble prompts, expose memory APIs, or run retention cleanup jobs.
+Elyrii keeps all its data in one PostgreSQL 16 database. The pgvector extension adds the
+memory search. This page covers starting it, changing it, upgrading an old one, and how
+Elyrii stores what it remembers about a user.
 
-## Organization
+## Start only the database
 
-All records stay in one PostgreSQL database alongside the existing application
-tables. Existing user IDs, messages, conversation IDs, and repository interfaces
-are preserved. The new context tables are initially empty.
+From the repository root:
 
-| Context | Tables | Intended use |
-| --- | --- | --- |
-| Stable facts and preferences | `user_context_facts` | Structured JSON values under named keys, read directly for a user |
-| Conversation continuity | Existing `chat_messages`, new `conversation_summaries` | Recent messages plus one rolling summary per user/conversation |
-| Relevant past experiences | `user_memories`, `memory_embeddings` | Readable memories with optional, rebuildable semantic search vectors |
-
-Facts and memories distinguish explicit statements from inferred information and
-have `active`, `superseded`, or `deleted` status. Only one active fact is allowed
-per user/key. A correction should supersede the previous fact and insert its
-replacement in one transaction. `updated_at` is maintained by Drizzle on writes;
-direct SQL writers must update it themselves.
-
-Memory timing has three distinct meanings:
-
-- `event_at`: when the experience happened, if known.
-- `valid_from` / `valid_until`: when it describes the user's current situation.
-- `expires_at`: when it should stop being retained. Short-term memories require
-  an expiry; long-term memories may also have one.
-
-These fields are metadata only: PostgreSQL does not automatically expire or
-delete rows. Future readers must filter by owner, active status, validity, and
-expiry. Future cleanup must remove expired records. Temporary emotions must not
-be interpreted as permanent facts simply because their history is retained.
-
-Composite foreign keys prevent facts/memories from referencing another user's
-message and summaries from referencing another user or conversation. A summary's
-`through_message_id` identifies its coverage boundary. Source-message deletion
-cascades to records that directly reference it, including their embeddings;
-deleting a user cascades through all their new context storage. Deleting other
-messages covered by a summary still requires future summary invalidation logic.
-These constraints enforce ownership of links, not read authorization: queries
-must still scope to the authenticated user.
-
-The vector column deliberately has no fixed dimension: no embedding model has
-been chosen. Each vector records a model/version identifier and dimension count,
-checked against `vector_dims(embedding)`. There is one vector per memory/model.
-Future search must join through the owning memory, filter model and dimensions,
-and exclude inactive/expired memories. Content changes require re-embedding.
-There is no ANN index yet; a future model-specific migration can add one when its
-dimension and distance metric are known. See the [pgvector documentation](https://github.com/pgvector/pgvector).
-
-## Application storage API
-
-`ContextRepository` in `elyrii_server/repository/context.repository.ts` is bound to
-one trusted user ID at construction. Callers must obtain this ID from verified
-authentication or a validated internal job, never from a model candidate. A UUID
-alone is not authentication. The database and `ContextPolicy` can be injected for
-tests. This API is not yet wired into chat, inference, or HTTP routes.
-
-The strict candidate contracts in `modules/context/context.candidates.ts` define
-facts/preferences (`kind`, `key`, JSON `value`) and memories (`kind: memory`,
-readable `content`, `retention`). Both require `origin` and a source message ID.
-The repository checks that the source belongs to its user and has role `user`;
-assistant statements cannot become user facts. Unknown fields such as `userId`,
-`status`, or candidate-supplied record IDs are rejected. Wire timestamps are ISO
-8601 strings with an explicit offset; validation converts them to UTC instants.
-
-| Operation | Behavior |
-| --- | --- |
-| `createFact`, `replaceFact(expectedId, candidate)` | Create or atomically supersede the active fact for the same key. User-row locking serializes concurrent writes; stale expected IDs fail. |
-| `createMemory`, `correctMemory(id, candidate)` | Store a memory or supersede it with a new ID, deleting the old embeddings in the same transaction. |
-| `listEligibleFacts`, `listEligibleMemories` | Return only the user's active records whose validity has begun and not ended, excluding expired memories. Results are bounded (default 100, maximum 200). |
-| `getFact`, `getMemory` | Owner-scoped inspection, including superseded/deleted records; these are not eligibility-filtered retrieval methods. Foreign or missing IDs return null. |
-| `putSummary`, `getSummary` | Store/read a summary for exactly one user/conversation, validating its boundary message. |
-| `getRecentMessages` | Return a bounded chronological slice ordered by `(created_at, id)`, including stable UUID ordering for timestamp ties. |
-| `putEmbedding`, `getEmbeddings` | Access vectors through the owning eligible memory, validate model/dimensions, and serialize writes against corrections using the memory row lock. |
-
-Memory corrections use a new ID rather than changing the content under an
-existing vector. Late embedding writes to a superseded ID are rejected. Fact and
-memory history remains available for inspection but is excluded from eligible
-reads. Invalid corrections roll back without losing the previous active record
-or its vectors. Direct SQL writes must preserve these invariants themselves.
-
-`ContextPolicy` uses an injectable clock, sampled once per eligible read or after
-acquiring write locks. Validity is `valid_from <= now < valid_until`, and retention
-is `now < expires_at`; null end times are unbounded. The short-term retention
-configuration is in milliseconds and defaults to **48 hours**, bounded by **1 hour
-and 7 days** from persistence time. Callers can inject different validated bounds.
-Missing/null short-term expiry receives the default; supplied expiry outside the
-bounds is rejected rather than silently changed. Long-term expiry defaults to
-null, but an explicit expiry must be in the future. Event time is independent and
-never used to extend validity or retention.
-
-Summary generation, stale-summary job detection/coverage tracking, semantic
-ranking, cleanup, and forget/replay suppression remain in the subsequent issues.
-The current summary upsert is a storage primitive, not a concurrent summarizer.
-Likewise, stored expiry metadata does not automatically delete rows.
-
-The isolated database test runner below now also executes repository and policy
-tests. Ordinary `bun test` runs policy tests and skips database integration unless
-`CONTEXT_DB_TEST=1` is explicitly set. Prefer the Docker runner so tests never use
-an application database. The tests cover owner/source isolation, exact temporal
-boundaries, rollback, concurrent correction, vector invalidation, and message ties.
-
-## Containers and fresh databases
-
-All three PostgreSQL Compose definitions use
-`pgvector/pgvector:0.8.6-pg16-bookworm`, persistent volumes, and a database-specific
-health check. The init script enables `vector` in the configured database. A
-one-shot `db-migrate` container then applies checked-in migrations; application
-containers wait for it to finish successfully. PostgreSQL can start without Kafka
-or AI services. Local published database ports bind to loopback.
-
-From the repository root, start only the database infrastructure:
-
-```sh
+```bash
 docker compose -f docker_compose_postgres.yml up -d --build
+```
+
+This starts PostgreSQL, then a `db-migrate` container that applies the migrations and exits.
+To check the result:
+
+```bash
 docker compose -f docker_compose_postgres.yml logs db-migrate
 ```
 
-Defaults are `DB_USER=postgres`, `DB_PASSWORD=postgres`, `DB_NAME=elyrii_db`, and
-host port `DB_PORT=5432`. Override these through the environment or Compose's
-`.env` file; use a private password outside local development. Inside the Compose
-network, PostgreSQL always listens on `postgres:5432`.
+By default, the user and password are `postgres`, the database is `elyrii_db` and the port is
+5432, open to this machine only. Change them with `DB_USER`, `DB_PASSWORD`, `DB_NAME` and
+`DB_PORT`, in the environment or in a `.env` file.
 
-For a fresh full stack, use `docker-compose-vm.yml` or
-`elyrii_server/docker-compose.yml` instead. Do not start multiple definitions
-against the same volume simultaneously. Keep the original Compose file/project
-when upgrading: the files have different volume names and are not interchangeable
-connections to one database. Container recreation preserves the volume; removing
-volumes deletes the database.
+`elyrii_server/docker-compose.yml` and `docker-compose-vm.yml` start the same database, with
+the server or the whole stack around it.
 
-## Existing databases created with `db:push`
+- **Never run two of these files at the same time.** In a folder named `Elyrii`, they all use
+  the volume `elyrii_pg_data`. Two PostgreSQL servers on the same files can corrupt them.
+- **Deleting the volume deletes the data.** Recreating a container does not.
 
-Migration `0000_existing_schema.sql` is the previous application schema.
-`0001_three_context_storage.sql` adds the new tables, extension, ownership keys,
-and indexes without rewriting existing message or user data. Fresh databases run
-both; existing databases must explicitly adopt the baseline first.
+## What it holds
 
-Stop application writers and take a backup using the existing PostgreSQL image
-before replacing it. For example, using your deployment's original Compose file:
+| Area | Tables |
+|---|---|
+| Accounts | `users`, `user_settings`, `tokens`, `revoked_access_tokens`, `oauth_accounts`, `email_verification_tokens`, `password_reset_tokens` |
+| Chat | `chat_messages`, `deleted_chat_conversations` |
+| Mood and journal | `mood_logs`, `journal_entries`, `journal_tags`, `journal_entry_tags`, `journal_media` |
+| Challenges | `challenges`, `user_challenges`, `points_ledger`, `quest_generation_requests` |
+| Coach, meditation and Home | `coach_journeys`, `coach_sessions`, `meditation_sessions`, `home_activities`, `home_commands` |
+| Notifications | `notifications` |
+| What Elyrii remembers | `user_context_facts`, `user_memories`, `memory_embeddings`, `conversation_summaries` |
+| How it is prepared | `context_source_versions`, `context_source_events`, `context_extraction_jobs`, `context_extraction_keys`, `journal_extraction_jobs`, `conversation_summary_tasks`, `embedding_models`, `memory_embedding_jobs`, `embedding_backfills` |
 
-```sh
-export COMPOSE_FILE=docker_compose_postgres.yml
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > elyrii-before-context.sql
+The schema is written with Drizzle, in `elyrii_server/config/db/`.
+
+## Migrations
+
+`db-migrate` applies the missing migrations at each start, in one transaction: if one fails,
+none is kept. To run it yourself, with the `DB_*` variables set:
+
+```bash
+cd elyrii_server && bun run db:migrate
 ```
 
-Use the same `COMPOSE_FILE`, project name, credentials, database name, and volume
-throughout the upgrade. This remains PostgreSQL major version 16, but the image
-changes from Alpine (musl) to Debian (glibc). The two C libraries sort text
-differently, so every text index built under Alpine (for example the unique index
-on `users.email`) is out of order under Debian until it is rebuilt: lookups can
-miss existing rows and unique constraints can accept duplicates. PostgreSQL does
-not warn about this, because musl reports no collation version. Alternatively,
-restore the logical backup into a fresh volume instead of reusing the data files.
-Never delete the original volume to retry an upgrade.
+### Order
 
-After updating the repository, start PostgreSQL on the new image and rebuild every
-index before any application writer connects (`REINDEX DATABASE` without a name
-requires PostgreSQL 16):
+**The number in a file name does not give the order.** Two branches were merged with the same
+numbers, so 0006 to 0009 each exist twice. The order is the one of
+`elyrii_server/migrations/meta/_journal.json`. Always use the full name:
 
-```sh
-docker compose up -d postgres
-docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "REINDEX DATABASE;" -c "ALTER DATABASE \"$POSTGRES_DB\" REFRESH COLLATION VERSION;"'
+| Order | Migration | Adds |
+|---|---|---|
+| 1 | `0000_existing_schema` | The tables that existed before migrations |
+| 2 | `0001_three_context_storage` | Facts, memories, summaries and vectors |
+| 3 | `0002_extraction_outbox` | Extraction jobs for chat messages |
+| 4 | `0003_rolling_summaries` | Summary tasks |
+| 5 | `0004_memory_embeddings_jobs` | Embedding models and jobs |
+| 6 | `0005_brainy_mystique` | Forgotten messages stay forgotten |
+| 7 | `0006_mood_context_suppression` | Same for mood records |
+| 8 | `0007_journal_source_foundation` | The journal as a source of memories |
+| 9 | `0008_journal_extraction` | Extraction jobs for journal notes |
+| 10 | `0006_native_auth_recovery` | Password reset tokens |
+| 11 | `0007_journal_mobile_contracts` | Journal pages, and protection against duplicate notes |
+| 12 | `0008_chat_mobile_contracts` | Chat pages, links between a message and its reply, deleted conversations |
+| 13 | `0009_coach_journeys` | Coach programmes |
+| 14 | `0010_home_activities` | Home activities |
+| 15 | `0009_journal_memory_expiry` | A journal memory can expire without its note being forgotten |
+| 16 | `0011_quest_generation_requests` | Requests for AI challenges |
+| 17 | `0012_quest_generation_cooldown` | When each request was made |
+| 18 | `0013_password_changed_at` | Date of the last password reset |
+
+### Add a migration
+
+**Do not apply what `bun run db:generate` writes without checking it.** It compares the schema
+with snapshot files that are not in the repository. On a fresh clone, it writes a migration
+that creates every table again. The recent migrations were written by hand:
+
+1. Change the schema in `config/db/`.
+2. Write `migrations/<next number>_<name>.sql`.
+3. Add it at the end of `_journal.json`, with a `when` **later than the last one**. Otherwise,
+   databases that are up to date skip it.
+4. Add it to the lists in `scripts/test-*.sh` if their tests need it: they apply migrations by
+   name.
+5. Run the [database test](#test-the-database).
+
+Never edit a migration that was already applied. `bun run db:push` skips the migration
+history: use it only on a database you can throw away.
+
+## Upgrade a database created with `db:push`
+
+The first migration describes the old schema. An old database must adopt it before it can
+receive the others.
+
+**1. Stop the server and back up**, before you change the PostgreSQL image:
+
+```bash
+docker compose -f docker_compose_postgres.yml exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > elyrii-before-context.sql
 ```
 
-Then build the migration image and adopt the baseline:
+Use the Compose file, credentials and database name of your own deployment, and keep the same
+ones in every step.
 
-```sh
-docker compose build db-migrate
-docker compose run --rm db-migrate bun run db:baseline
-docker compose run --rm db-migrate
+**2. Start PostgreSQL on the new image and rebuild its indexes.** The old image was based on
+Alpine and the new one is based on Debian. They sort text differently, so the old text indexes
+are out of order: searches can miss rows, and unique columns can accept duplicates. PostgreSQL
+does not warn about it.
+
+```bash
+docker compose -f docker_compose_postgres.yml up -d postgres
 ```
 
-`db:baseline` creates a disposable reference schema inside a transaction and
-compares the existing public tables, columns, defaults, constraints, and indexes
-to migration 0000. It records the baseline only if they match, then removes the
-reference schema. A mismatch rolls the transaction back without modifying
-application tables or recording migration history. Reconcile differences before
-retrying; do not force a baseline onto an unknown schema. Databases with an
-existing migration journal should use `db:migrate`, not baseline again.
-
-Check that migration completes successfully before restarting application
-services. The migration adds indexes/constraints and can take locks on large
-message tables, so schedule an appropriate maintenance window. Rollback is by
-restoring the backup; automatic destructive down-migrations are not provided.
-
-## Development and verification
-
-Migration 0007 adds journal source provenance, revision fencing and a transactional
-outbox. See [Journal context source foundation](journal-source-foundation.md) for
-deployment preflight, compatibility, lifecycle behavior and rollback guidance.
-
-With Bun installed, server commands can also run directly using the `DB_*`
-environment variables:
-
-```sh
-cd elyrii_server
-bun run db:generate
-bun run db:migrate
+```bash
+docker compose -f docker_compose_postgres.yml exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "REINDEX DATABASE;" -c "ALTER DATABASE \"$POSTGRES_DB\" REFRESH COLLATION VERSION;"'
 ```
 
-Review generated SQL before committing. Migration 0001 explicitly enables the
-extension and places message uniqueness constraints before the composite foreign
-keys that reference them. Do not edit already-applied migrations. `db:push` remains
-available for disposable development databases only; it does not maintain the
-migration journal and is no longer used by container startup.
+You can also restore the backup into a new volume instead.
 
-Run the isolated PostgreSQL integration tests from the repository root:
+**3. Adopt the first migration, then apply the others:**
 
-```sh
+```bash
+docker compose -f docker_compose_postgres.yml build db-migrate
+```
+
+```bash
+docker compose -f docker_compose_postgres.yml run --rm db-migrate bun run db:baseline
+```
+
+```bash
+docker compose -f docker_compose_postgres.yml run --rm db-migrate
+```
+
+`db:baseline` compares your tables, columns, constraints and indexes with the first
+migration. If anything differs, it changes nothing: fix the difference, then try again. A
+database that already has a migration history only needs `db:migrate`.
+
+**4. Check that the migrations succeeded, then restart the server.** They can lock large
+message tables for a while, so plan a quiet moment. To go back, restore the backup. Never
+delete the original volume to retry.
+
+## What Elyrii remembers
+
+Elyrii collects facts and memories from the chat by default, but replies do not use them until
+you turn on [persistent context](context-rollout.md). There are three layers:
+
+| Layer | Tables | Content |
+|---|---|---|
+| Stable facts and preferences | `user_context_facts` | A named key and its value, read directly |
+| The current conversation | `chat_messages`, `conversation_summaries` | The latest messages, and one summary per conversation |
+| Past experiences | `user_memories`, `memory_embeddings` | Short texts, and the vectors used to search them |
+
+Each fact or memory records:
+
+- **Its origin**: `explicit` when the user said it, `inferred` when it was deduced.
+- **Its source**: the chat message or the journal note, with its version. Deleting a message
+  deletes what came from it. Editing or deleting a note retires what came from it: the rows
+  stay, but are never used again.
+- **Its status**: `active`, `superseded` or `deleted`. A user has only one active fact per key.
+
+A memory also has three kinds of dates, which must not be confused:
+
+| Column | Meaning |
+|---|---|
+| `event_at` | When it happened, if known |
+| `valid_from`, `valid_until` | When it describes the user's situation |
+| `expires_at` | When Elyrii must stop using it |
+
+A short-term memory always expires: 48 hours after the message or the event, whichever came
+first. Reads leave out expired rows at once, and a [cleanup job](context-lifecycle.md) deletes
+them later. Foreign keys prevent a fact, a memory or a summary from pointing to another user's
+data. They do not replace access checks: every query must also filter by the signed-in user.
+
+Vectors come from `embeddinggemma:300m` and have 768 dimensions. The column accepts other
+sizes, so another model can be added later. There is no approximate index: a search reads all
+the vectors of the user.
+
+### Writing to these tables
+
+`ContextRepository` (`repository/context.repository.ts`) holds the base rules. Create it with a
+user ID that comes from a verified token, never from a model's answer.
+
+| Method | What it does |
+|---|---|
+| `createFact`, `replaceFact` | Adds a fact, or replaces the active one. Fails if another write changed it first |
+| `createMemory`, `correctMemory` | Adds a memory, or replaces it with a new one and deletes the old vectors |
+| `listEligibleFacts`, `listEligibleMemories` | Active and valid rows only. 100 by default, 200 at most |
+| `getFact`, `getMemory` | One row of this user, even replaced or deleted. Returns `null` once it has expired |
+| `putSummary`, `getSummary` | Writes or reads the summary of a conversation |
+| `getRecentMessages` | The latest messages, oldest first, without the forgotten or expired ones |
+| `putEmbedding`, `getEmbeddings` | Vectors of an active memory. A vector made for an older text is refused |
+| `forgetAll` | Deletes everything Elyrii remembers about the user, and prevents it from coming back |
+
+The running server mostly uses more specific repositories, for
+[extraction](context-extraction.md), [summaries](rolling-summaries.md),
+[vectors](memory-embeddings.md), [search](context-retrieval.md) and
+[corrections](context-lifecycle.md). They follow the same rules. A correction made in the app
+keeps the same ID, while `correctMemory` creates a new one.
+
+## Test the database
+
+```bash
 bash elyrii_server/scripts/test-context-db.sh
 ```
 
-They build the migration image, use an unexposed PostgreSQL container on tmpfs,
-and remove it on completion. Checks cover custom database/user names, fresh
-installation, repeat migrations, upgrades preserving existing messages, rejection
-of schema drift, ownership and validity constraints, dimension checks, and
-deletion cascades. No application database is contacted.
+This only needs Docker. It builds the migration image and runs in a temporary PostgreSQL, so it
+never touches your data. It checks a new install, a repeated migration, the upgrade of an old
+database, the refusal of a modified schema, and the storage rules above.
