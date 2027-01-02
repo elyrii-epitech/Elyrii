@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/glass/elyrii_glass_surface.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -48,6 +50,17 @@ class JournalEntryPage extends StatelessWidget {
         .split(RegExp(r'\n\s*\n'))
         .where((p) => p.trim().isNotEmpty);
     final safe = MediaQuery.paddingOf(context);
+    final fullDate = context.l10n.dayMonth(created);
+    final titleSpace =
+        MediaQuery.sizeOf(context).width -
+        safe.horizontal -
+        2 * (AppDimensions.controlSize + AppDimensions.spacing12);
+    final compactDate = !fitsOnOneLine(
+      context,
+      fullDate,
+      AppTextStyles.navTitle(),
+      titleSpace,
+    );
     return Scaffold(
       backgroundColor: AppColors.sectionBody(dark),
       body: Stack(
@@ -90,7 +103,7 @@ class JournalEntryPage extends StatelessWidget {
                           Flexible(
                             child: Text(
                               [
-                                ?mood?.label,
+                                ?mood?.localizedLabel(context),
                                 AppDates.format(created, 'HH:mm'),
                               ].join(' · '),
                               style: AppTextStyles.pillLabel(
@@ -133,15 +146,16 @@ class JournalEntryPage extends StatelessWidget {
             ),
           ),
           JournalBar(
-            title: AppDates.format(created, 'd MMMM'),
+            title: compactDate ? AppDates.format(created, 'dd/MM') : fullDate,
+            dateLabel: context.l10n.fullDate(created),
             leading: GlassBarButton(
               icon: Symbols.chevron_left_rounded,
-              tooltip: 'Retour au journal',
+              tooltip: context.l10n.backJournal,
               onPressed: () => Navigator.of(context).pop(),
             ),
             trailing: GlassBarButton(
               icon: Symbols.more_horiz_rounded,
-              tooltip: 'Actions de la note',
+              tooltip: context.l10n.journalActions,
               onPressed: () => showJournalEntryActions(
                 context,
                 provider: provider,
@@ -169,12 +183,14 @@ class JournalBar extends StatelessWidget {
   }
 
   final String? title;
+  final String? dateLabel;
   final Widget? leading;
   final Widget? trailing;
   final Widget? child;
   const JournalBar({
     super.key,
     this.title,
+    this.dateLabel,
     this.leading,
     this.trailing,
     this.child,
@@ -209,6 +225,7 @@ class JournalBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           title ?? '',
+                          semanticsLabel: dateLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
@@ -89,10 +90,10 @@ class _ReviewsPageState extends State<ReviewsPage> {
       scene: Landscape.dawn,
       children: [
         ProfileSegments<ReviewPeriod>(
-          options: const {
-            ReviewPeriod.week: 'Semaine',
-            ReviewPeriod.month: 'Mois',
-            ReviewPeriod.quarter: 'Trimestre',
+          options: {
+            ReviewPeriod.week: context.l10n.week,
+            ReviewPeriod.month: context.l10n.month,
+            ReviewPeriod.quarter: context.l10n.quarter,
           },
           selected: _period,
           onChanged: (period) {
@@ -114,7 +115,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
           future: _future,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const SectionStatus.loading('Chargement du bilan…');
+              return SectionStatus.loading(context.l10n.loadingReview);
             }
             if (snapshot.hasError) {
               return SectionStatus.retry(
@@ -328,11 +329,15 @@ String _dayLabel(ReviewColumn column, bool week) {
       : '${column.days.first.day}';
 }
 
-String _accessiblePeriod(ReviewColumn column) => column.days.isEmpty
-    ? 'Avant ton arrivée'
+String _accessiblePeriod(BuildContext context, ReviewColumn column) =>
+    column.days.isEmpty
+    ? context.l10n.beforeJoining
     : column.days.length == 1
     ? column.days.first.isoDate
-    : '${column.days.first.isoDate} au ${column.days.last.isoDate}';
+    : context.l10n.dateRange(
+        column.days.first.isoDate,
+        column.days.last.isoDate,
+      );
 
 class _MoodChart extends StatelessWidget {
   final List<ReviewColumn> columns;
@@ -387,8 +392,11 @@ class _MoodChart extends StatelessWidget {
                     for (final column in columns)
                       Expanded(
                         child: Semantics(
-                          label:
-                              '${_accessiblePeriod(column)}, ${column.mood?.label ?? 'humeur non renseignée'}',
+                          label: context.l10n.chartEntry(
+                            _accessiblePeriod(context, column),
+                            column.mood?.localizedLabel(context) ??
+                                context.l10n.missingMood,
+                          ),
                           child: ExcludeSemantics(
                             child: Stack(
                               children: [
@@ -474,8 +482,16 @@ class _BarChart extends StatelessWidget {
           for (var i = 0; i < columns.length; i++)
             Expanded(
               child: Semantics(
-                label:
-                    '${_accessiblePeriod(columns[i])}, ${values[i] == null ? 'donnée inconnue' : '${values[i]} ${calm ? 'minutes de méditation' : 'notes'}'}',
+                label: context.l10n.chartEntry(
+                  _accessiblePeriod(context, columns[i]),
+                  switch (values[i]) {
+                    null => context.l10n.unknownValue,
+                    final count =>
+                      calm
+                          ? context.l10n.meditationMinutes(count)
+                          : context.l10n.noteCount(count),
+                  },
+                ),
                 child: ExcludeSemantics(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.end,

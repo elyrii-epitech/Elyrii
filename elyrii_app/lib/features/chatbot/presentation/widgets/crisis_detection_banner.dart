@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -103,7 +104,7 @@ class CrisisDetectionBanner extends StatelessWidget {
           ),
           const SizedBox(height: AppDimensions.spacing8),
           Text(
-            'On dirait que tu traverses un moment difficile. Tu n\'es pas seul(e).',
+            context.l10n.crisisMessage,
             style: AppTextStyles.bodyLarge(color: context.textPrimary),
             textAlign: TextAlign.center,
           ),
@@ -112,20 +113,20 @@ class CrisisDetectionBanner extends StatelessWidget {
           _buildPhoneRow(
             context,
             isDark,
-            label: 'SOS Amitié',
+            label: context.l10n.listeningLine,
             number: '09 72 39 40 50',
           ),
           const SizedBox(height: AppDimensions.spacing8),
           _buildPhoneRow(
             context,
             isDark,
-            label: 'Prévention suicide',
+            label: context.l10n.suicidePrevention,
             number: '3114',
           ),
           const SizedBox(height: AppDimensions.spacing16),
 
           LiquidGlassButton(
-            label: 'J\'ai besoin d\'aide maintenant',
+            label: context.l10n.needHelpNow,
             icon: Icons.phone_in_talk_rounded,
             style: LiquidGlassButtonStyle.filled,
             isExpanded: true,
@@ -133,7 +134,7 @@ class CrisisDetectionBanner extends StatelessWidget {
           ),
           const SizedBox(height: AppDimensions.spacing8),
           LiquidGlassButton(
-            label: 'Fermer',
+            label: context.l10n.close,
             style: LiquidGlassButtonStyle.plain,
             isExpanded: true,
             onPressed: onDismiss,
@@ -218,7 +219,7 @@ class CrisisDetectionBanner extends StatelessWidget {
       ),
       actions: [
         AppDialogAction(
-          label: 'Fermer',
+          label: context.l10n.close,
           onPressed: () => Navigator.pop(context),
         ),
       ],

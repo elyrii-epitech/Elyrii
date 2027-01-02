@@ -1,3 +1,7 @@
+import '../localization/localization.dart';
+
+import 'package:flutter/widgets.dart';
+
 const profileGenders = [
   'Homme',
   'Femme',
@@ -14,14 +18,20 @@ String? normalizeProfileGender(String? value) => switch (value) {
   final other => other,
 };
 
-/// Display French labels without changing existing saved/server values.
-String profileOptionLabel(String value) =>
-    const {
-      'Feminin': 'Féminin',
-      'Je prefere ne pas le dire': 'Je préfère ne pas le dire',
-      'Gerer mon stress': 'Gérer mon stress',
-      'Ameliorer mon sommeil': 'Améliorer mon sommeil',
-      'Cultiver ma mindfulness': 'Être plus attentif au moment présent',
-      'Developper ma confiance': 'Développer ma confiance',
-    }[value] ??
-    value;
+/// Localize the displayed value only. The API still receives the saved key.
+String profileOptionLabel(BuildContext context, String value) =>
+    switch (value) {
+      'Homme' || 'Masculin' => context.l10n.man,
+      'Femme' || 'Feminin' => context.l10n.woman,
+      'Non binaire' || 'Non-binaire' => context.l10n.nonbinary,
+      'Autre' => context.l10n.otherGender,
+      'Je préfère ne pas le dire' ||
+      'Je prefere ne pas le dire' => context.l10n.notDisclosed,
+      'Gerer mon stress' => context.l10n.stressGoal,
+      'Ameliorer mon sommeil' => context.l10n.sleepGoal,
+      'Cultiver ma mindfulness' => context.l10n.mindfulnessGoal,
+      'Developper ma confiance' => context.l10n.confidenceGoal,
+      'Prendre soin de moi' => context.l10n.selfCareGoal,
+      'Retrouver du calme' => context.l10n.calmGoal,
+      _ => value,
+    };

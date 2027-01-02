@@ -16,7 +16,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
     spacing: AppDimensions.spacing4,
     children: [
       IconButton(
-        tooltip: 'Fermer l’éditeur',
+        tooltip: context.l10n.closeEditor,
         onPressed: _close,
         constraints: const BoxConstraints.tightFor(
           width: AppDimensions.controlSize,
@@ -95,7 +95,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
                   spacing: AppDimensions.spacing2,
                   children: [
                     Text(
-                      prompt ?? journalFreePrompt,
+                      prompt ?? context.l10n.freeWriting,
                       style: AppTextStyles.promptChip(
                         color: _inline
                             ? context.textPrimary
@@ -132,7 +132,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          label: 'Titre optionnel',
+          label: context.l10n.optionalTitle,
           child: TextField(
             controller: _titleController,
             textInputAction: TextInputAction.next,
@@ -144,7 +144,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
                 ? context.textPrimary
                 : AppColors.primaryText(dark),
             decoration: _bare(
-              'Titre (optionnel)',
+              context.l10n.titleHint,
               AppTextStyles.bodyLarge(color: hint),
             ),
           ),
@@ -155,7 +155,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
             minHeight: AppDimensions.journalBodyMinHeight,
           ),
           child: Semantics(
-            label: 'Ta note',
+            label: context.l10n.yourNote,
             child: TextField(
               controller: _contentController,
               focusNode: _bodyFocus,
@@ -168,7 +168,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
                   ? context.textPrimary
                   : AppColors.primaryText(dark),
               decoration: _bare(
-                'Écris ici…',
+                context.l10n.writeHere,
                 AppTextStyles.writingBody(color: hint),
               ),
             ),
@@ -206,7 +206,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
           children: [
             ActionChip(
               onPressed: _pickMood,
-              tooltip: 'Choisir une humeur',
+              tooltip: context.l10n.chooseMood,
               avatar: mood == null
                   ? Icon(
                       Symbols.sentiment_calm_rounded,
@@ -214,7 +214,7 @@ extension _JournalEditorControls on _JournalEditorSheetState {
                       color: AppColors.primaryText(dark),
                     )
                   : JournalMoodDot(mood),
-              label: Text(mood?.label ?? 'Humeur'),
+              label: Text(mood?.localizedLabel(context) ?? context.l10n.mood),
               labelStyle: AppTextStyles.labelMedium(color: context.textPrimary),
               backgroundColor: dark ? AppColors.cardDark : AppColors.cardLight,
               side: BorderSide.none,
@@ -238,24 +238,24 @@ extension _JournalEditorControls on _JournalEditorSheetState {
 
   String _statusText() {
     if (_needsContent && !_draftFailed) {
-      return 'Ajoute quelques mots pour enregistrer ta note.';
+      return context.l10n.needText;
     }
     if (widget.provider.storageWarning case final warning?) return warning;
-    if (_isSaving) return 'Enregistrement…';
+    if (_isSaving) return context.l10n.saving;
     if (_hasChanges && _draftFailed) {
-      return 'Brouillon non sauvegardé. Réessaie.';
+      return context.l10n.draftFailed;
     }
     if (_hasChanges && _saveFailed && _localRevision == _revision) {
-      return 'Brouillon sur cet appareil. Réessaie pour le synchroniser.';
+      return context.l10n.draftSync;
     }
     if (_hasChanges && _saveFailed) {
-      return 'Enregistrement impossible. Réessaie.';
+      return context.l10n.saveFailed;
     }
     if (_hasChanges && _localRevision == _revision) {
-      return 'Brouillon sur cet appareil';
+      return context.l10n.localDraft;
     }
-    if (_hasChanges) return 'Modifications non enregistrées';
-    return _saved ? 'Enregistré automatiquement' : '';
+    if (_hasChanges) return context.l10n.unsaved;
+    return _saved ? context.l10n.autosaved : '';
   }
 
   Widget _status(bool dark) {

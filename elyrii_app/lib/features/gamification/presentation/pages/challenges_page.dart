@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_shell.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -463,7 +464,7 @@ class _ChallengesPageState extends State<ChallengesPage>
         ),
         const SizedBox(height: AppDimensions.spacing12),
         if (snapshot.isLoading)
-          const SectionStatus.loading('Chargement des activités…')
+          SectionStatus.loading(context.l10n.loadingActivities)
         else if (snapshot.error case final error?)
           SectionStatus.retry(
             error,
@@ -490,7 +491,7 @@ class _ChallengesPageState extends State<ChallengesPage>
                           icon: const Icon(Icons.air_rounded),
                           onPressed: () =>
                               launchBreathing(context, breathingRitualDuration),
-                          label: const Text('Respirer · 2 min'),
+                          label: Text(context.l10n.breatheChallenge),
                         ),
                       ],
                     ),
@@ -596,7 +597,7 @@ class _ChallengeFeedback extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Fermer le message',
+              tooltip: context.l10n.closeMessage,
               onPressed: onClose,
               icon: const Icon(Icons.close_rounded),
             ),

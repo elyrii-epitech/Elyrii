@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/constants/avatar_options.dart';
 import '../../../../core/constants/profile_option_labels.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -101,21 +102,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
     if (success) context.pop();
   }
 
-  static InputDecoration _decoration({required bool required}) =>
-      InputDecoration(
-        hintText: required ? 'Obligatoire' : 'Facultatif',
-        filled: false,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        errorBorder: InputBorder.none,
-        focusedErrorBorder: InputBorder.none,
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: AppDimensions.spacing12,
-        ),
-        isDense: true,
-        counterText: '',
-      );
+  InputDecoration _decoration({required bool required}) => InputDecoration(
+    hintText: required ? context.l10n.requiredField : context.l10n.optional,
+    hintMaxLines: 2,
+    errorMaxLines: 6,
+    filled: false,
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    focusedBorder: InputBorder.none,
+    errorBorder: InputBorder.none,
+    focusedErrorBorder: InputBorder.none,
+    contentPadding: const EdgeInsets.symmetric(
+      vertical: AppDimensions.spacing12,
+    ),
+    isDense: true,
+    counterText: '',
+  );
   bool get _stackFields =>
       MediaQuery.textScalerOf(context).scale(14) > 18 ||
       MediaQuery.sizeOf(context).width < AppDimensions.dockMinWidth;
@@ -220,7 +222,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 backgroundColor: AppColors.glassSurface(context),
                 foregroundColor: context.textPrimary,
               ),
-              tooltip: 'Enregistrer',
+              tooltip: context.l10n.save,
               onPressed: canSave ? _save : null,
               icon: const Icon(Icons.check_rounded),
             )
@@ -236,7 +238,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 ),
               ),
               child: Text(
-                'Enregistrer',
+                context.l10n.save,
                 style: AppTextStyles.pillLabel(
                   color: canSave ? context.textPrimary : context.textTertiary,
                 ),
@@ -245,7 +247,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       children: [
         if (!_initialized)
           if (user.error == null)
-            const SectionStatus.loading('Chargement du profil…')
+            SectionStatus.loading(context.l10n.profileLoading)
           else
             SectionStatus.retry(user.error!, onRetry: user.loadProfile)
         else
@@ -282,7 +284,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     child: Column(
                       children: [
                         _field(
-                          'Prénom *',
+                          '${context.l10n.firstName} *',
                           _firstName,
                           focus: _firstFocus,
                           maxLength: 40,
@@ -290,14 +292,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           onChanged: (_) => setState(() {}),
                         ),
                         const Divider(height: AppDimensions.profileHairline),
-                        _field('Nom', _lastName),
+                        _field(context.l10n.familyName, _lastName),
                         const Divider(height: AppDimensions.profileHairline),
-                        _field('Âge', _age, numeric: true),
+                        _field(context.l10n.age, _age, numeric: true),
                         const Divider(height: AppDimensions.profileHairline),
-                        _field('Pronoms', _pronouns, maxLength: 80),
+                        _field(context.l10n.pronouns, _pronouns, maxLength: 80),
                         const Divider(height: AppDimensions.profileHairline),
                         _identityRow(
-                          'Genre',
+                          context.l10n.gender,
                           DropdownButtonFormField<String>(
                             initialValue: _gender,
                             isExpanded: true,
@@ -310,14 +312,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                   : context.textPrimary,
                             ),
                             items: [
-                              const DropdownMenuItem<String>(
+                              DropdownMenuItem<String>(
                                 value: null,
-                                child: Text('Non renseigné'),
+                                child: Text(context.l10n.unspecified),
                               ),
                               for (final value in {...profileGenders, ?_gender})
                                 DropdownMenuItem(
                                   value: value,
-                                  child: Text(value),
+                                  child: Text(
+                                    profileOptionLabel(context, value),
+                                  ),
                                 ),
                             ],
                             onChanged: (value) =>
@@ -333,7 +337,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Quelques mots sur toi',
+                        context.l10n.bio,
                         style: AppTextStyles.titleSmall(
                           color: context.textPrimary,
                         ),
@@ -347,13 +351,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         style: AppTextStyles.bodyMedium(
                           color: context.textPrimary,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           filled: false,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
                           contentPadding: EdgeInsets.zero,
                           border: InputBorder.none,
-                          hintText: 'Présente-toi en quelques mots',
+                          hintText: context.l10n.bioHint,
                         ),
                       ),
                     ],
@@ -366,7 +370,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       title: 'Ton objectif',
                       icon: Icons.favorite_rounded,
                       color: AppColors.pink(dark),
-                      value: _goal == null ? null : profileOptionLabel(_goal!),
+                      value: _goal == null
+                          ? null
+                          : profileOptionLabel(context, _goal!),
                       onTap: () async {
                         final goal = await chooseWellnessGoal(context, _goal);
                         if (mounted && goal != null) {

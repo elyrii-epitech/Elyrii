@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import '../../../../core/export/private_export.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -50,18 +51,18 @@ Future<T?> showJournalSheet<T>(
 Future<MoodType?> showJournalMoodPicker(BuildContext context) =>
     showJournalSheet<MoodType>(
       context,
-      title: 'Comment te sens-tu ?',
+      title: context.l10n.howFeeling,
       child: const _MoodPicker(),
     );
 
 Future<String?> showJournalPromptPicker(BuildContext context) =>
     showJournalSheet<String>(
       context,
-      title: 'Idées pour écrire',
+      title: context.l10n.writingIdeas,
       child: JournalRowGroup(
         children: [
           JournalRow(
-            label: journalFreePrompt,
+            label: context.l10n.freeWriting,
             onTap: () => Navigator.of(context, rootNavigator: true).pop(''),
           ),
           for (final prompt in journalPrompts)
@@ -84,12 +85,12 @@ Future<void> showJournalEntryActions(
   final dark = Theme.of(context).brightness == Brightness.dark;
   return showJournalSheet<void>(
     context,
-    title: 'Cette note',
+    title: context.l10n.thisNote,
     child: Builder(
       builder: (sheet) => JournalRowGroup(
         children: [
           JournalRow(
-            label: 'Modifier',
+            label: sheet.l10n.edit,
             leading: JournalSquare(
               Symbols.edit_rounded,
               color: AppColors.journalPaper(dark),
@@ -101,7 +102,7 @@ Future<void> showJournalEntryActions(
           ),
           if (includePrivacy)
             JournalRow(
-              label: 'Confidentialité',
+              label: sheet.l10n.privacy,
               leading: JournalSquare(
                 Symbols.lock_rounded,
                 color: AppColors.journalPaper(dark),
@@ -112,7 +113,7 @@ Future<void> showJournalEntryActions(
               },
             ),
           JournalRow(
-            label: 'Supprimer',
+            label: sheet.l10n.delete,
             labelColor: AppColors.rose(dark),
             leading: JournalSquare(
               Symbols.delete_rounded,
@@ -147,7 +148,7 @@ Future<bool> confirmJournalDelete(BuildContext context) async {
   final dark = Theme.of(context).brightness == Brightness.dark;
   final confirmed = await showJournalSheet<bool>(
     context,
-    title: 'Supprimer cette note ?',
+    title: context.l10n.deleteNoteTitle,
     child: Builder(
       builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,13 +159,13 @@ Future<bool> confirmJournalDelete(BuildContext context) async {
             style: AppTextStyles.bodyMedium(color: context.textSecondary),
           ),
           JournalButton(
-            label: 'Supprimer la note',
+            label: sheet.l10n.deleteNote,
             background: dark ? AppColors.cardDark : AppColors.cardLight,
             foreground: AppColors.rose(dark),
             onPressed: () => Navigator.of(sheet).pop(true),
           ),
           JournalButton(
-            label: 'Annuler',
+            label: sheet.l10n.cancel,
             background: AppColors.tintSoft(dark),
             foreground: AppColors.primaryText(dark),
             onPressed: () => Navigator.of(sheet).pop(false),
@@ -181,7 +182,7 @@ Future<void> showJournalPrivacy(
   JournalProvider provider,
 ) => showJournalSheet<void>(
   context,
-  title: 'Données du journal',
+  title: context.l10n.journalData,
   child: _PrivacySheet(provider: provider),
 );
 
@@ -445,7 +446,8 @@ class _MoodPicker extends StatelessWidget {
         for (final mood in MoodType.values)
           Semantics(
             button: true,
-            label: mood.label,
+            label: mood.localizedLabel(context),
+            onTap: () => Navigator.of(context).pop(mood),
             excludeSemantics: true,
             child: InkWell(
               onTap: () => Navigator.of(context).pop(mood),
@@ -470,7 +472,7 @@ class _MoodPicker extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      mood.label,
+                      mood.localizedLabel(context),
                       maxLines: 1,
                       overflow: TextOverflow.visible,
                       softWrap: false,
@@ -581,7 +583,7 @@ class _PrivacySheetState extends State<_PrivacySheet> {
         JournalRowGroup(
           children: [
             JournalRow(
-              label: 'Exporter le journal',
+              label: context.l10n.exportJournal,
               detail: _exporting
                   ? 'Préparation de ton fichier…'
                   : 'Télécharger un fichier texte',
@@ -599,7 +601,7 @@ class _PrivacySheetState extends State<_PrivacySheet> {
           style: AppTextStyles.bodySmall(color: context.textTertiary),
         ),
         JournalButton(
-          label: 'Compris',
+          label: context.l10n.understood,
           background: AppColors.primaryText(dark),
           foreground: AppColors.onTint(dark),
           onPressed: () => Navigator.of(context).pop(),

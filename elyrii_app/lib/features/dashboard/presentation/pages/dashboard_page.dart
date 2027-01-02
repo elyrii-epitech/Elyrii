@@ -11,8 +11,10 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/router/app_shell.dart';
+import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/config/mascot_themes.dart';
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -36,6 +38,7 @@ import '../../../meditation/presentation/launch_session.dart';
 import '../../data/accueil_activities.dart';
 import '../../domain/accueil_content.dart';
 import '../../domain/civil_day.dart';
+import '../appearance_labels.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/mascot_peek.dart';
 
@@ -239,8 +242,8 @@ Duration _motion(BuildContext context, Duration duration) =>
     MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 
 const _weekdays = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-String _frenchDate(String pattern, DateTime date) {
-  final value = DateFormat(pattern, 'fr_FR').format(date);
+String _displayDate(BuildContext context, String pattern, DateTime date) {
+  final value = DateFormat(pattern, context.l10n.localeName).format(date);
   return '${value[0].toUpperCase()}${value.substring(1)}';
 }
 

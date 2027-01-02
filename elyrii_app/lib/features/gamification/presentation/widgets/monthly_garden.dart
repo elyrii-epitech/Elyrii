@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
+import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -108,14 +110,11 @@ class _MonthlyGardenState extends State<MonthlyGarden>
     super.dispose();
   }
 
-  String _formatMonth(CivilMonth month) =>
-      AppDates.format(DateTime(month.year, month.month), 'MMMM yyyy');
-
-  String _formatCount(int count) {
-    if (count == 0) return '0 fleur';
-    if (count == 1) return '1 fleur';
-    return '$count fleurs';
-  }
+  String _formatMonth(CivilMonth month) => AppDates.format(
+    DateTime(month.year, month.month),
+    'MMMM yyyy',
+    locale: context.l10n.localeName,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +123,7 @@ class _MonthlyGardenState extends State<MonthlyGarden>
       widget.today.civilMonth.firstDay,
     );
     final layouts = _buildLayouts(
+      context.l10n,
       widget.flowers,
       widget.month,
       _slotByChallengeId,
@@ -138,7 +138,7 @@ class _MonthlyGardenState extends State<MonthlyGarden>
           children: [
             IconButton(
               icon: const Icon(Symbols.chevron_left_rounded),
-              tooltip: 'Mois précédent',
+              tooltip: context.l10n.previousMonth,
               constraints: const BoxConstraints(
                 minWidth: AppDimensions.controlSize,
                 minHeight: AppDimensions.controlSize,
@@ -158,7 +158,7 @@ class _MonthlyGardenState extends State<MonthlyGarden>
                   ),
                   const SizedBox(height: AppDimensions.spacing2),
                   Text(
-                    _formatCount(widget.flowers.length),
+                    context.l10n.flowerCount(widget.flowers.length),
                     style: AppTextStyles.bodySmall(
                       color: context.textSecondary,
                     ),
@@ -169,7 +169,7 @@ class _MonthlyGardenState extends State<MonthlyGarden>
             ),
             IconButton(
               icon: const Icon(Symbols.chevron_right_rounded),
-              tooltip: 'Mois suivant',
+              tooltip: context.l10n.nextMonth,
               constraints: const BoxConstraints(
                 minWidth: AppDimensions.controlSize,
                 minHeight: AppDimensions.controlSize,
@@ -222,6 +222,7 @@ class _FlowerLayout {
 }
 
 List<_FlowerLayout> _buildLayouts(
+  AppLocalizations strings,
   List<WeekFlower> flowers,
   CivilMonth month,
   Map<String, int> slotByChallengeId,
@@ -257,8 +258,8 @@ List<_FlowerLayout> _buildLayouts(
           flower.day.month,
           flower.day.day,
         );
-        final formattedDate = AppDates.format(dayDate, 'd MMMM yyyy');
-        final semanticLabel = 'Fleur : ${flower.title} · $formattedDate';
+        final formattedDate = strings.fullDate(dayDate);
+        final semanticLabel = strings.gardenFlower(flower.title, formattedDate);
 
         return _FlowerLayout(
           flower: flower,
@@ -384,17 +385,19 @@ class _MeadowViewport extends StatelessWidget {
                         CustomPaint(painter: painter),
                         for (final layout in layouts)
                           Positioned(
+                            key: ValueKey(layout.flower.challengeId),
                             left: layout.tapTarget.left,
                             top: layout.tapTarget.top,
                             width: layout.tapTarget.width,
                             height: layout.tapTarget.height,
-                            child: Semantics(
-                              button: true,
+                            child: AccessibleAction(
                               label: layout.semanticLabel,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => onFlower(layout.flower),
+                              excludeChildSemantics: true,
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusPill,
                               ),
+                              onPressed: () => onFlower(layout.flower),
+                              child: const SizedBox.expand(),
                             ),
                           ),
                       ],

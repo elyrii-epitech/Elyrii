@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/config/api_config.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -100,12 +101,12 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
 
   @override
   Widget build(BuildContext context) => ArrivalFrame(
-    title: 'Réinitialiser le mot de passe',
+    title: context.l10n.resetPassword,
     scene: false,
     onBack: _backToLogin,
     onInfo: () => showArrivalInfo(
       context,
-      'Réinitialiser le mot de passe',
+      context.l10n.resetPassword,
       'Utilise le code reçu par email pour choisir un nouveau mot de passe. Il expire après 15 minutes.',
     ),
     child: AutofillGroup(
@@ -123,7 +124,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               _step == _ResetStep.done
                   ? 'Mot de passe modifié'
                   : _step == _ResetStep.confirm
-                  ? 'Nouveau mot de passe'
+                  ? context.l10n.newPassword
                   : 'Mot de passe oublié ?',
               textAlign: TextAlign.center,
               style: AppTextStyles.titleLarge(color: context.textPrimary),
@@ -144,7 +145,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             if (_step == _ResetStep.request)
               ArrivalField(
                 controller: _email,
-                label: 'Email du compte',
+                label: context.l10n.accountEmail,
                 icon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
@@ -159,7 +160,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             if (_step == _ResetStep.confirm) ...[
               ArrivalField(
                 controller: _code,
-                label: 'Code reçu par email',
+                label: context.l10n.emailCode,
                 autofillHints: const [AutofillHints.oneTimeCode],
                 icon: Icons.key_rounded,
                 enabled: !_busy,
@@ -172,7 +173,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               NewPasswordFields(
                 password: _password,
                 confirmation: _confirmation,
-                label: 'Nouveau mot de passe',
+                label: context.l10n.newPassword,
                 enabled: !_busy,
                 onSubmit: _submit,
               ),
@@ -181,8 +182,8 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
             if (_step != _ResetStep.done) ...[
               ArrivalButton(
                 label: _step == _ResetStep.confirm
-                    ? 'Modifier mon mot de passe'
-                    : 'Recevoir le code',
+                    ? context.l10n.changePassword
+                    : context.l10n.receiveCode,
                 busy: _busy,
                 onPressed: _submit,
               ),
@@ -207,7 +208,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
               ),
             ] else
               ArrivalButton(
-                label: 'Retour à la connexion',
+                label: context.l10n.backToLogin,
                 onPressed: _backToLogin,
               ),
           ],

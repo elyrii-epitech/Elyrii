@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 class AppTextStyles {
   AppTextStyles._();
+  static TextStyle bold(TextStyle style) =>
+      style.copyWith(fontWeight: FontWeight.bold);
 
   static const TextStyle _baseStyle = TextStyle(fontFamily: 'Poppins');
 

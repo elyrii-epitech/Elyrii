@@ -198,9 +198,7 @@ class _AccueilFrame extends StatelessWidget {
                             child: Container(
                               height: safeTop + AppDimensions.accueilBarHeight,
                               decoration: BoxDecoration(
-                                color: (dark
-                                    ? AppColors.glassBackgroundDark
-                                    : AppColors.glassBackgroundLight),
+                                color: AppColors.glassSurface(context),
                                 border: Border(
                                   bottom: BorderSide(
                                     color: dark
@@ -264,71 +262,96 @@ class _AccueilHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _GlassControl(
-            label: 'Profil',
-            onTap: () => context.push(AppRoutes.profile),
-            child: Icon(
-              Symbols.settings_rounded,
-              size: AppDimensions.iconMd,
-              color: context.textPrimary,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.controlSize + AppDimensions.spacing8,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: _GlassControl(
-                  label: 'Ouvrir le calendrier',
-                  onTap: onCalendar,
-                  wide: true,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _frenchDate(
-                            MediaQuery.textScalerOf(context).scale(14) > 20
-                                ? 'd MMM'
-                                : 'EEE d MMMM',
-                            now,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.navDate(
-                            color: context.textPrimary,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(width: AppDimensions.spacing4),
-                      AnimatedRotation(
-                        turns: calendarOpen ? 0.5 : 0,
-                        duration: _motion(context, AppMotion.dateChevron),
-                        curve: AppMotion.accueilEase,
-                        child: Icon(
-                          Symbols.expand_more_rounded,
-                          size: AppDimensions.iconSm,
-                          color: context.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final style = AppTextStyles.navDate(color: context.textPrimary);
+        const side = AppDimensions.controlSize + AppDimensions.spacing8;
+        const chrome =
+            AppDimensions.spacing16 +
+            AppDimensions.spacing12 +
+            AppDimensions.spacing2 +
+            AppDimensions.spacing4 +
+            AppDimensions.iconSm +
+            1;
+        final available = box.maxWidth - 2 * side - chrome;
+        final full = _displayDate(context, 'EEE d MMMM', now);
+        final short = _displayDate(context, 'd MMM', now);
+        final numeric = _displayDate(context, 'dd/MM', now);
+        final date = [full, short].firstWhere(
+          (text) => fitsOnOneLine(context, text, style, available),
+          orElse: () => numeric,
+        );
+        final compact = date == numeric;
+        // Preserve centering unless doing so would truncate even the numeric date.
+        final shift =
+            compact &&
+            !fitsOnOneLine(
+              context,
+              date,
+              style,
+              box.maxWidth - 2 * side - AppDimensions.spacing16 - 1,
+            );
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _GlassControl(
+                label: context.l10n.profile,
+                onTap: () => context.push(AppRoutes.profile),
+                child: Icon(
+                  Symbols.settings_rounded,
+                  size: AppDimensions.iconMd,
+                  color: context.textPrimary,
                 ),
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+            Padding(
+              padding: EdgeInsets.only(left: side, right: shift ? 0 : side),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: _GlassControl(
+                      label: context.l10n.openCalendar(date),
+                      compact: compact,
+                      onTap: onCalendar,
+                      wide: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              date,
+                              style: compact
+                                  ? style.copyWith(height: 1.1)
+                                  : style,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          if (!compact) ...[
+                            const SizedBox(width: AppDimensions.spacing4),
+                            AnimatedRotation(
+                              turns: calendarOpen ? 0.5 : 0,
+                              duration: _motion(context, AppMotion.dateChevron),
+                              curve: AppMotion.accueilEase,
+                              child: Icon(
+                                Symbols.expand_more_rounded,
+                                size: AppDimensions.iconSm,
+                                color: context.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -338,11 +361,13 @@ class _GlassControl extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
   final bool wide;
+  final bool compact;
   const _GlassControl({
     required this.label,
     required this.onTap,
     required this.child,
     this.wide = false,
+    this.compact = false,
   });
 
   @override
@@ -365,16 +390,18 @@ class _GlassControl extends StatelessWidget {
               ),
               height: wide ? null : AppDimensions.controlSize,
               width: wide ? null : AppDimensions.controlSize,
-              padding: wide
+              padding: compact
+                  ? const EdgeInsets.symmetric(
+                      horizontal: AppDimensions.spacing8,
+                    )
+                  : wide
                   ? const EdgeInsets.only(
                       left: AppDimensions.spacing16,
                       right: AppDimensions.spacing12 + AppDimensions.spacing2,
                     )
                   : EdgeInsets.zero,
               decoration: BoxDecoration(
-                color: dark
-                    ? AppColors.glassBackgroundDark
-                    : AppColors.glassBackgroundLight,
+                color: AppColors.glassSurface(context),
                 borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
                 border: Border.all(
                   color: dark
@@ -427,11 +454,22 @@ class _AccueilCapsule extends StatelessWidget {
       String semantics,
       IconData icon,
       Color color,
-      String value,
+      int? count,
       String label,
       _AccueilOverlay target,
     ) => AccessibleAction(
       label: semantics,
+      value: switch (target) {
+        _AccueilOverlay.streak =>
+          count == null
+              ? context.l10n.unavailable
+              : context.l10n.dayCount(count),
+        _AccueilOverlay.flowers =>
+          count == null
+              ? context.l10n.unavailable
+              : context.l10n.flowerCount(count),
+        _ => label,
+      },
       excludeChildSemantics: true,
       onPressed: () => onOpen(target),
       child: AnimatedContainer(
@@ -448,10 +486,10 @@ class _AccueilCapsule extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: color, size: AppDimensions.iconSm, fill: 1),
-              if (value.isNotEmpty) ...[
+              if (target != _AccueilOverlay.dressing) ...[
                 const SizedBox(width: AppDimensions.spacing4),
                 Text(
-                  value,
+                  count?.toString() ?? '—',
                   style: AppTextStyles.capsuleValue(color: context.textPrimary),
                 ),
               ],
@@ -500,7 +538,9 @@ class _AccueilCapsule extends StatelessWidget {
                 filter: _accueilGlassFilter,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: AppColors.liftedGlass(dark),
+                    color: MediaQuery.highContrastOf(context)
+                        ? AppColors.sectionBody(dark)
+                        : AppColors.liftedGlass(dark),
                     borderRadius: BorderRadius.circular(AppDimensions.radius26),
                     border: Border.all(
                       color: AppColors.liftedGlassStroke(dark),
@@ -524,29 +564,29 @@ class _AccueilCapsule extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               item(
-                'Ouvrir la série',
+                context.l10n.openStreak,
                 Symbols.local_fire_department_rounded,
                 AppColors.orange(dark),
-                dashboard.coverage == null ? '—' : '${dashboard.currentStreak}',
-                'jours',
+                dashboard.coverage == null ? null : dashboard.currentStreak,
+                context.l10n.days,
                 _AccueilOverlay.streak,
               ),
               _separator(context),
               item(
-                'Ouvrir les fleurs',
+                context.l10n.openFlowers,
                 Symbols.local_florist_rounded,
                 AppColors.green(dark),
-                known ? '${weekFlowers.all.length}' : '—',
-                'fleurs',
+                known ? weekFlowers.all.length : null,
+                context.l10n.flowers,
                 _AccueilOverlay.flowers,
               ),
               _separator(context),
               item(
-                'Personnaliser Elyrii',
+                context.l10n.customize,
                 Symbols.checkroom_rounded,
                 AppColors.violet(dark),
-                '',
-                'Apparence',
+                null,
+                context.l10n.appearance,
                 _AccueilOverlay.dressing,
               ),
             ],

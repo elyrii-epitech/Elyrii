@@ -22,6 +22,7 @@ extension _ChatHistory on ChatbotProvider {
     _sessions.clear();
     _clearPending();
     _deleted.clear();
+    _typingTurns.clear();
     _hasLegacyHistory = false;
     _activeSession = ChatSession.create();
     _hasMoreMessages = false;

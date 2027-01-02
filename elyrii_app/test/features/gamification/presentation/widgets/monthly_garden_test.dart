@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -41,6 +42,56 @@ void main() {
       ),
     );
   }
+
+  testWidgets('Tab, Enter and Space reach flowers beyond the viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final selected = <String>[];
+    final flowers = List.generate(
+      8,
+      (index) => WeekFlower(
+        challengeId: 'id$index',
+        title: 'Défi $index',
+        day: CivilDay(2026, 10, index + 1),
+        mood: null,
+      ),
+    );
+    await tester.pumpWidget(
+      buildGarden(
+        month: CivilMonth(2026, 10),
+        today: CivilDay(2026, 10, 23),
+        flowers: flowers,
+        onFlower: (flower) => selected.add(flower.challengeId),
+      ),
+    );
+    Future<void> key(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await key(LogicalKeyboardKey.tab); // Mois précédent
+    for (var index = 0; index < flowers.length; index++) {
+      await key(LogicalKeyboardKey.tab);
+      final flower = find.bySemanticsLabel(RegExp('^Fleur : Défi $index'));
+      expect(
+        tester.getSemantics(flower).flagsCollection.isFocused.toBoolOrNull(),
+        isTrue,
+      );
+      expect(flower.hitTestable(), findsOneWidget);
+      await key(
+        index.isEven ? LogicalKeyboardKey.enter : LogicalKeyboardKey.space,
+      );
+      expect(selected.last, 'id$index');
+    }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await key(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await key(LogicalKeyboardKey.enter);
+    expect(selected, [...flowers.map((flower) => flower.challengeId), 'id6']);
+  });
 
   testWidgets(
     'empty month shows honest state and soil without fabricated flowers',

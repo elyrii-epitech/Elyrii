@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/config/mascot_animations.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -99,7 +100,7 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
       AppSheetRoute<bool>(
         reduced: MediaQuery.disableAnimationsOf(context),
         builder: (sheetContext) => AppSheetPanel(
-          title: 'Quitter la séance ?',
+          title: sheetContext.l10n.leaveSession,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -112,7 +113,7 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
               const SizedBox(height: AppDimensions.spacing20),
               FilledButton(
                 onPressed: () => Navigator.of(sheetContext).pop(false),
-                child: const Text('Reprendre la séance'),
+                child: Text(sheetContext.l10n.resumeSession),
               ),
               const SizedBox(height: AppDimensions.spacing8),
               TextButton(
@@ -122,7 +123,7 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
                     Theme.of(sheetContext).brightness == Brightness.dark,
                   ),
                 ),
-                child: const Text('Interrompre'),
+                child: Text(sheetContext.l10n.interrupt),
               ),
             ],
           ),
@@ -172,9 +173,10 @@ class _MeditationSessionPageState extends State<MeditationSessionPage>
       ),
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
-          ),
+          if (!MediaQuery.highContrastOf(context))
+            const Positioned.fill(
+              child: Opacity(opacity: .38, child: Atmosphere(Landscape.lake)),
+            ),
           if (!widget.controller.isSetup)
             Positioned.fill(
               child: MeditationSessionView(

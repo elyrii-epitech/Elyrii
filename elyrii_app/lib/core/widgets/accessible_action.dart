@@ -8,6 +8,7 @@ class AccessibleAction extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.onLongPress,
     this.borderRadius = const BorderRadius.all(
       Radius.circular(AppDimensions.radius12),
     ),
@@ -21,6 +22,7 @@ class AccessibleAction extends StatelessWidget {
 
   final String? label;
   final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
   final BorderRadius borderRadius;
   final Widget child;
   final bool? selected;
@@ -32,6 +34,7 @@ class AccessibleAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onPressed: onPressed,
+    onLongPress: onLongPress,
     label: label,
     selected: selected,
     value: value,
@@ -47,10 +50,12 @@ class AccessibleAction extends StatelessWidget {
         boxShadow: focused
             ? [
                 BoxShadow(
+                  blurStyle: BlurStyle.outer,
                   color: Theme.of(context).colorScheme.onSurface,
                   spreadRadius: 4,
                 ),
                 BoxShadow(
+                  blurStyle: BlurStyle.outer,
                   color: Theme.of(context).colorScheme.surface,
                   spreadRadius: 2,
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/localization/localization.dart';
 import 'launch_painter.dart';
 
 class LaunchSplash extends StatefulWidget {
@@ -126,7 +127,7 @@ class _LaunchSplashState extends State<LaunchSplash>
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return BlockSemantics(
       child: Semantics(
-        label: 'Ouverture d’Elyrii',
+        label: context.l10n.opening,
         textDirection: TextDirection.ltr,
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,

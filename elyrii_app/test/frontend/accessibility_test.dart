@@ -87,5 +87,8 @@ void main() {
     );
     await tester.pump();
     expect(tester.binding.transientCallbackCount, 0);
+    final status = find.bySemanticsLabel('Elyrii prépare une réponse.');
+    expect(status, findsOneWidget);
+    expect(tester.getSemantics(status).flagsCollection.isLiveRegion, isTrue);
   });
 }

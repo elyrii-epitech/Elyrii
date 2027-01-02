@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -90,11 +91,12 @@ class ChatMessageBubble extends StatelessWidget {
             if (delivery != MessageDelivery.delivered) ...[
               const SizedBox(height: AppDimensions.spacing8),
               Semantics(
-                liveRegion: true,
+                // TypingIndicator announces the wait once for all pending messages.
+                liveRegion: delivery == MessageDelivery.failed,
                 child: Text(
                   delivery == MessageDelivery.pending
-                      ? 'En attente de réponse…'
-                      : deliveryError ?? 'Réponse non reçue',
+                      ? context.l10n.replyPending
+                      : deliveryError ?? context.l10n.noReply,
                   style: AppTextStyles.bodySmall(
                     color: delivery == MessageDelivery.failed
                         ? Theme.of(context).colorScheme.error
@@ -103,7 +105,7 @@ class ChatMessageBubble extends StatelessWidget {
                 ),
               ),
               if (delivery == MessageDelivery.failed)
-                TextButton(onPressed: onRetry, child: const Text('Réessayer')),
+                TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
             ],
           ],
         ),
@@ -138,7 +140,7 @@ class ChatMessageBubble extends StatelessWidget {
                     vertical: AppDimensions.spacing12,
                   ),
                   child: Semantics(
-                    label: 'Réponse de l’assistant IA',
+                    label: context.l10n.assistantReply,
                     child: SelectableText(
                       message,
                       style: AppTextStyles.bodyLarge(
@@ -151,7 +153,7 @@ class ChatMessageBubble extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onReport,
                     icon: const Icon(Icons.flag_outlined),
-                    label: const Text('Signaler cette réponse'),
+                    label: Text(context.l10n.reportReply),
                   ),
               ],
             ),

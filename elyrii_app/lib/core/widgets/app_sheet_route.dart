@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../localization/localization.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 import '../theme/app_motion.dart';
@@ -36,7 +37,7 @@ class AppSheetRoute<T> extends PopupRoute<T> {
   @override
   bool get barrierDismissible => true;
   @override
-  String get barrierLabel => 'Fermer la présentation';
+  String? get barrierLabel => navigator?.context.l10n.closeSheet;
   @override
   Duration get transitionDuration => reduced
       ? AppMotion.modalFade
@@ -125,7 +126,7 @@ class AppSheetRoute<T> extends PopupRoute<T> {
           children: [
             Positioned.fill(
               child: Semantics(
-                label: barrierLabel,
+                label: context.l10n.closeSheet,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(context).maybePop(),
@@ -369,7 +370,7 @@ class AppSheetPanel extends StatelessWidget {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Fermer',
+                                tooltip: context.l10n.close,
                                 onPressed: () =>
                                     Navigator.of(context).maybePop(),
                                 style: IconButton.styleFrom(

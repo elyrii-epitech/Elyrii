@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:elyrii_app/app/app_dependencies.dart';
+import 'package:elyrii_app/core/localization/localization.dart';
 import 'package:elyrii_app/core/network/api_client.dart';
 import 'package:elyrii_app/core/services/secure_storage_service.dart';
 import 'package:elyrii_app/core/services/theme_provider.dart';
@@ -235,18 +236,28 @@ Widget host(
   ],
   child: RepaintBoundary(
     key: key,
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(scale),
-          disableAnimations: true,
-          padding: const EdgeInsets.only(top: 24, bottom: 20),
-        ),
-        child: child!,
+    child: Selector<UserProvider, Locale>(
+      selector: (_, user) => appLocale(
+        const bool.hasEnvironment('AUDIT_LANGUAGE')
+            ? const String.fromEnvironment('AUDIT_LANGUAGE')
+            : user.settings?.language,
       ),
-      home: page,
+      builder: (_, locale, _) => MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        debugShowCheckedModeBanner: false,
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: true,
+            padding: const EdgeInsets.only(top: 24, bottom: 20),
+          ),
+          child: child!,
+        ),
+        home: page,
+      ),
     ),
   ),
 );

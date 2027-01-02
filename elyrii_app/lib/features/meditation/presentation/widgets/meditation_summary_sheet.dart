@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -30,7 +31,7 @@ class MeditationSummarySheet extends StatelessWidget {
         ? '$minutes min'
         : '$minutes min $seconds s';
     return AppSheetPanel(
-      title: "Résumé de la séance",
+      title: context.l10n.sessionSummary,
       child: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => Column(
@@ -135,19 +136,20 @@ class MeditationSummarySheet extends StatelessWidget {
     final selected = controller.selectedMoodIndex == mood.index;
     final color = mood.colorFor(Theme.of(context).brightness);
     final reduced = MediaQuery.disableAnimationsOf(context);
+    void selectMood() {
+      unawaited(controller.selectMood(mood.index, mood.name));
+      final dashboard = context.read<DashboardProvider?>();
+      if (dashboard != null) unawaited(dashboard.selectMood(mood));
+    }
+
     return Semantics(
       button: true,
       selected: selected,
-      label: mood.label,
+      label: mood.localizedLabel(context),
       excludeSemantics: true,
+      onTap: selectMood,
       child: InkWell(
-        onTap: () {
-          unawaited(controller.selectMood(mood.index, mood.name));
-          final dashboard = context.read<DashboardProvider?>();
-          if (dashboard != null) {
-            unawaited(dashboard.selectMood(mood));
-          }
-        },
+        onTap: selectMood,
         borderRadius: BorderRadius.circular(AppDimensions.radius16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing4),
@@ -182,7 +184,7 @@ class MeditationSummarySheet extends StatelessWidget {
               ),
               const SizedBox(height: AppDimensions.spacing8),
               Text(
-                mood.label,
+                mood.localizedLabel(context),
                 textAlign: TextAlign.center,
                 style: selected
                     ? AppTextStyles.moodLabelSelected(

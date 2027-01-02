@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:intl/intl.dart';
+
+import 'generated/app_localizations.dart';
 
 abstract final class AppDates {
   static final _formats = <(String, String), DateFormat>{};
@@ -7,17 +10,19 @@ abstract final class AppDates {
     DateTime instant,
     DateTime now, {
     bool history = false,
+    AppLocalizations? strings,
   }) {
+    final l10n = strings ?? lookupAppLocalizations(const Locale('fr'));
     final date = instant.toLocal();
     final today = now.toLocal();
     DateTime day(DateTime local) =>
         DateTime.utc(local.year, local.month, local.day);
     final days = day(today).difference(day(date)).inDays;
-    if (days == 0) return 'Aujourd’hui';
-    if (days == 1) return 'Hier';
+    if (days == 0) return l10n.today;
+    if (days == 1) return l10n.yesterday;
     if (!history) return '${date.day}/${date.month}/${date.year}';
-    if (days > 1 && days < 7) return 'Il y a $days jours';
-    return format(date, 'd MMMM');
+    if (days > 1 && days < 7) return l10n.daysAgo(days);
+    return format(date, 'd MMMM', locale: l10n.localeName);
   }
 
   static String format(DateTime date, String pattern, {String locale = 'fr'}) {

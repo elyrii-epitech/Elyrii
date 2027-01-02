@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../app/router/app_shell.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -70,7 +71,10 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
   Widget _play(MeditationPractice practice, {bool featured = false}) =>
       IconButton(
         onPressed: () => _start(practice, _duration),
-        tooltip: 'Démarrer ${practice.title} · $_duration min',
+        tooltip: context.l10n.startPractice(
+          practice.localizedTitle(context),
+          _duration,
+        ),
         style: IconButton.styleFrom(
           minimumSize: const Size.square(AppDimensions.spacing48),
           backgroundColor: featured ? Colors.white : null,
@@ -259,7 +263,7 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
                         style: AppTextStyles.bodyMedium(color: Colors.white),
                       ),
                       Text(
-                        practice.title,
+                        practice.localizedTitle(context),
                         style: AppTextStyles.titleLarge(color: Colors.white),
                       ),
                       Text(
@@ -331,7 +335,7 @@ class _MeditationLibraryState extends State<MeditationLibrary> {
                     spacing: AppDimensions.spacing4,
                     children: [
                       Text(
-                        practice.title,
+                        practice.localizedTitle(context),
                         style: AppTextStyles.titleSmall(
                           color: context.textPrimary,
                         ),

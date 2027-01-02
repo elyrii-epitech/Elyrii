@@ -6,6 +6,7 @@ import '../../../app/app_dependencies.dart';
 import '../../../core/config/api_config.dart';
 import '../../../core/diagnostics/app_diagnostics.dart';
 import '../../../core/export/private_export.dart';
+import '../../../core/localization/localization.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -39,7 +40,7 @@ Future<void> showProfileInfo(
           if (document != null) DocumentLink(document),
           const SizedBox(height: AppDimensions.spacing16),
           ProfileButton(
-            label: 'Compris',
+            label: sheet.l10n.understood,
             filled: false,
             onPressed: () => Navigator.pop(sheet),
           ),
@@ -52,7 +53,7 @@ Future<void> showProfileInfo(
 Future<void> exportAccount(BuildContext context) async {
   final approved = await profileSheet<bool>(
     context,
-    'Exporter mes données',
+    context.l10n.exportData,
     Builder(
       builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -68,7 +69,7 @@ Future<void> exportAccount(BuildContext context) async {
           ),
           const SizedBox(height: AppDimensions.spacing16),
           ProfileButton(
-            label: 'Exporter les données',
+            label: sheet.l10n.export,
             onPressed: () => Navigator.pop(sheet, true),
           ),
         ],
@@ -112,7 +113,7 @@ Future<void> exportAccount(BuildContext context) async {
     if (context.mounted) {
       await showProfileInfo(
         context,
-        'Export indisponible',
+        context.l10n.exportUnavailable,
         error is ApiException
             ? error.message
             : 'Impossible de préparer ou partager le fichier. Réessaie.',
@@ -131,7 +132,7 @@ Future<void> exportDiagnostics(BuildContext context) async {
     if (context.mounted) {
       await showProfileInfo(
         context,
-        'Diagnostic indisponible',
+        context.l10n.diagnosticsUnavailable,
         'Impossible de partager le diagnostic. Réessaie.',
       );
     }
@@ -209,7 +210,7 @@ Future<void> confirmAccountDeletion(BuildContext context) async {
                         controller: controller,
                         obscureText: true,
                         decoration: InputDecoration(
-                          labelText: 'Mot de passe',
+                          labelText: dialog.l10n.password,
                           errorText: error,
                         ),
                         onChanged: (_) {
@@ -218,7 +219,7 @@ Future<void> confirmAccountDeletion(BuildContext context) async {
                       ),
                       const SizedBox(height: AppDimensions.spacing16),
                       ProfileButton(
-                        label: "Exporter d'abord",
+                        label: dialog.l10n.exportFirst,
                         filled: false,
                         onPressed: () {
                           allowClose = true;
@@ -227,7 +228,7 @@ Future<void> confirmAccountDeletion(BuildContext context) async {
                       ),
                       const SizedBox(height: AppDimensions.spacing8),
                       ProfileButton(
-                        label: 'Supprimer',
+                        label: dialog.l10n.delete,
                         danger: true,
                         onPressed: () {
                           if (controller.text.trim().isEmpty) {
@@ -285,7 +286,7 @@ Future<void> confirmAccountDeletion(BuildContext context) async {
   }
   await showProfileInfo(
     context,
-    'Suppression impossible',
+    context.l10n.deleteFailed,
     localError ?? user.error ?? 'Impossible de supprimer le compte. Vérifie ton mot de passe et réessaie.',
   );
 }

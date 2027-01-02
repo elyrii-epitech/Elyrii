@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../localization/localization.dart';
 import '../glass_bar_button.dart';
 
 class ElyriiBackButton extends StatelessWidget {
@@ -9,7 +10,7 @@ class ElyriiBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassBarButton(
     icon: Icons.chevron_left_rounded,
-    tooltip: 'Retour',
+    tooltip: context.l10n.back,
     onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
   );
 }

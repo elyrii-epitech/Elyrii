@@ -1,35 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass/liquid_glass_button.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
-
-const List<({String title, String subtitle, String tel})> kEmergencyResources =
-    [
-      (
-        title: '3114 · Prévention suicide',
-        subtitle: 'Écoute et accompagnement, 24h/24, gratuit',
-        tel: '3114',
-      ),
-      (
-        title: 'Fil Santé Jeunes',
-        subtitle: '0 800 235 236 · gratuit, anonyme',
-        tel: '0800235236',
-      ),
-      (
-        title: 'SOS Amitié',
-        subtitle: '09 72 39 40 50 · écoute de jour comme de nuit',
-        tel: '0972394050',
-      ),
-      (
-        title: 'Urgence vitale',
-        subtitle: 'Appelle le 15 (SAMU) ou le 112',
-        tel: '15',
-      ),
-    ];
 
 class EmergencyResourcesButton extends StatelessWidget {
   final bool compact;
@@ -41,7 +18,7 @@ class EmergencyResourcesButton extends StatelessWidget {
     final foreground = isDark ? AppColors.primaryDark : AppColors.primary;
     if (compact) {
       return LiquidGlassIconButton(
-        tooltip: 'Aide d’urgence et numéros d’écoute',
+        tooltip: context.l10n.emergencyHelp,
         onPressed: () => _showEmergencyResources(context),
         size: 48,
         color: foreground,
@@ -51,7 +28,7 @@ class EmergencyResourcesButton extends StatelessWidget {
     return FilledButton.tonalIcon(
       onPressed: () => _showEmergencyResources(context),
       icon: const Icon(Icons.health_and_safety_outlined, size: 20),
-      label: const Text('Aide d’urgence'),
+      label: Text(context.l10n.emergency),
       style: FilledButton.styleFrom(
         minimumSize: const Size(44, 44),
         backgroundColor: isDark
@@ -86,13 +63,36 @@ class _EmergencyResourcesSheet extends StatelessWidget {
     final surface = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
     final divider = isDark ? AppColors.dividerDark : AppColors.dividerLight;
 
+    final resources = [
+      (
+        title: context.l10n.suicidePrevention,
+        subtitle: context.l10n.supportDetails,
+        tel: '3114',
+      ),
+      (
+        title: context.l10n.youthLine,
+        subtitle: context.l10n.youthDetails,
+        tel: '0800235236',
+      ),
+      (
+        title: context.l10n.listeningLine,
+        subtitle: context.l10n.listeningDetails,
+        tel: '0972394050',
+      ),
+      (
+        title: context.l10n.medicalEmergency,
+        subtitle: context.l10n.emergencyDetails,
+        tel: '15',
+      ),
+    ];
+
     return AppSheetPanel(
-      title: 'Besoin d’aide ?',
+      title: context.l10n.needHelp,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Ces services peuvent t’écouter et t’orienter.',
+            context.l10n.emergencyIntro,
             style: AppTextStyles.bodyMedium(color: ink),
           ),
           const SizedBox(height: AppDimensions.spacing24),
@@ -102,11 +102,13 @@ class _EmergencyResourcesSheet extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final (index, resource)
-                    in kEmergencyResources.indexed) ...[
+                for (final (index, resource) in resources.indexed) ...[
                   Semantics(
                     button: true,
-                    label: 'Appeler ${resource.title}, ${resource.tel}',
+                    label: context.l10n.callNumber(
+                      resource.title,
+                      resource.tel,
+                    ),
                     child: InkWell(
                       onTap: () => _callNumber(context, resource.tel),
                       child: Padding(
@@ -126,7 +128,9 @@ class _EmergencyResourcesSheet extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    resource.title,
+                                    resource.tel == '3114'
+                                        ? '3114 · ${resource.title}'
+                                        : resource.title,
                                     style: AppTextStyles.titleSmall(color: ink),
                                   ),
                                   const SizedBox(
@@ -152,7 +156,7 @@ class _EmergencyResourcesSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (index < kEmergencyResources.length - 1)
+                  if (index < resources.length - 1)
                     Divider(
                       height: 1,
                       color: divider,
@@ -165,7 +169,7 @@ class _EmergencyResourcesSheet extends StatelessWidget {
           ),
           const SizedBox(height: AppDimensions.spacing16),
           Text(
-            'Choisis un contact pour ouvrir l’appel.',
+            context.l10n.emergencyChoose,
             style: AppTextStyles.bodyMedium(color: ink),
           ),
         ],

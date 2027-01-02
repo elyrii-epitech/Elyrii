@@ -5,11 +5,13 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/config/mascot_3d_config.dart';
 import '../../../../core/config/mascot_animations.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/glass_bar_button.dart';
+import '../../../../core/widgets/text_fit.dart';
 import '../../../../core/widgets/mascot_with_accessories.dart';
 import '../../domain/models/breath_phase.dart';
 import '../controllers/meditation_controller.dart';
@@ -30,18 +32,70 @@ class MeditationSessionView extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final exercise = controller.selectedExercise!;
+    final title =
+        MeditationPractice.forId(exercise.id)?.localizedTitle(context) ??
+        exercise.title;
+    final titleStyle = AppTextStyles.titleSmall(color: context.textPrimary);
+    // Keep pause, sound and exit pinned. Let the title scroll with the
+    // exercise if it would otherwise be cropped by those controls.
+    final media = MediaQuery.of(context);
+    final barWidth =
+        media.size.width.clamp(0.0, AppDimensions.maxContentWidth) -
+        media.padding.horizontal;
+    const reserved =
+        2 * AppDimensions.pageHorizontalPadding +
+        3 * AppDimensions.controlSize +
+        2 * AppDimensions.spacing12 +
+        AppDimensions.spacing8;
+    final inlineTitle = fitsOnOneLine(
+      context,
+      title,
+      titleStyle,
+      barWidth - reserved,
+      maxHeight: AppDimensions.accueilBarHeight,
+    );
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: titleStyle, textAlign: TextAlign.center),
+    );
+    // On constrained screens, prioritize the breathing cue and timer.
+    // Scale only the illustration. The user can scroll to the full title.
+    final bodyHeight =
+        media.size.height -
+        media.padding.vertical -
+        AppDimensions.accueilBarHeight;
+    final cueFirst = bodyHeight < 360 || media.textScaler.scale(28) > 56;
+    final compact =
+        cueFirst || bodyHeight < 540 || media.textScaler.scale(28) > 42;
+    final circle = MeditationBreathingCircle(controller: controller);
+    final illustration = compact
+        ? SizedBox.square(
+            dimension: (bodyHeight * .28).clamp(
+              96.0,
+              AppDimensions.meditationCircle,
+            ),
+            child: FittedBox(fit: BoxFit.scaleDown, child: circle),
+          )
+        : circle;
+    final guidance = controller.isGuidedPractice
+        ? controller.currentGuidanceStep.localized(context.l10n)
+        : null;
     final type = controller.selectedBreathingType;
     final free = type == null || controller.isBreathingRecovery;
     final paused = controller.isPaused || controller.isFinished;
     final phase = controller.isFinished
-        ? 'Séance terminée'
+        ? context.l10n.finished
         : paused
-        ? 'En pause'
+        ? context.l10n.paused
         : free
-        ? 'Observe'
-        : meditationPhaseLabel(type.phases, controller.currentPhaseIndex);
+        ? context.l10n.observe
+        : meditationPhaseLabel(
+            context,
+            type.phases,
+            controller.currentPhaseIndex,
+          );
     final count = free
-        ? 'Ton souffle'
+        ? context.l10n.breath
         : '${controller.phaseSecondsRemaining} s';
     final totalCycles = type == null
         ? 0
@@ -70,29 +124,20 @@ class MeditationSessionView extends StatelessWidget {
                   child: Row(
                     children: [
                       GlassBarButton(
-                        tooltip: 'Fermer la séance',
+                        tooltip: context.l10n.closeSession,
                         icon: Symbols.close_rounded,
                         onPressed: onExit,
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
                       Expanded(
-                        child: Text(
-                          MeditationPractice.forId(exercise.id)?.title ??
-                              exercise.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.titleSmall(
-                            color: context.textPrimary,
-                          ),
-                        ),
+                        child: inlineTitle ? heading : const SizedBox.shrink(),
                       ),
                       const SizedBox(width: AppDimensions.spacing12),
                       if (!controller.isFinished) ...[
                         GlassBarButton(
                           tooltip: controller.soundEnabled
-                              ? 'Couper le son'
-                              : 'Activer le son',
+                              ? context.l10n.mute
+                              : context.l10n.unmute,
                           icon: controller.soundEnabled
                               ? Symbols.volume_up_rounded
                               : Symbols.volume_off_rounded,
@@ -102,10 +147,10 @@ class MeditationSessionView extends StatelessWidget {
                       ],
                       GlassBarButton(
                         tooltip: controller.isFinished
-                            ? 'Voir le résumé'
+                            ? context.l10n.showSummary
                             : paused
-                            ? 'Reprendre'
-                            : 'Mettre en pause',
+                            ? context.l10n.resume
+                            : context.l10n.pause,
                         icon: controller.isFinished
                             ? Symbols.check_rounded
                             : paused
@@ -141,23 +186,42 @@ class MeditationSessionView extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppDimensions.spacing32,
+                            padding: EdgeInsets.symmetric(
+                              vertical: compact
+                                  ? AppDimensions.spacing12
+                                  : AppDimensions.spacing32,
                             ),
                             child: Column(
                               children: [
-                                MeditationBreathingCircle(
-                                  controller: controller,
-                                ),
-                                const SizedBox(
-                                  height: AppDimensions.meditationPhaseGap,
-                                ),
-                                Text(
-                                  phase,
-                                  style: AppTextStyles.headlineMedium(
-                                    color: context.textPrimary,
+                                if (!inlineTitle && !cueFirst) ...[
+                                  heading,
+                                  const SizedBox(
+                                    height: AppDimensions.spacing16,
                                   ),
-                                  textAlign: TextAlign.center,
+                                ],
+                                if (!cueFirst) ...[
+                                  illustration,
+                                  SizedBox(
+                                    height: compact
+                                        ? AppDimensions.spacing16
+                                        : AppDimensions.meditationPhaseGap,
+                                  ),
+                                ],
+                                // Announce the change of phase, not each timer tick.
+                                Semantics(
+                                  container: true,
+                                  liveRegion: true,
+                                  child: Text(
+                                    phase,
+                                    style: cueFirst
+                                        ? AppTextStyles.titleLarge(
+                                            color: context.textPrimary,
+                                          )
+                                        : AppTextStyles.headlineMedium(
+                                            color: context.textPrimary,
+                                          ),
+                                    textAlign: TextAlign.center,
+                                  ),
                                 ),
                                 const SizedBox(height: AppDimensions.spacing8),
                                 Text(
@@ -166,12 +230,24 @@ class MeditationSessionView extends StatelessWidget {
                                     color: AppColors.meditationCount(dark),
                                   ),
                                 ),
-                                if (controller.isGuidedPractice) ...[
+                                if (cueFirst) ...[
+                                  const SizedBox(
+                                    height: AppDimensions.spacing16,
+                                  ),
+                                  illustration,
+                                  if (!inlineTitle) ...[
+                                    const SizedBox(
+                                      height: AppDimensions.spacing16,
+                                    ),
+                                    heading,
+                                  ],
+                                ],
+                                if (guidance != null) ...[
                                   const SizedBox(
                                     height: AppDimensions.spacing20,
                                   ),
                                   Text(
-                                    controller.currentGuidanceStep.title,
+                                    guidance.title,
                                     style: AppTextStyles.titleSmall(
                                       color: context.textPrimary,
                                     ),
@@ -180,15 +256,19 @@ class MeditationSessionView extends StatelessWidget {
                                   const SizedBox(
                                     height: AppDimensions.spacing8,
                                   ),
-                                  Text(
-                                    controller.currentGuidanceStep.instruction,
-                                    key: const Key(
-                                      'meditation-guidance-instruction',
+                                  Semantics(
+                                    container: true,
+                                    liveRegion: true,
+                                    child: Text(
+                                      guidance.instruction,
+                                      key: const Key(
+                                        'meditation-guidance-instruction',
+                                      ),
+                                      style: AppTextStyles.bodyMedium(
+                                        color: context.textPrimary,
+                                      ),
+                                      textAlign: TextAlign.center,
                                     ),
-                                    style: AppTextStyles.bodyMedium(
-                                      color: context.textSecondary,
-                                    ),
-                                    textAlign: TextAlign.center,
                                   ),
                                 ],
                               ],
@@ -209,14 +289,22 @@ class MeditationSessionView extends StatelessWidget {
                                   backgroundColor: dark
                                       ? AppColors.cardDark
                                       : AppColors.cardLight,
-                                  semanticsLabel: 'Progression de la séance',
+                                  semanticsLabel: context.l10n.progress,
                                 ),
                               ),
                               const SizedBox(height: AppDimensions.spacing12),
                               Text(
-                                '${controller.formattedRemainingTime} restantes${free ? '' : ' · cycle $cycle sur $totalCycles'}',
+                                free
+                                    ? context.l10n.remaining(
+                                        controller.formattedRemainingTime,
+                                      )
+                                    : context.l10n.remainingCycles(
+                                        controller.formattedRemainingTime,
+                                        cycle,
+                                        totalCycles,
+                                      ),
                                 style: AppTextStyles.bodySmall(
-                                  color: context.textSecondary,
+                                  color: context.textPrimary,
                                 ),
                                 textAlign: TextAlign.center,
                               ),
@@ -224,7 +312,7 @@ class MeditationSessionView extends StatelessWidget {
                               Center(
                                 child: TextButton(
                                   style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.primaryText(
+                                    foregroundColor: AppColors.meditationAction(
                                       dark,
                                     ),
                                     textStyle: AppTextStyles.buttonSmall(),
@@ -236,8 +324,8 @@ class MeditationSessionView extends StatelessWidget {
                                   onPressed: onFinish,
                                   child: Text(
                                     controller.isFinished
-                                        ? 'Voir le résumé'
-                                        : 'Terminer la séance',
+                                        ? context.l10n.showSummary
+                                        : context.l10n.finishSession,
                                   ),
                                 ),
                               ),
@@ -396,7 +484,7 @@ class _MeditationBreathingCircleState extends State<MeditationBreathingCircle>
             width: AppDimensions.meditationMascotWidth,
             height: AppDimensions.meditationMascotHeight,
             child: Semantics(
-              label: 'Elyrii avec ta tenue',
+              label: context.l10n.mascotOutfit,
               image: true,
               child: MascotWithAccessories(
                 config: const Mascot3DConfig(

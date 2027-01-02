@@ -9,6 +9,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/app_sheet_route.dart';
 import '../../../../core/widgets/accessible_action.dart';
 import '../../../../core/constants/profile_option_labels.dart';
+import '../../../../core/localization/localization.dart';
 
 const wellnessGoals = [
   'Gerer mon stress',
@@ -411,7 +412,7 @@ Future<String?> chooseWellnessGoal(BuildContext context, String? current) {
   var selected = current;
   return profileSheet<String>(
     context,
-    'Ton objectif',
+    context.l10n.yourGoal,
     StatefulBuilder(
       builder: (context, setState) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,7 +428,7 @@ Future<String?> chooseWellnessGoal(BuildContext context, String? current) {
             children: [
               for (final goal in wellnessGoals)
                 ChoiceChip(
-                  label: Text(profileOptionLabel(goal)),
+                  label: Text(profileOptionLabel(context, goal)),
                   selected: selected == goal,
                   onSelected: (_) => setState(() => selected = goal),
                 ),
@@ -435,7 +436,7 @@ Future<String?> chooseWellnessGoal(BuildContext context, String? current) {
           ),
           const SizedBox(height: AppDimensions.spacing16),
           ProfileButton(
-            label: 'Enregistrer',
+            label: context.l10n.save,
             onPressed: selected == null
                 ? null
                 : () => Navigator.pop(context, selected),

@@ -44,10 +44,7 @@ class _AccueilSections extends StatelessWidget {
           ),
         ),
       if (dashboard.isSavingMood)
-        Semantics(
-          liveRegion: true,
-          child: const Text('Enregistrement de ton humeur…'),
-        ),
+        Semantics(liveRegion: true, child: Text(context.l10n.savingMood)),
       if (dashboard.error != null)
         _InlineError(message: dashboard.error!, retry: dashboard.refresh),
       if (dashboard.cachedAt != null)
@@ -147,8 +144,8 @@ class _AccueilSections extends StatelessWidget {
                     _SmallButton(
                       onSoft: true,
                       label: social?.isDone(today) == true
-                          ? 'Fait aujourd’hui'
-                          : 'C’est fait',
+                          ? context.l10n.doneToday
+                          : context.l10n.markDone,
                       onTap:
                           activities.isWriting || social?.isDone(today) == true
                           ? null
@@ -159,7 +156,7 @@ class _AccueilSections extends StatelessWidget {
                             },
                     ),
                     _SmallButton(
-                      label: 'Une autre idée',
+                      label: context.l10n.anotherIdea,
                       plain: true,
                       onTap: activities.isWriting
                           ? null
@@ -182,7 +179,7 @@ class _AccueilSections extends StatelessWidget {
           key: const ValueKey('insight'),
           index: 5,
           child: AccessibleAction(
-            label: 'Humeur et journal, ouvrir le bilan',
+            label: context.l10n.openReview,
             onPressed: () => onAction(const OpenReviews()),
             child: _Surface(
               child: Row(

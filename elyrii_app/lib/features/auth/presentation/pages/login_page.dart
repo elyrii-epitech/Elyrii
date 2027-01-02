@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/app_dependencies.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -199,7 +200,7 @@ class _LoginPageState extends State<LoginPage> {
                       children: [
                         if (_error != null) ArrivalFeedback(_error),
                         ArrivalButton(
-                          label: 'Se connecter',
+                          label: context.l10n.signIn,
                           onPressed: busy
                               ? null
                               : () => setState(() {
@@ -208,7 +209,7 @@ class _LoginPageState extends State<LoginPage> {
                                 }),
                         ),
                         ArrivalButton(
-                          label: 'Explorer sans compte',
+                          label: context.l10n.guest,
                           busy: busy,
                           secondary: true,
                           onPressed: _demo,
@@ -248,7 +249,7 @@ class _LoginPageState extends State<LoginPage> {
       onBack: () => setState(() => _welcome = true),
       onInfo: () => showArrivalInfo(
         context,
-        'Avec ou sans compte',
+        context.l10n.accountInfo,
         'Connecte-toi ou essaie la démo sans créer de compte.',
       ),
       child: AutofillGroup(
@@ -267,7 +268,7 @@ class _LoginPageState extends State<LoginPage> {
                 onChanged: (_) {
                   if (_linkSent) setState(() => _linkSent = false);
                 },
-                label: 'Email',
+                label: context.l10n.email,
                 icon: Icons.mail_outline_rounded,
                 enabled: !busy,
                 keyboardType: TextInputType.emailAddress,
@@ -280,7 +281,7 @@ class _LoginPageState extends State<LoginPage> {
               const SizedBox(height: AppDimensions.spacing12),
               ArrivalField(
                 controller: _password,
-                label: 'Mot de passe',
+                label: context.l10n.password,
                 icon: Icons.lock_outline_rounded,
                 password: true,
                 enabled: !busy,
@@ -314,7 +315,7 @@ class _LoginPageState extends State<LoginPage> {
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      'Si ton compte attend une confirmation, tu recevras un nouveau lien par email.',
+                      context.l10n.verificationLink,
                       style: AppTextStyles.bodySmall(
                         color: context.textSecondary,
                       ),
@@ -330,7 +331,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
               ArrivalButton(
-                label: 'Se connecter',
+                label: context.l10n.signIn,
                 busy: auth.isLoading && _pendingProvider == null,
                 onPressed: busy ? null : _login,
               ),
@@ -341,7 +342,7 @@ class _LoginPageState extends State<LoginPage> {
               ]) ...[
                 ArrivalButton(
                   secondary: true,
-                  label: 'Continuer avec ${provider.label}',
+                  label: context.l10n.withProvider(provider.label),
                   busy: _pendingProvider == provider,
                   icon: provider == IdentityProvider.apple ? Icons.apple : null,
                   onPressed: busy ? null : () => _signInWith(provider),
@@ -349,7 +350,7 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: AppDimensions.spacing12),
               ],
               ArrivalButton(
-                label: 'Essayer la démo',
+                label: context.l10n.tryDemo,
                 secondary: true,
                 onPressed: busy ? null : _demo,
                 icon: Icons.arrow_forward_rounded,

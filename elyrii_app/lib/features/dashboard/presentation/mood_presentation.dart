@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/material_symbols_icons.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../core/localization/localization.dart';
 
 enum MoodType { verySad, sad, neutral, happy, veryHappy }
 
@@ -36,6 +37,14 @@ extension MoodTypeExtension on MoodType {
         return AppColors.yellow(isDark);
     }
   }
+
+  String localizedLabel(BuildContext context) => switch (this) {
+    MoodType.verySad => context.l10n.moodVerySad,
+    MoodType.sad => context.l10n.moodSad,
+    MoodType.neutral => context.l10n.moodNeutral,
+    MoodType.happy => context.l10n.moodHappy,
+    MoodType.veryHappy => context.l10n.moodVeryHappy,
+  };
 
   String get label {
     switch (this) {

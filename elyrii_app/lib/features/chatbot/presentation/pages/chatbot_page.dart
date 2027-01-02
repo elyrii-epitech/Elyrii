@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -260,19 +261,19 @@ class _ChatbotPageState extends State<ChatbotPage> {
                 showBand: !showWelcomeScene,
                 title: 'Elyrii',
                 leading: LiquidGlassIconButton(
-                  tooltip: 'Historique des conversations',
+                  tooltip: context.l10n.chatHistory,
                   icon: Icons.menu_rounded,
                   onPressed: _showHistory,
                 ),
                 actions: [
                   if (keyboardOpen || _focusNode.hasFocus)
                     LiquidGlassIconButton(
-                      tooltip: 'Fermer le clavier',
+                      tooltip: context.l10n.closeKeyboard,
                       icon: Icons.keyboard_hide_rounded,
                       onPressed: _dismissKeyboard,
                     ),
                   LiquidGlassIconButton(
-                    tooltip: 'Nouvelle conversation',
+                    tooltip: context.l10n.newConversation,
                     icon: Icons.edit_square,
                     onPressed: _startNewConversation,
                   ),
@@ -356,12 +357,16 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                       horizontal: AppDimensions.spacing20,
                                       vertical: AppDimensions.spacing8,
                                     ),
-                                    child: Text(
-                                      error,
-                                      style: AppTextStyles.bodySmall(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .error,
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      container: true,
+                                      child: Text(
+                                        error,
+                                        style: AppTextStyles.bodySmall(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -374,7 +379,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
-                                    'Nouvelle conversation ouverte.',
+                                    context.l10n.conversationOpened,
                                     style: AppTextStyles.bodySmall(
                                       color: context.textSecondary,
                                     ),
@@ -383,7 +388,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
                                     onPressed: loadingSession
                                         ? null
                                         : _undoNewConversation,
-                                    child: const Text('Annuler'),
+                                    child: Text(context.l10n.cancel),
                                   ),
                                 ],
                               ),
@@ -529,7 +534,10 @@ class _ChatbotPageState extends State<ChatbotPage> {
       },
       itemBuilder: (context, index) {
         if (typingOffset == 1 && index == 0) {
-          return const TypingIndicator(key: ValueKey('chat-typing'));
+          return TypingIndicator(
+            key: const ValueKey('chat-typing'),
+            turn: provider.typingTurn,
+          );
         }
         if (olderOffset == 1 && index == itemCount - 1) {
           return TextButton(
@@ -538,7 +546,9 @@ class _ChatbotPageState extends State<ChatbotPage> {
                 ? null
                 : () => _loadOlder(provider),
             child: Text(
-              provider.loadingOlder ? 'Chargement…' : 'Messages précédents',
+              provider.loadingOlder
+                  ? context.l10n.loading
+                  : context.l10n.olderMessages,
             ),
           );
         }
@@ -594,7 +604,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
   }
 
   Widget _buildDateLabel(DateTime date) {
-    final label = AppDates.chatDay(date, DateTime.now());
+    final label = AppDates.chatDay(date, DateTime.now(), strings: context.l10n);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacing20),
       child: Text(

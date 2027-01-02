@@ -28,6 +28,13 @@ class PushedPage extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final surface = AppColors.sectionBody(dark);
     final media = MediaQuery.of(context);
+    // Material caps AppBar title scaling. Move the title into the scroll
+    // content when the requested size exceeds that cap.
+    final largeTitle = media.textScaler.scale(17) > 17 * 1.34;
+    final heading = Text(
+      title,
+      style: AppTextStyles.navTitle(color: context.textPrimary),
+    );
     return Scaffold(
       backgroundColor: surface,
       body: Center(
@@ -57,12 +64,7 @@ class PushedPage extends StatelessWidget {
                     ),
                 ],
                 titleSpacing: 0,
-                title: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.navTitle(color: context.textPrimary),
-                ),
+                title: largeTitle ? null : heading,
                 flexibleSpace: FlexibleSpaceBar(
                   collapseMode: CollapseMode.pin,
                   background: Stack(
@@ -92,7 +94,18 @@ class PushedPage extends StatelessWidget {
                   AppDimensions.pageHorizontalPadding,
                   media.padding.bottom + AppDimensions.spacing48,
                 ),
-                sliver: SliverList.list(children: children),
+                sliver: SliverList.list(
+                  children: [
+                    if (largeTitle)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppDimensions.spacing16,
+                        ),
+                        child: Semantics(header: true, child: heading),
+                      ),
+                    ...children,
+                  ],
+                ),
               ),
             ],
           ),

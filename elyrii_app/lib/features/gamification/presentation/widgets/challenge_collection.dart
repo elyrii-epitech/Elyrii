@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -32,7 +33,7 @@ class ChallengeCollection extends StatefulWidget {
 
 class _ChallengeCollectionState extends State<ChallengeCollection> {
   bool _busy = false;
-  String? _feedback;
+  String Function(AppLocalizations)? _feedback;
 
   @override
   void initState() {
@@ -44,7 +45,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
 
   Future<void> _perform(
     Future<bool> Function() command,
-    String? success,
+    String Function(AppLocalizations)? success,
   ) async {
     if (_busy) return;
     setState(() {
@@ -63,7 +64,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
       _feedback = saved
           ? success
           : provider.error == null
-          ? 'Le changement n’a pas été enregistré. Réessaie.'
+          ? (strings) => strings.changeFailed
           : null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -99,7 +100,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
         if (!isCurrent()) return;
         setState(() {
           _feedback = provider.error == null
-              ? 'Le changement n’a pas été enregistré. Réessaie.'
+              ? (strings) => strings.changeFailed
               : null;
         });
         return;
@@ -130,7 +131,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
           final sheetDark =
               Theme.of(sheetContext).brightness == Brightness.dark;
           return AppSheetPanel(
-            title: 'Défi réussi',
+            title: sheetContext.l10n.challengeComplete,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppDimensions.spacing16,
@@ -231,12 +232,12 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  _feedback!,
+                  _feedback!(context.l10n),
                   style: AppTextStyles.bodySmall(color: context.textPrimary),
                 ),
               ),
             if (provider.isLoading)
-              const SectionStatus.loading('Chargement des défis…')
+              SectionStatus.loading(context.l10n.loadingChallenges)
             else if (provider.error case final error?)
               SectionStatus.retry(
                 error,
@@ -276,7 +277,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                               ? null
                               : () => _completeChallenge(challenge),
                           icon: const Icon(Symbols.check_circle_rounded),
-                          label: const Text('Valider le défi'),
+                          label: Text(context.l10n.validateChallenge),
                         )
                       : null,
                 ),
@@ -306,7 +307,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                                   : () => _perform(
                                       () =>
                                           provider.rejectChallenge(proposal.id),
-                                      'La proposition a été retirée.',
+                                      (strings) => strings.proposalRemoved,
                                     ),
                               child: const Text('Refuser'),
                             ),
@@ -320,7 +321,7 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                                   : () => _perform(
                                       () =>
                                           provider.acceptChallenge(proposal.id),
-                                      'Défi ajouté.',
+                                      (strings) => strings.challengeAdded,
                                     ),
                               child: const Text('Accepter'),
                             ),
@@ -358,10 +359,10 @@ class _ChallengeCollectionState extends State<ChallengeCollection> {
                                   : () => _perform(
                                       () =>
                                           provider.startChallenge(challenge.id),
-                                      'Défi ajouté.',
+                                      (strings) => strings.challengeAdded,
                                     ),
                               icon: const Icon(Symbols.add_rounded),
-                              label: const Text('Commencer'),
+                              label: Text(context.l10n.begin),
                             ),
                           ),
                         ),

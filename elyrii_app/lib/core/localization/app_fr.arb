@@ -1,0 +1,747 @@
+{
+  "@@locale": "fr",
+  "typingPreparing": "Elyrii prépare une réponse.",
+  "typingWriting": "Elyrii rédige une réponse.",
+  "typingReplying": "Elyrii est en train de te répondre.",
+  "languageTitle": "Langue des annonces",
+  "languageDetail": "Les libellés d’accessibilité et les indications du lecteur d’écran suivent ce choix. Certains contenus restent en français.",
+  "french": "Français",
+  "english": "Anglais",
+  "opening": "Ouverture d’Elyrii",
+  "back": "Retour",
+  "close": "Fermer",
+  "closeSheet": "Fermer la présentation",
+  "closeMessage": "Fermer le message",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "done": "Terminé",
+  "working": "En cours",
+  "previousMonth": "Mois précédent",
+  "nextMonth": "Mois suivant",
+  "home": "Accueil",
+  "challenges": "Défis",
+  "journal": "Journal",
+  "meditate": "Méditer",
+  "coach": "Coach",
+  "chat": "Chat Elyrii",
+  "tabPosition": "Onglet {name}, {index} sur {total}",
+  "@tabPosition": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatHistory": "Historique des conversations",
+  "history": "Historique",
+  "closeKeyboard": "Fermer le clavier",
+  "newConversation": "Nouvelle conversation",
+  "deleteConversation": "Supprimer la conversation",
+  "emptyConversation": "Conversation vide",
+  "conversation": "Conversation {title}, {date}",
+  "@conversation": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "conversationLoading": "Chargement de la conversation…",
+  "today": "Aujourd’hui",
+  "yesterday": "Hier",
+  "daysAgo": "Il y a {days} jours",
+  "@daysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "chatField": "Écrire un message à Elyrii, assistant IA",
+  "messageHint": "Message à Elyrii",
+  "messageShort": "Message",
+  "write": "Écrire",
+  "sendMessage": "Envoyer le message",
+  "assistantReply": "Réponse de l’assistant IA",
+  "reportReply": "Signaler cette réponse",
+  "reportTitle": "Signaler une réponse IA",
+  "sendReport": "Envoyer le signalement",
+  "emergencyHelp": "Aide d’urgence et numéros d’écoute",
+  "emergency": "Aide d’urgence",
+  "needHelp": "Besoin d’aide ?",
+  "needHelpNow": "J'ai besoin d'aide maintenant",
+  "callNumber": "Appeler {service}, {phone}",
+  "@callNumber": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "suicidePrevention": "Prévention suicide",
+  "medicalEmergency": "Urgence vitale",
+  "youthLine": "Fil Santé Jeunes",
+  "listeningLine": "SOS Amitié",
+  "mascot": "Elyrii, ta mascotte",
+  "mascotHint": "Active pour une réaction. Appui long ou Maj et Entrée pour un câlin.",
+  "react": "Faire réagir Elyrii",
+  "aboutStep": "À propos de cette étape",
+  "email": "Email",
+  "accountEmail": "Email du compte",
+  "emailCode": "Code reçu par email",
+  "password": "Mot de passe",
+  "newPassword": "Nouveau mot de passe",
+  "hidePassword": "Masquer le mot de passe",
+  "showPassword": "Afficher le mot de passe",
+  "confirmPassword": "Confirmer le mot de passe",
+  "passwordsMatch": "Les mots de passe correspondent.",
+  "passwordsDiffer": "Les mots de passe doivent être identiques.",
+  "passwordRules": "12 à 128 caractères, une majuscule et un chiffre.",
+  "passwordValid": "Les trois règles du mot de passe sont respectées.",
+  "lengthRule": "12 à 128 caractères",
+  "uppercaseRule": "1 majuscule",
+  "digitRule": "1 chiffre",
+  "ruleMet": "{rule}, validé",
+  "@ruleMet": {
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleUnmet": "{rule}, à compléter",
+  "@ruleUnmet": {
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmInformation": "Confirmer la lecture des informations sur Elyrii et les données",
+  "firstName": "Prénom",
+  "lastName": "Nom de famille",
+  "familyName": "Nom",
+  "age": "Âge",
+  "pronouns": "Pronoms",
+  "pronounsHint": "Ex. elle, il, iel (facultatif)",
+  "gender": "Genre",
+  "unspecified": "Non renseigné",
+  "bio": "Quelques mots sur toi",
+  "bioHint": "Présente-toi en quelques mots",
+  "optionalBioHint": "Présente-toi en quelques mots (facultatif)",
+  "optional": "Facultatif",
+  "requiredField": "Obligatoire",
+  "chooseAvatar": "Choisir un avatar",
+  "editAvatar": "Modifier mon avatar",
+  "editProfile": "Modifier mon profil",
+  "settings": "Réglages",
+  "appearance": "Apparence",
+  "dark": "Sombre",
+  "light": "Clair",
+  "system": "Système",
+  "dailyReminder": "Rappel quotidien",
+  "readReminder": "Relire le rappel",
+  "reminderTime": "Heure du rappel",
+  "haptics": "Vibrations",
+  "version": "Version",
+  "aboutElyrii": "À propos d’Elyrii",
+  "dataUse": "Utilisation des données",
+  "diagnostics": "Diagnostic technique",
+  "exportData": "Exporter mes données",
+  "signOut": "Se déconnecter",
+  "deleteAccount": "Supprimer mon compte",
+  "profileLoading": "Chargement du profil…",
+  "journalActions": "Actions de la note",
+  "closeEditor": "Fermer l’éditeur",
+  "chooseMood": "Choisir une humeur",
+  "optionalTitle": "Titre optionnel",
+  "titleHint": "Titre (optionnel)",
+  "yourNote": "Ta note",
+  "writeHere": "Écris ici…",
+  "mood": "Humeur",
+  "minimizeNote": "Réduire la note",
+  "writeJournal": "Écrire dans le journal",
+  "backJournal": "Retour au journal",
+  "searchJournal": "Rechercher dans le journal",
+  "searchNote": "Rechercher une note",
+  "clearSearch": "Effacer la recherche",
+  "keyword": "Mot clé",
+  "search": "Rechercher",
+  "addMood": "Ajouter une humeur",
+  "changePrompt": "Changer la question",
+  "filterMood": "Filtrer les notes {mood}",
+  "@filterMood": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      }
+    }
+  },
+  "moodVerySad": "Très mal",
+  "moodSad": "Mal",
+  "moodNeutral": "Bof",
+  "moodHappy": "Bien",
+  "moodVeryHappy": "Très bien",
+  "noteCount": "{count, plural, =0{0 notes} =1{1 note} other{{count} notes}}",
+  "@noteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchResult": "{notes} pour « {query} »",
+  "@searchResult": {
+    "placeholders": {
+      "notes": {
+        "type": "String"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "loadedNotes": "Parmi les {count} notes chargées.",
+  "@loadedNotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "needText": "Ajoute quelques mots pour enregistrer ta note.",
+  "saving": "Enregistrement…",
+  "draftFailed": "Brouillon non sauvegardé. Réessaie.",
+  "draftSync": "Brouillon sur cet appareil. Réessaie pour le synchroniser.",
+  "saveFailed": "Enregistrement impossible. Réessaie.",
+  "localDraft": "Brouillon sur cet appareil",
+  "unsaved": "Modifications non enregistrées",
+  "autosaved": "Enregistré automatiquement",
+  "loadingNotes": "Chargement des notes…",
+  "week": "Semaine",
+  "month": "Mois",
+  "quarter": "Trimestre",
+  "beforeJoining": "Avant ton arrivée",
+  "dateRange": "{start} au {end}",
+  "@dateRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "chartEntry": "{period}, {value}",
+  "@chartEntry": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "missingMood": "humeur non renseignée",
+  "unknownValue": "donnée inconnue",
+  "meditationMinutes": "{count, plural, =0{0 minutes de méditation} =1{1 minute de méditation} other{{count} minutes de méditation}}",
+  "@meditationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loadingReview": "Chargement du bilan…",
+  "loadingChallenges": "Chargement des défis…",
+  "loadingActivities": "Chargement des activités…",
+  "challengeComplete": "Défi réussi",
+  "gardenFlower": "Fleur : {title} · {date}",
+  "@gardenFlower": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "loadingPrograms": "Chargement de tes programmes…",
+  "programOptions": "Options du programme",
+  "savingProgram": "Enregistrement en cours…",
+  "refreshing": "Actualisation en cours…",
+  "allTopics": "Tout",
+  "connectionTopic": "Créer du lien",
+  "calmTopic": "Retrouver du calme",
+  "sleepTopic": "Préparer le sommeil",
+  "connection": "Lien",
+  "calm": "Calme",
+  "sleep": "Sommeil",
+  "profile": "Profil",
+  "openCalendar": "{date} · Ouvrir le calendrier",
+  "@openCalendar": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "calendar": "Calendrier",
+  "calendarToday": "{date}, aujourd’hui",
+  "@calendarToday": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "streak": "Série",
+  "weeklyFlowers": "Fleurs de la semaine",
+  "mascotAppearance": "Apparence d’Elyrii",
+  "openStreak": "Ouvrir la série",
+  "openFlowers": "Ouvrir les fleurs",
+  "customize": "Personnaliser Elyrii",
+  "unavailable": "Indisponible",
+  "dayCount": "{count, plural, =0{0 jours} =1{1 jour} other{{count} jours}}",
+  "@dayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "flowerCount": "{count, plural, =0{0 fleurs} =1{1 fleur} other{{count} fleurs}}",
+  "@flowerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "days": "jours",
+  "flowers": "fleurs",
+  "openReview": "Humeur et journal, ouvrir le bilan",
+  "savingMood": "Enregistrement de ton humeur…",
+  "helpLine": "Besoin d'aide maintenant · 3114, gratuit, jour et nuit",
+  "checkRitual": "Cocher {name}",
+  "@checkRitual": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "uncheckRitual": "Décocher {name}",
+  "@uncheckRitual": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "startRitual": "Commencer · {name}",
+  "@startRitual": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatRitual": "Refaire · {name}",
+  "@repeatRitual": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "breatheTwo": "Respirer 2 minutes",
+  "recordMoment": "Noter un bon moment",
+  "walkTen": "Marcher 10 minutes",
+  "breathe": "Respirer",
+  "walk": "Marcher",
+  "talkElyrii": "Parler à Elyrii",
+  "breatheShort": "Respirer {minutes} min",
+  "@breatheShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "writeLines": "Écrire 3 lignes",
+  "talk": "En parler",
+  "contactSomeone": "Écrire à un proche",
+  "writeNote": "Écrire une note",
+  "good": "Plutôt bien",
+  "talkItOver": "J’en parle",
+  "doneToday": "Fait aujourd’hui",
+  "markDone": "C’est fait",
+  "anotherIdea": "Une autre idée",
+  "viewMonth": "Voir mon mois",
+  "viewGarden": "Voir mon jardin",
+  "colors": "Couleurs",
+  "accessories": "Accessoires",
+  "decor": "Décor",
+  "velvet": "Velours",
+  "satin": "Satin",
+  "porcelain": "Porcelaine",
+  "restoreAppearance": "Rétablir l’apparence d’origine",
+  "head": "Tête",
+  "face": "Visage",
+  "neck": "Cou",
+  "backSlot": "Dos",
+  "lockedAccessory": "{name}, {count, plural, =0{0 défis} =1{1 défi} other{{count} défis}}",
+  "@lockedAccessory": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedDecor": "{name}, {count} fleurs",
+  "@lockedDecor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "arches": "Arches",
+  "hills": "Collines",
+  "waves": "Vagues",
+  "clearing": "Clairière",
+  "importPhoto": "Importer une photo",
+  "selectAvatar": "Choisir cet avatar",
+  "themeNature": "Elyrii Originel",
+  "themeHalloween": "Automne Cuivré",
+  "themePanda": "Panda Mystique",
+  "themeNoel": "Noël",
+  "themeCosmic": "Astral",
+  "themeOcean": "Océan",
+  "themeZen": "Esprit Zen",
+  "themeSakura": "Sakura Céleste",
+  "accessoryBeret": "Béret sauge",
+  "accessoryBeanie": "Bonnet douillet",
+  "accessoryFlowerCrown": "Couronne de fleurs",
+  "accessoryStarCrown": "Couronne d’étoiles",
+  "accessoryMoonPin": "Broche lunaire",
+  "accessoryGraduateCap": "Chapeau de diplômé",
+  "accessoryLaurelCrown": "Couronne de laurier",
+  "accessoryRoundGlasses": "Lunettes rondes",
+  "accessoryHeadphones": "Casque pastel",
+  "accessorySleepMask": "Masque de repos",
+  "accessoryCheekSparkle": "Éclat céleste",
+  "accessoryCozyScarf": "Écharpe cocon",
+  "accessoryBowTie": "Nœud papillon",
+  "accessoryLeafPendant": "Pendentif feuille",
+  "accessoryMiniBackpack": "Petit sac à dos",
+  "initials": "Mes initiales",
+  "avatarCalmlotus": "Bisou orange",
+  "avatarSoftbreeze": "Clin d’œil crème",
+  "avatarGentlesun": "Sourire bleu",
+  "avatarPeacedove": "Sourire turquoise",
+  "avatarWarmharbor": "Rire aux yeux fermés",
+  "avatarQuietsky": "Yeux en cœur",
+  "avatarKindfern": "Visage paisible",
+  "avatarMellowbloom": "Bisou aux yeux plissés",
+  "closeSession": "Fermer la séance",
+  "mute": "Couper le son",
+  "unmute": "Activer le son",
+  "showSummary": "Voir le résumé",
+  "sessionSummary": "Résumé de la séance",
+  "leaveSession": "Quitter la séance ?",
+  "resume": "Reprendre",
+  "pause": "Mettre en pause",
+  "progress": "Progression de la séance",
+  "mascotOutfit": "Elyrii avec ta tenue",
+  "closePreview": "Fermer l'aperçu",
+  "startPractice": "Démarrer {practice} · {minutes} min",
+  "@startPractice": {
+    "placeholders": {
+      "practice": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "startMinutes": "Démarrer · {minutes} min",
+  "@startMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "beginMinutes": "Commencer · {minutes} min",
+  "@beginMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "finished": "Séance terminée",
+  "paused": "En pause",
+  "observe": "Observe",
+  "breath": "Ton souffle",
+  "freeBreathing": "Souffle libre",
+  "inhale": "Inspire",
+  "hold": "Retiens",
+  "exhale": "Expire",
+  "breathPause": "Pause",
+  "finishSession": "Terminer la séance",
+  "remaining": "{time} restantes",
+  "@remaining": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "remainingCycles": "{time} restantes · cycle {index} sur {total}",
+  "@remainingCycles": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceCoherence": "Cohérence cardiaque",
+  "practiceFacile": "Découverte",
+  "practiceCarree": "Respiration carrée",
+  "practiceMindfulBreathing": "Souffle conscient",
+  "practiceBodyScan": "Scan corporel",
+  "practiceRelaxation478": "Relaxation 4-7-8",
+  "practiceDiaphragmatique": "Respiration ventrale",
+  "practiceUjjayi": "Respiration Ujjayi",
+  "practiceExpirationlongue": "Expiration longue",
+  "guideSitTitle": "Prendre place",
+  "guideSitInstruction": "Assieds-toi comme tu es à l’aise. Sens les points de contact avec le siège et le sol. Tu peux garder les yeux ouverts.",
+  "guideFindBreathTitle": "Trouver le souffle",
+  "guideFindBreathInstruction": "Observe où tu ressens le mieux la respiration : le nez, la poitrine ou le ventre. Laisse le souffle garder son rythme naturel.",
+  "guideFollowBreathTitle": "Rester avec lui",
+  "guideFollowBreathInstruction": "Suis une inspiration, puis une expiration. Tu n’as rien à réussir. Observe simplement les sensations qui changent.",
+  "guideReturnToBreathTitle": "Revenir doucement",
+  "guideReturnToBreathInstruction": "Si ton attention s’éloigne, remarque-le sans te juger. Reviens à la prochaine respiration.",
+  "guideFinishBreathingTitle": "Terminer",
+  "guideFinishBreathingInstruction": "Élargis ton attention à la pièce. Sens tes appuis et prends le temps de reprendre ton activité.",
+  "guideSettleTitle": "S’installer",
+  "guideSettleInstruction": "Assieds-toi ou allonge-toi confortablement. Observe les zones du corps soutenues par le siège ou le sol.",
+  "guideLegsTitle": "Pieds et jambes",
+  "guideLegsInstruction": "Porte ton attention aux pieds, puis aux jambes. Note la température, les contacts ou l’absence de sensation.",
+  "guideBellyTitle": "Bassin et ventre",
+  "guideBellyInstruction": "Observe le bassin, le ventre et le bas du dos. Laisse la respiration être naturelle.",
+  "guideChestTitle": "Poitrine et dos",
+  "guideChestInstruction": "Remarque les sensations dans la poitrine et le dos. Tu peux rester avec une zone confortable si tu le préfères.",
+  "guideHandsTitle": "Mains et épaules",
+  "guideHandsInstruction": "Déplace ton attention vers les mains, les bras, puis les épaules. Accueille ce que tu remarques.",
+  "guideFaceTitle": "Visage et corps entier",
+  "guideFaceInstruction": "Observe la mâchoire et le visage, puis le corps dans son ensemble. Il n’est pas nécessaire de ressentir quelque chose de particulier.",
+  "guideFinishScanTitle": "Revenir",
+  "guideFinishScanInstruction": "Sens tes appuis. Bouge doucement les doigts et prends le temps de retrouver la pièce.",
+  "guideGroundTitle": "Trouver ses appuis",
+  "guideGroundInstruction": "Assieds-toi confortablement. Remarque tes points de contact. Tu peux laisser les yeux ouverts.",
+  "guideListenTitle": "Écouter autour de soi",
+  "guideListenInstruction": "Laisse les sons venir à toi. Observe les sons proches, puis ceux qui semblent plus lointains.",
+  "guideTrackSoundTitle": "Observer leur passage",
+  "guideTrackSoundInstruction": "Remarque un son qui apparaît, change, puis s’éloigne. Il n’est pas nécessaire d’en chercher la cause.",
+  "guideListenAgainTitle": "Revenir à l’écoute",
+  "guideListenAgainInstruction": "Quand une pensée t’emporte, remarque-la simplement. Reviens aux sons, ou aux appuis du corps si c’est plus agréable.",
+  "guideFinishListeningTitle": "Clore la pause",
+  "guideFinishListeningInstruction": "Sens à nouveau tes appuis. Regarde autour de toi et reprends doucement ton activité.",
+  "guideRestTitle": "Se poser",
+  "guideRestInstruction": "Trouve une posture confortable. Remarque le souffle et les appuis, sans les modifier.",
+  "guideKindSelfTitle": "Pour soi",
+  "guideKindSelfInstruction": "Répète intérieurement, à ton rythme : « Que je sois en sécurité. Que je trouve un peu de paix. Que je prenne soin de moi. »",
+  "guideKindOtherTitle": "Pour une personne",
+  "guideKindOtherInstruction": "Pense à quelqu’un avec qui tu te sens à l’aise. Si tu le souhaites, adresse-lui les mêmes souhaits.",
+  "guideAllowTitle": "Sans obligation",
+  "guideAllowInstruction": "Il n’y a pas d’émotion à produire. Tu peux rester avec des mots simples ou revenir au souffle.",
+  "guideFinishKindnessTitle": "Terminer",
+  "guideFinishKindnessInstruction": "Garde un souhait qui te parle. Sens les points de contact et retrouve doucement la pièce.",
+  "guideAnchorTitle": "S’ancrer",
+  "guideAnchorInstruction": "Sens les pieds ou les points de contact. Choisis une difficulté légère du quotidien, ou reste simplement avec ce que tu ressens.",
+  "guideRecognizeTitle": "Reconnaître",
+  "guideRecognizeInstruction": "Tu peux te dire : « Ce moment est difficile pour moi. » Remarque ce qui est présent, sans te demander de le résoudre maintenant.",
+  "guideHumanTitle": "Se sentir humain",
+  "guideHumanInstruction": "Rappelle-toi que les difficultés font partie de l’expérience humaine. D’autres personnes vivent aussi des moments imparfaits.",
+  "guideSupportTitle": "S’offrir du soutien",
+  "guideSupportInstruction": "Demande-toi : « De quoi ai-je besoin maintenant ? » Adresse-toi une phrase simple, comme tu le ferais pour une personne proche.",
+  "guideFinishSupportTitle": "Revenir",
+  "guideFinishSupportInstruction": "Sens tes appuis et regarde autour de toi. Tu peux emporter cette phrase de soutien dans la suite de ta journée.",
+  "signIn": "Se connecter",
+  "guest": "Explorer sans compte",
+  "tryDemo": "Essayer la démo",
+  "withProvider": "Continuer avec {name}",
+  "@withProvider": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "register": "Créer mon compte",
+  "changePassword": "Modifier mon mot de passe",
+  "receiveCode": "Recevoir le code",
+  "backToLogin": "Retour à la connexion",
+  "resetPassword": "Réinitialiser le mot de passe",
+  "setup": "Configurer Elyrii",
+  "checkEmail": "Vérifie ton email",
+  "accountInfo": "Avec ou sans compte",
+  "understood": "Compris",
+  "logoutTitle": "Se déconnecter ?",
+  "exportUnavailable": "Export indisponible",
+  "diagnosticsUnavailable": "Diagnostic indisponible",
+  "deleteFailed": "Suppression impossible",
+  "exportTechnical": "Exporter un diagnostic technique",
+  "exportFirst": "Exporter d'abord",
+  "export": "Exporter les données",
+  "delete": "Supprimer",
+  "yourGoal": "Ton objectif",
+  "howFeeling": "Comment te sens-tu ?",
+  "writingIdeas": "Idées pour écrire",
+  "thisNote": "Cette note",
+  "deleteNoteTitle": "Supprimer cette note ?",
+  "journalData": "Données du journal",
+  "whichMonth": "Quel mois ?",
+  "allMonths": "Tous les mois",
+  "discard": "Abandonner les modifications",
+  "keepDraft": "Garder le brouillon",
+  "edit": "Modifier",
+  "privacy": "Confidentialité",
+  "deleteNote": "Supprimer la note",
+  "exportJournal": "Exporter le journal",
+  "refreshCatalogue": "Actualiser le catalogue",
+  "clearFilter": "Enlever le filtre",
+  "viewChallenges": "Voir les défis",
+  "myChallenges": "Mes défis",
+  "talkOptional": "Parler à Elyrii · facultatif",
+  "openJournal": "Ouvrir mon Journal",
+  "continueAction": "Continuer",
+  "begin": "Commencer",
+  "completeStep": "Terminer l’étape",
+  "openStep": "Ouvrir cette étape",
+  "changeProgram": "Changer de programme",
+  "programSteps": "Les étapes du programme",
+  "programStep": "L’étape du programme",
+  "confirmChange": "Confirmer le changement",
+  "keepProgram": "Garder mon programme",
+  "programChosen": "Programme déjà choisi",
+  "selectProgram": "Choisir ce programme",
+  "selectAndStart": "Choisir et commencer · {minutes} min",
+  "@selectAndStart": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "openMeditation": "Ouvrir Méditer",
+  "continueLater": "Continuer plus tard",
+  "helpNow": "Besoin d’aide maintenant ?",
+  "callSupport": "Appeler le 3114",
+  "callEmergency": "Appeler les urgences · 112",
+  "reportSent": "Signalement envoyé à la modération.",
+  "dangerous": "Conseil dangereux",
+  "inaccurate": "Information inexacte",
+  "offensive": "Contenu offensant",
+  "privateData": "Atteinte à la confidentialité",
+  "other": "Autre problème",
+  "daySuggestion": "Ma journée",
+  "dayMessage": "J’aimerais parler de ma journée",
+  "calmSuggestion": "Retrouver mon calme",
+  "calmMessage": "Aide-moi à retrouver mon calme",
+  "crisisMessage": "On dirait que tu traverses un moment difficile. Tu n'es pas seul(e).",
+  "validateChallenge": "Valider le défi",
+  "breatheChallenge": "Respirer · 2 min",
+  "importHistory": "Récupérer mon ancien historique",
+  "reread": "Relire cette note",
+  "retry": "Réessayer",
+  "freeWriting": "Écriture libre",
+  "messageCount": "{count, plural, =0{0 messages} =1{1 message} other{{count} messages}}",
+  "@messageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "resumeSession": "Reprendre la séance",
+  "interrupt": "Interrompre",
+  "emergencyIntro": "Ces services peuvent t’écouter et t’orienter.",
+  "emergencyChoose": "Choisis un contact pour ouvrir l’appel.",
+  "supportDetails": "Écoute et accompagnement, 24h/24, gratuit",
+  "youthDetails": "0 800 235 236 · gratuit, anonyme",
+  "listeningDetails": "09 72 39 40 50 · écoute de jour comme de nuit",
+  "emergencyDetails": "Appelle le 15 (SAMU) ou le 112",
+  "man": "Homme",
+  "woman": "Femme",
+  "nonbinary": "Non binaire",
+  "otherGender": "Autre",
+  "notDisclosed": "Je préfère ne pas le dire",
+  "stressGoal": "Gérer mon stress",
+  "sleepGoal": "Améliorer mon sommeil",
+  "mindfulnessGoal": "Être plus attentif au moment présent",
+  "confidenceGoal": "Développer ma confiance",
+  "selfCareGoal": "Prendre soin de moi",
+  "calmGoal": "Retrouver du calme",
+  "setupAbout": "Faisons connaissance",
+  "setupMood": "Ton humeur du moment",
+  "setupLook": "L’apparence d’Elyrii",
+  "reminders": "Rappels et vibrations",
+  "about": "À propos",
+  "account": "Compte",
+  "reloadSettings": "Recharger les paramètres",
+  "replyPending": "En attente de réponse…",
+  "noReply": "Réponse non reçue",
+  "conversationOpened": "Nouvelle conversation ouverte.",
+  "olderMessages": "Messages précédents",
+  "loading": "Chargement…",
+  "verificationLink": "Si ton compte attend une confirmation, tu recevras un nouveau lien par email.",
+  "programComplete": "Programme terminé",
+  "programPaused": "Ton programme est en pause",
+  "programProgress": "Étape {index} sur {total}",
+  "@programProgress": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "challengeAdded": "Défi ajouté.",
+  "proposalRemoved": "La proposition a été retirée.",
+  "changeFailed": "Le changement n’a pas été enregistré. Réessaie."
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/config/api_config.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -34,12 +35,12 @@ class _AiReportSheetState extends State<AiReportSheet> {
     _ownerRevision ??= context.read<ApiClient>().sessionGeneration;
   }
 
-  static const reasons = {
-    'DANGEROUS': 'Conseil dangereux',
-    'INACCURATE': 'Information inexacte',
-    'OFFENSIVE': 'Contenu offensant',
-    'PRIVACY': 'Atteinte à la confidentialité',
-    'OTHER': 'Autre problème',
+  Map<String, String> get reasons => {
+    'DANGEROUS': context.l10n.dangerous,
+    'INACCURATE': context.l10n.inaccurate,
+    'OFFENSIVE': context.l10n.offensive,
+    'PRIVACY': context.l10n.privateData,
+    'OTHER': context.l10n.other,
   };
   Future<void> _send() async {
     if (_sending) return;
@@ -85,16 +86,13 @@ class _AiReportSheetState extends State<AiReportSheet> {
 
   @override
   Widget build(BuildContext context) => AppSheetPanel(
-    title: 'Signaler une réponse IA',
+    title: context.l10n.reportTitle,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_sent)
-          Semantics(
-            liveRegion: true,
-            child: const Text('Signalement envoyé à la modération.'),
-          )
+          Semantics(liveRegion: true, child: Text(context.l10n.reportSent))
         else ...[
           const Text(
             'La réponse sélectionnée et le motif seront transmis à la modération. Pour une urgence, utilise « Aide d’urgence ».',
@@ -132,7 +130,7 @@ class _AiReportSheetState extends State<AiReportSheet> {
             ),
           const SizedBox(height: AppDimensions.spacing16),
           LiquidGlassButton(
-            label: 'Envoyer le signalement',
+            label: context.l10n.sendReport,
             isLoading: _sending,
             onPressed: _sending ? null : _send,
           ),

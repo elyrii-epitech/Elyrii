@@ -137,7 +137,10 @@ class AppColors {
   static const Color meditationOrange = Color(0xFFB95B2C);
   static const Color meditationPlay = Color(0xFF126C7D);
   static Color meditationCount(bool dark) =>
-      dark ? tealDark : const Color(0xFF0E7A9E);
+      dark ? tealDark : const Color(0xFF064563);
+
+  static Color meditationAction(bool dark) =>
+      dark ? primaryLight : const Color(0xFF382772);
 
   static const Color scaffoldLight = backgroundLight;
   static const Color scaffoldDark = backgroundDark;

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/content/account_information.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -76,7 +77,7 @@ class _RegisterPageState extends State<RegisterPage> {
     if (auth.status == AuthStatus.awaitingVerification) {
       await showArrivalInfo(
         context,
-        'Vérifie ton email',
+        context.l10n.checkEmail,
         'Ouvre l’email de confirmation pour activer ton compte, puis connecte-toi.',
       );
       if (!mounted) return;
@@ -100,7 +101,7 @@ class _RegisterPageState extends State<RegisterPage> {
       onBack: () => context.go(AppRoutes.login),
       onInfo: () => showArrivalInfo(
         context,
-        'Avec ou sans compte',
+        context.l10n.accountInfo,
         'Connecte-toi ou essaie la démo sans créer de compte.',
       ),
       child: AutofillGroup(
@@ -114,7 +115,7 @@ class _RegisterPageState extends State<RegisterPage> {
             children: [
               ArrivalField(
                 controller: _name,
-                label: 'Prénom',
+                label: context.l10n.firstName,
                 icon: Icons.person_outline_rounded,
                 enabled: !busy,
                 autofillHints: const [AutofillHints.givenName],
@@ -126,7 +127,7 @@ class _RegisterPageState extends State<RegisterPage> {
               if (!widget.optionalLastName) ...[
                 ArrivalField(
                   controller: _lastName,
-                  label: 'Nom de famille',
+                  label: context.l10n.lastName,
                   icon: Icons.badge_outlined,
                   enabled: !busy,
                   autofillHints: const [AutofillHints.familyName],
@@ -138,7 +139,7 @@ class _RegisterPageState extends State<RegisterPage> {
               ],
               ArrivalField(
                 controller: _email,
-                label: 'Email',
+                label: context.l10n.email,
                 icon: Icons.mail_outline_rounded,
                 enabled: !busy,
                 autofillHints: const [AutofillHints.email],
@@ -152,7 +153,7 @@ class _RegisterPageState extends State<RegisterPage> {
               NewPasswordFields(
                 password: _password,
                 confirmation: _confirmation,
-                label: 'Mot de passe',
+                label: context.l10n.password,
                 enabled: !busy,
                 onSubmit: _register,
               ),
@@ -163,7 +164,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   Checkbox(
                     value: _consent,
                     shape: const CircleBorder(),
-                    semanticLabel: 'Confirmer la lecture des informations sur Elyrii et les données',
+                    semanticLabel: context.l10n.confirmInformation,
                     onChanged: busy
                         ? null
                         : (value) => setState(() {
@@ -184,7 +185,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         TextButton(
                           onPressed: () => showArrivalInfo(
                             context,
-                            AccountInformation.serviceTitle,
+                            context.l10n.aboutElyrii,
                             AccountInformation.service,
                             document: AccountInformation.termsUrl,
                           ),
@@ -199,7 +200,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         TextButton(
                           onPressed: () => showArrivalInfo(
                             context,
-                            AccountInformation.dataTitle,
+                            context.l10n.dataUse,
                             AccountInformation.data,
                             document: AccountInformation.privacyUrl,
                           ),
@@ -212,7 +213,7 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               ArrivalFeedback(_message),
               ArrivalButton(
-                label: 'Créer mon compte',
+                label: context.l10n.register,
                 busy: busy,
                 onPressed: _register,
               ),
@@ -229,7 +230,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   TextButton(
                     onPressed: busy ? null : () => context.go(AppRoutes.login),
-                    child: const Text('Se connecter'),
+                    child: Text(context.l10n.signIn),
                   ),
                 ],
               ),

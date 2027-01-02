@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../accessible_action.dart';
 import '../../glass/elyrii_glass_surface.dart';
+import '../../localization/localization.dart';
 import '../../theme/app_dimensions.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_colors.dart';
@@ -52,7 +53,7 @@ class LiquidGlassButton extends StatelessWidget {
     final radius = BorderRadius.circular(AppDimensions.radius12);
     return AccessibleAction(
       label: label,
-      value: isLoading ? 'En cours' : null,
+      value: isLoading ? context.l10n.working : null,
       liveRegion: isLoading,
       excludeChildSemantics: true,
       onPressed: isLoading ? null : onPressed,

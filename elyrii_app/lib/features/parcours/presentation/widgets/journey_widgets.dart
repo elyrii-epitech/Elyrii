@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -146,7 +147,7 @@ class JourneyFeedback extends StatelessWidget {
   Widget build(BuildContext context) {
     if (loading || writing) {
       return SectionStatus.loading(
-        writing ? 'Enregistrement en cours…' : 'Actualisation en cours…',
+        writing ? context.l10n.savingProgram : context.l10n.refreshing,
       );
     }
     if (error != null) return SectionStatus.retry(error!, onRetry: onRetry);
@@ -319,7 +320,7 @@ class JourneyStepList extends StatelessWidget {
           if (completedCount == null) JourneyNote(step.instructions),
           if (current && !paused && onCurrent != null)
             JourneyButton(
-              label: 'Ouvrir cette étape',
+              label: context.l10n.openStep,
               primary: false,
               onPressed: onCurrent,
             ),

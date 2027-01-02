@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/haptics/elyrii_haptics.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -26,7 +27,7 @@ class ChatHistorySheet extends StatelessWidget {
       AppSheetRoute<void>(
         reduced: MediaQuery.disableAnimationsOf(context),
         builder: (context) => AppSheetPanel(
-          title: 'Historique',
+          title: context.l10n.history,
           scrollable: false,
           child: SizedBox(
             height: MediaQuery.sizeOf(context).height * .7,
@@ -52,11 +53,9 @@ class ChatHistorySheet extends StatelessWidget {
             if (provider.loadingSession || provider.loadingHistory)
               SliverToBoxAdapter(
                 child: MediaQuery.disableAnimationsOf(context)
-                    ? const SectionStatus.loading(
-                        'Chargement de la conversation…',
-                      )
-                    : const LinearProgressIndicator(
-                        semanticsLabel: 'Chargement de la conversation…',
+                    ? SectionStatus.loading(context.l10n.conversationLoading)
+                    : LinearProgressIndicator(
+                        semanticsLabel: context.l10n.conversationLoading,
                       ),
               ),
             if (sessions.isNotEmpty)
@@ -105,7 +104,7 @@ class ChatHistorySheet extends StatelessWidget {
               SliverToBoxAdapter(
                 child: TextButton.icon(
                   icon: const Icon(Icons.download_rounded),
-                  label: const Text('Récupérer mon ancien historique'),
+                  label: Text(context.l10n.importHistory),
                   onPressed: () => _importLegacy(context, provider),
                 ),
               ),
@@ -202,18 +201,19 @@ class ChatHistorySheet extends StatelessWidget {
     required bool isDark,
   }) {
     final title = session.messageCount == 0
-        ? 'Conversation vide'
+        ? context.l10n.emptyConversation
         : session.title;
     final subtitle = AppDates.chatDay(
       session.updatedAt,
       DateTime.now(),
       history: true,
+      strings: context.l10n,
     );
 
     return Semantics(
       button: true,
       selected: isActive,
-      label: 'Conversation $title, $subtitle',
+      label: context.l10n.conversation(title, subtitle),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -265,7 +265,7 @@ class ChatHistorySheet extends StatelessWidget {
                         ),
                         const SizedBox(height: AppDimensions.spacing2),
                         Text(
-                          '$subtitle · ${session.messageCount} messages',
+                          '$subtitle · ${context.l10n.messageCount(session.messageCount)}',
                           style: AppTextStyles.bodySmall(
                             color: context.textTertiary,
                           ),
@@ -279,7 +279,7 @@ class ChatHistorySheet extends StatelessWidget {
                       size: 20,
                       color: context.textTertiary,
                     ),
-                    tooltip: 'Supprimer la conversation',
+                    tooltip: context.l10n.deleteConversation,
                     onPressed: () =>
                         _confirmDelete(context, provider, session.id),
                   ),

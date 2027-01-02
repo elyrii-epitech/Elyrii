@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../core/content/account_information.dart';
 import '../../../core/services/daily_reminder.dart';
 import '../../../core/design_system/haptics/elyrii_haptics.dart';
+import '../../../core/localization/localization.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -50,8 +51,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final selected = await showTimePicker(
       context: context,
       initialTime: _scheduled ?? DailyReminder.defaultTime,
-      helpText: 'Heure du rappel',
-      confirmText: 'Enregistrer',
+      helpText: context.l10n.reminderTime,
+      confirmText: context.l10n.save,
     );
     if (!mounted ||
         auth.sessionRevision != session ||
@@ -132,7 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _logout() async {
     final logout = await profileSheet<bool>(
       context,
-      'Se déconnecter ?',
+      context.l10n.logoutTitle,
       Builder(
         builder: (sheet) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,14 +144,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: AppDimensions.spacing16),
             ProfileButton(
-              label: 'Se déconnecter',
+              label: sheet.l10n.signOut,
               danger: true,
               onPressed: () => Navigator.pop(sheet, true),
             ),
             const SizedBox(height: AppDimensions.spacing8),
             TextButton(
               onPressed: () => Navigator.pop(sheet, false),
-              child: const Text('Annuler'),
+              child: Text(sheet.l10n.cancel),
             ),
           ],
         ),
@@ -167,7 +168,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final settings = user.settings;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PushedPage(
-      title: 'Réglages',
+      title: context.l10n.settings,
       scene: Landscape.stones,
       children: [
         if (user.error != null)
@@ -183,19 +184,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 TextButton(
                   onPressed: user.isLoading ? null : user.loadSettings,
-                  child: const Text('Recharger les paramètres'),
+                  child: Text(context.l10n.reloadSettings),
                 ),
               ],
             ),
           ),
         ProfileSection(
-          title: 'Apparence',
+          title: context.l10n.appearance,
           child: ProfileCard(
             child: ProfileSegments<String>(
-              options: const {
-                'DARK': 'Sombre',
-                'LIGHT': 'Clair',
-                'SYSTEM': 'Système',
+              options: {
+                'DARK': context.l10n.dark,
+                'LIGHT': context.l10n.light,
+                'SYSTEM': context.l10n.system,
               },
               selected: settings?.themeMode ?? 'SYSTEM',
               onChanged: settings == null
@@ -205,7 +206,20 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         ProfileSection(
-          title: 'Rappels et vibrations',
+          title: context.l10n.languageTitle,
+          footer: context.l10n.languageDetail,
+          child: ProfileCard(
+            child: ProfileSegments<String>(
+              options: {'fr': context.l10n.french, 'en': context.l10n.english},
+              selected: appLocale(settings?.language).languageCode,
+              onChanged: settings == null
+                  ? null
+                  : (value) => user.updateSettings(language: value),
+            ),
+          ),
+        ),
+        ProfileSection(
+          title: context.l10n.reminders,
           footer: DailyReminder.supported
               ? 'Le rappel est silencieux et reste sur cet appareil.'
               : null,
@@ -213,14 +227,14 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               if (DailyReminder.supported)
                 ProfileRow(
-                  title: 'Rappel quotidien',
+                  title: context.l10n.dailyReminder,
                   icon: Icons.notifications_none_rounded,
                   color: AppColors.teal(dark),
                   trailing: _reminderReady == null
                       ? const CupertinoActivityIndicator()
                       : _reminderReady == false
                       ? IconButton(
-                          tooltip: 'Relire le rappel',
+                          tooltip: context.l10n.readReminder,
                           onPressed: _loadReminder,
                           icon: const Icon(Icons.refresh_rounded),
                         )
@@ -231,14 +245,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               if (DailyReminder.supported && _scheduled != null)
                 ProfileRow(
-                  title: 'Heure du rappel',
+                  title: context.l10n.reminderTime,
                   value: _scheduled!.format(context),
                   icon: Icons.schedule_rounded,
                   color: AppColors.teal(dark),
                   onTap: _savingReminder ? null : _chooseTime,
                 ),
               ProfileRow(
-                title: 'Vibrations',
+                title: context.l10n.haptics,
                 icon: Icons.vibration_rounded,
                 color: AppColors.pink(dark),
                 trailing: ProfileToggle(
@@ -256,45 +270,45 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         ProfileSection(
-          title: 'À propos',
+          title: context.l10n.about,
           child: ProfileGroup(
             children: [
               ProfileRow(
-                title: 'Version',
+                title: context.l10n.version,
                 icon: Icons.info_rounded,
                 color: AppColors.violet(dark),
                 value: _version,
               ),
               ProfileRow(
-                title: AccountInformation.serviceTitle,
+                title: context.l10n.aboutElyrii,
                 icon: Icons.description_rounded,
                 color: AppColors.violet(dark),
                 onTap: () => showProfileInfo(
                   context,
-                  AccountInformation.serviceTitle,
+                  context.l10n.aboutElyrii,
                   AccountInformation.service,
                   document: AccountInformation.termsUrl,
                 ),
               ),
               ProfileRow(
-                title: AccountInformation.dataTitle,
+                title: context.l10n.dataUse,
                 icon: Icons.policy_rounded,
                 color: AppColors.violet(dark),
                 onTap: () => showProfileInfo(
                   context,
-                  AccountInformation.dataTitle,
+                  context.l10n.dataUse,
                   AccountInformation.data,
                   document: AccountInformation.privacyUrl,
                 ),
               ),
               ProfileRow(
-                title: 'Diagnostic technique',
+                title: context.l10n.diagnostics,
                 icon: Icons.monitor_heart_rounded,
                 color: AppColors.orange(dark),
                 onTap: () async {
                   final export = await profileSheet<bool>(
                     context,
-                    'Diagnostic technique',
+                    context.l10n.diagnostics,
                     Builder(
                       builder: (sheet) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,7 +316,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ProfileGroup(
                             children: [
                               ProfileRow(
-                                title: 'Version',
+                                title: sheet.l10n.version,
                                 icon: Icons.info_rounded,
                                 color: AppColors.violet(dark),
                                 value: _version,
@@ -318,7 +332,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           const SizedBox(height: AppDimensions.spacing16),
                           ProfileButton(
-                            label: 'Exporter un diagnostic technique',
+                            label: sheet.l10n.exportTechnical,
                             onPressed: () => Navigator.pop(sheet, true),
                           ),
                         ],
@@ -334,11 +348,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         ProfileSection(
-          title: 'Compte',
+          title: context.l10n.account,
           child: ProfileGroup(
             children: [
               ProfileRow(
-                title: 'Exporter mes données',
+                title: context.l10n.exportData,
                 icon: Icons.download_rounded,
                 color: AppColors.green(dark),
                 onTap: _exporting ? null : _export,
@@ -347,7 +361,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     : null,
               ),
               ProfileRow(
-                title: 'Se déconnecter',
+                title: context.l10n.signOut,
                 icon: Icons.logout_rounded,
                 color: AppColors.profileDanger(dark),
                 destructive: true,
@@ -359,7 +373,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ProfileGroup(
           children: [
             ProfileRow(
-              title: 'Supprimer mon compte',
+              title: context.l10n.deleteAccount,
               icon: Icons.delete_rounded,
               color: AppColors.pink(dark),
               destructive: true,

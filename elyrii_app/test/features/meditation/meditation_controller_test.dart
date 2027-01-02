@@ -1,3 +1,4 @@
+import 'package:elyrii_app/features/meditation/domain/models/meditation_exercise.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:elyrii_app/features/meditation/domain/models/breath_phase.dart';
 import 'package:elyrii_app/features/meditation/domain/models/meditation_exercises.dart';
@@ -235,7 +236,7 @@ void main() {
         controller.setExercise(exercise);
         controller.setDuration(7);
         await controller.startSession();
-        expect(controller.currentGuidanceStep.title, 'S’installer');
+        expect(controller.currentGuidanceStep, MeditationStep.settle);
         for (var i = 0; i < 100; i++) {
           controller.tick();
         }

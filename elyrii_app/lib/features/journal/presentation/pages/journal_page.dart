@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/router/app_shell.dart';
 import '../../../../core/localization/app_dates.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -211,7 +212,7 @@ class _JournalPageState extends State<JournalPage> {
 
   Widget _status(JournalProvider provider) {
     if (provider.loadingMore || provider.isLoading) {
-      return const SectionStatus.loading('Chargement des notes…');
+      return SectionStatus.loading(context.l10n.loadingNotes);
     }
     return SectionStatus.retry(
       provider.error!,
@@ -308,7 +309,7 @@ class _TopBar extends StatelessWidget {
     title: 'Journal',
     trailing: GlassBarButton(
       icon: Symbols.search_rounded,
-      tooltip: 'Rechercher dans le journal',
+      tooltip: context.l10n.searchJournal,
       onPressed: onSearch,
     ),
   );
@@ -368,7 +369,7 @@ class _Composer extends StatelessWidget {
                   runSpacing: AppDimensions.spacing8,
                   children: [
                     IconButton(
-                      tooltip: 'Ajouter une humeur',
+                      tooltip: context.l10n.addMood,
                       onPressed: onMood,
                       constraints: const BoxConstraints.tightFor(
                         width: AppDimensions.controlSize,
@@ -389,7 +390,7 @@ class _Composer extends StatelessWidget {
                         Symbols.edit_rounded,
                         size: AppDimensions.iconSm,
                       ),
-                      label: const Text('Écrire'),
+                      label: Text(context.l10n.write),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, AppDimensions.controlSize),
                         padding: const EdgeInsets.symmetric(
@@ -494,7 +495,7 @@ class _OptionalInspiration extends StatelessWidget {
           ),
           if (onNextQuestion != null)
             IconButton(
-              tooltip: 'Changer la question',
+              tooltip: context.l10n.changePrompt,
               onPressed: onNextQuestion,
               constraints: const BoxConstraints.tightFor(
                 width: AppDimensions.controlSize,
@@ -712,7 +713,7 @@ class _Memory extends StatelessWidget {
                 Symbols.arrow_forward_rounded,
                 size: AppDimensions.iconSm,
               ),
-              label: const Text('Relire cette note'),
+              label: Text(context.l10n.reread),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 foregroundColor: AppColors.primaryText(dark),

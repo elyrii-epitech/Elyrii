@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/config/mascot_themes.dart';
 import '../../../../core/constants/avatar_options.dart';
 import '../../../../core/constants/profile_option_labels.dart';
+import '../../../../core/localization/localization.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
@@ -19,6 +20,7 @@ import '../../../../routes/app_routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/widgets/arrival_widgets.dart';
 import '../../../dashboard/data/accueil_activities.dart';
+import '../../../dashboard/presentation/appearance_labels.dart';
 import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../mascot/data/models/mascot_appearance.dart';
 import '../../../mascot/data/models/mascot_model.dart';
@@ -28,15 +30,21 @@ import '../../../settings/providers/settings_provider.dart';
 import '../widgets/profile_controls.dart';
 
 enum _Step {
-  about('Faisons connaissance', 'Ton profil', Icons.person_outline_rounded),
-  goal('Ton objectif', 'Choisis un objectif', Icons.favorite_outline_rounded),
-  mood('Ton humeur du moment', 'Ton humeur', Icons.mood_rounded),
-  look('L’apparence d’Elyrii', 'Décor et tenue', Icons.checkroom_rounded);
+  about('Ton profil', Icons.person_outline_rounded),
+  goal('Choisis un objectif', Icons.favorite_outline_rounded),
+  mood('Ton humeur', Icons.mood_rounded),
+  look('Décor et tenue', Icons.checkroom_rounded);
 
-  final String title;
   final String detail;
   final IconData icon;
-  const _Step(this.title, this.detail, this.icon);
+  const _Step(this.detail, this.icon);
+
+  String title(BuildContext context) => switch (this) {
+    _Step.about => context.l10n.setupAbout,
+    _Step.goal => context.l10n.yourGoal,
+    _Step.mood => context.l10n.setupMood,
+    _Step.look => context.l10n.setupLook,
+  };
 }
 
 class ProfileSetupPage extends StatefulWidget {
@@ -296,7 +304,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               child: TextButton.icon(
                 onPressed: () => showArrivalSteps(context),
                 icon: Icon(_step.icon, size: AppDimensions.iconSm),
-                label: Text(_step.title),
+                label: Text(_step.title(context)),
               ),
             ),
             const SizedBox(height: AppDimensions.spacing12),
@@ -340,7 +348,9 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ArrivalFeedback(_error),
             const SizedBox(height: AppDimensions.spacing16),
             ArrivalButton(
-              label: _step == _Step.look ? 'Commencer' : 'Continuer',
+              label: _step == _Step.look
+                  ? context.l10n.begin
+                  : context.l10n.continueAction,
               icon: Icons.arrow_forward_rounded,
               busy: _busy,
               onPressed: _next,
@@ -459,7 +469,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             IconButton(
-              tooltip: 'Choisir un avatar',
+              tooltip: context.l10n.chooseAvatar,
               onPressed: _busy ? null : _pickAvatar,
               icon: UserAvatar(
                 pfp: _pfp,
@@ -470,7 +480,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             ),
             TextButton(
               onPressed: _busy ? null : _pickAvatar,
-              child: const Text('Choisir un avatar'),
+              child: Text(context.l10n.chooseAvatar),
             ),
           ],
         ),
@@ -480,12 +490,17 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _aboutField('Nom', _lastName, hint: 'Facultatif', maxLength: 80),
+              _aboutField(
+                context.l10n.familyName,
+                _lastName,
+                hint: context.l10n.optional,
+                maxLength: 80,
+              ),
               const Divider(height: AppDimensions.profileHairline),
               _aboutField(
-                'Âge',
+                context.l10n.age,
                 _age,
-                hint: 'Facultatif',
+                hint: context.l10n.optional,
                 numeric: true,
                 validator: (text) {
                   final trimmed = text?.trim() ?? '';
@@ -498,9 +513,9 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               ),
               const Divider(height: AppDimensions.profileHairline),
               _aboutField(
-                'Pronoms',
+                context.l10n.pronouns,
                 _pronouns,
-                hint: 'Ex. elle, il, iel (facultatif)',
+                hint: context.l10n.pronounsHint,
                 maxLength: 80,
               ),
               const Divider(height: AppDimensions.profileHairline),
@@ -514,7 +529,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                   children: [
                     ExcludeSemantics(
                       child: Text(
-                        'Genre',
+                        context.l10n.gender,
                         style: AppTextStyles.titleSmall(
                           color: context.textPrimary,
                         ),
@@ -522,24 +537,27 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                     ),
                     const SizedBox(height: AppDimensions.spacing4),
                     Semantics(
-                      label: 'Genre',
+                      label: context.l10n.gender,
                       child: DropdownButtonFormField<String>(
                         initialValue: _gender,
                         isExpanded: true,
                         itemHeight: null,
-                        decoration: _aboutDecoration('Non renseigné'),
+                        decoration: _aboutDecoration(context.l10n.unspecified),
                         style: AppTextStyles.bodyMedium(
                           color: _gender == null
                               ? context.textSecondary
                               : context.textPrimary,
                         ),
                         items: [
-                          const DropdownMenuItem<String>(
+                          DropdownMenuItem<String>(
                             value: null,
-                            child: Text('Non renseigné'),
+                            child: Text(context.l10n.unspecified),
                           ),
                           for (final value in {...profileGenders, ?_gender})
-                            DropdownMenuItem(value: value, child: Text(value)),
+                            DropdownMenuItem(
+                              value: value,
+                              child: Text(profileOptionLabel(context, value)),
+                            ),
                         ],
                         onChanged: _busy
                             ? null
@@ -556,9 +574,9 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
         ProfileCard(
           padding: EdgeInsets.zero,
           child: _aboutField(
-            'Quelques mots sur toi',
+            context.l10n.bio,
             _bio,
-            hint: 'Présente-toi en quelques mots (facultatif)',
+            hint: context.l10n.optionalBioHint,
             maxLength: 200,
             minLines: 2,
             maxLines: 4,
@@ -589,7 +607,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               value: goal,
               enabled: !_busy,
               title: Text(
-                profileOptionLabel(goal),
+                profileOptionLabel(context, goal),
                 style: AppTextStyles.titleSmall(color: context.textPrimary),
               ),
               secondary: Icon(
@@ -664,7 +682,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                         ),
                         const SizedBox(height: AppDimensions.spacing8),
                         Text(
-                          mood.label,
+                          mood.localizedLabel(context),
                           style: AppTextStyles.labelSmall(
                             color: _mood == mood
                                 ? context.textPrimary
@@ -712,11 +730,11 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
       const SizedBox(height: AppDimensions.spacing8),
       Row(
         children: [
-          for (final (index, decor) in const [
+          for (final decor in const [
             MascotDecor.arches,
             MascotDecor.hills,
             MascotDecor.waves,
-          ].indexed)
+          ])
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(AppDimensions.spacing4),
@@ -752,7 +770,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                               AppDimensions.spacing8,
                             ),
                             child: Text(
-                              const ['Arches', 'Collines', 'Vagues'][index],
+                              decor.localizedName(context),
                               style: AppTextStyles.labelSmall(
                                 color: context.textSecondary,
                               ),
@@ -826,7 +844,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                       ),
                       const SizedBox(height: AppDimensions.spacing8),
                       Text(
-                        theme.name,
+                        theme.localizedName(context),
                         textAlign: TextAlign.center,
                         style: AppTextStyles.labelSmall(
                           color: context.textSecondary,
