@@ -21,13 +21,15 @@ Dart **3.13.3**.
 | Job | Check / artifact |
 | --- | --- |
 | Frontend quality | Non-mutating formatting check, design-token check, analysis, unit/widget tests, LCOV coverage (`frontend-coverage`) and dependency inventory (`frontend-accessibility-and-inventory`, kept for 30 days) |
+| Frontend Swift lint | SwiftLint 0.65.1 on the app's own Swift code, rules in `ios/.swiftlint.yml`. It runs on Linux, and warnings fail it too |
+| Frontend Android lint | Android Lint on the app's manifest, resources and Kotlin. Errors fail it, warnings are only listed in the report (`frontend-android-lint`) |
 | Android technical build | Java 17, development debug APK |
 | iOS simulator technical build | Development debug simulator application, macOS runner |
 | Frontend Android integration | API 35 emulator, bootstrap, persistence, and navigation with native plugins |
 | Frontend iOS integration | Available iPhone simulator on macOS 15 with Xcode 26.2, bootstrap, native persistence, and navigation |
 | Frontend API documentation | Pinned Dartdoc 9.0.11, `dartdoc-html` artifact retained for the documentation pipeline |
 
-Builds and integration depend on the quality job. On `dev` and `main`, the repository
+Android lint, builds and integration depend on the quality job. On `dev` and `main`, the repository
 rules ask for a pull request with four approvals. **No check is mandatory yet**, so a
 failed one does not block a merge: administrators can require them in GitHub.
 
@@ -71,7 +73,13 @@ dart pub global run dartdoc --output doc/api
 
 From the repository root, `bash scripts/flutter_ci_check.sh` runs locked
 dependency resolution, the non-mutating format check, the design-token check,
-analysis, and tests.
+analysis, and tests. It does not run the two native checks. Run them from
+`elyrii_app/` after an Android build, with Java 17 and SwiftLint installed:
+
+```bash
+(cd android && ./gradlew :app:lintDebug)
+(cd ios && swiftlint lint --strict)
+```
 
 ## Distribution
 

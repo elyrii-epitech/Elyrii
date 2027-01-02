@@ -23,7 +23,9 @@ final class ContentCryptoPlugin: NSObject, FlutterPlugin {
       let key = arguments["key"] as? FlutterStandardTypedData,
       let aad = arguments["aad"] as? FlutterStandardTypedData
     else {
-      result(FlutterError(code: "CONTENT_CRYPTO_INVALID_INPUT", message: "Invalid content encryption input", details: nil))
+      result(FlutterError(
+        code: "CONTENT_CRYPTO_INVALID_INPUT", message: "Invalid content encryption input", details: nil
+      ))
       return
     }
     do {

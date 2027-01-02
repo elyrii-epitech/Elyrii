@@ -1,0 +1,7 @@
+# The app's own Swift code. Pods and Flutter's generated files stay out.
+included:
+  - Runner
+  - RunnerTests
+# Needs SourceKit, which SwiftLint's static Linux build (used in CI) does not have.
+disabled_rules:
+  - statement_position
