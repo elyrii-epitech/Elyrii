@@ -26,7 +26,7 @@ test("query embedding matches raw-v1 memory encoding, checks digest twice and no
 });
 test("rejects artifact changes before and after embedding", async () => {
     for (const failingCall of [1, 3]) {
-        const { adapter } = provider((path, body, call) => response(call === failingCall ? { models: [] } : body));
+        const { adapter } = provider((_path, body, call) => response(call === failingCall ? { models: [] } : body));
         await expect(adapter.embed("query", new AbortController().signal)).rejects.toThrow();
     }
 });

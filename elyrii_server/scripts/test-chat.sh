@@ -32,12 +32,10 @@ for port in "$PORT" "$DB_PORT" "${CHAT_TEST_KAFKA_PORT:-19092}" "${CHAT_TEST_CON
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null; then echo "Test port $port is occupied." >&2; exit 1; fi
 done
 "$postgres_bin/initdb" -D "$runtime/data" --username="$DB_USER" --auth=trust --encoding=UTF8 --locale=C >/dev/null
-"$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT" -w start >/dev/null
+"$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT -c unix_socket_directories='' -c timezone=UTC" -w start >/dev/null
 "$postgres_bin/createdb" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$DB_NAME"
-bun --no-env-file scripts/prepare-chat-fixture.ts "$runtime/context.sql"
-for migration in migrations/0000_existing_schema.sql "$runtime/context.sql" migrations/0002_extraction_outbox.sql migrations/0003_rolling_summaries.sql migrations/0005_brainy_mystique.sql migrations/0006_native_auth_recovery.sql migrations/0007_journal_mobile_contracts.sql migrations/0008_chat_mobile_contracts.sql migrations/0013_password_changed_at.sql; do
-  "$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$migration"
-done
+bun --no-env-file scripts/prepare-mobile-fixture.ts | \
+    "$postgres_bin/psql" -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q
 cat > "$runtime/kafka.properties" <<EOF
 process.roles=broker,controller
 node.id=1

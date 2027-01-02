@@ -60,11 +60,11 @@ connected("journal through the running local API", () => {
         expect(await json(`/journal/${entryId}`, accounts[0]!.token)).toMatchObject(updated.body);
     });
     test("bounded cursor pages cover timestamp ties and microseconds in both directions", async () => {
+        // Observation times are immutable. Insert sub-millisecond ties directly.
         await db.insert(journalEntriesTable).values(Array.from({length: 125}, (_, i) => ({
-            userId: accounts[0]!.id, title: `Fixture ${i}`, createdAt: new Date("2026-09-18T12:00:00.123Z"),
+            userId: accounts[0]!.id, title: `Fixture ${i}`,
+            createdAt: sql`timestamp '2026-09-18 12:00:00.123' + (${i % 9} * interval '1 microsecond')`,
         })));
-        // PostgreSQL precision exceeds the JSON cursor. Every row must still appear once.
-        await db.execute(sql`UPDATE journal_entries SET created_at = created_at + ((get_byte(decode(replace(id::text, '-', ''), 'hex'), 15) % 9) * interval '1 microsecond') WHERE user_id = ${accounts[0]!.id} AND title LIKE 'Fixture %'`);
         for (const order of ["asc", "desc"]) {
             const ids: string[] = [];
             let cursor: any = null;

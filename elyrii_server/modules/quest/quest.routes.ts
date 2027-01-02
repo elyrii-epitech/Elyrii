@@ -1,6 +1,4 @@
 import { Hono } from "hono";
-import { openAPIRouteHandler } from "hono-openapi";
-import { swaggerUI } from "@hono/swagger-ui";
 import type { HonoEnv } from "../../utils/hono.types";
 import QuestController from "./quest.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";

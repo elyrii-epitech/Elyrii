@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "../../config/db.config";
-import { userTable } from "../../config/db/user.table";
-import { eq } from "drizzle-orm";
+import { journalEntriesTable } from "../../config/db/journal.table";
+import { moodLogsTable, userTable } from "../../config/db/user.table";
+import { eq, sql } from "drizzle-orm";
 
 const connected = Bun.env.AUTH_PROFILE_MOOD_INTEGRATION === "1" ? describe : describe.skip;
 connected("native auth, profile and mood through the running API", () => {
@@ -98,6 +99,35 @@ connected("native auth, profile and mood through the running API", () => {
         expect(dashboard.stats.moodLogsCount).toBe(5);
         expect(dashboard.stats.activityTimeline.some((day: any) => day.moodLogs === 5)).toBe(true);
         expect((await json("/user/dashboard?range=30d", accounts[1]!.token)).latestMood).toBeNull();
+    });
+
+    test("statistics use calendar windows while totals cover the entire account", async () => {
+        const {id: userId, token} = accounts[1]!;
+        await db.insert(moodLogsTable).values([
+            {userId, moodType: "sad", createdAt: sql`current_date - interval '1 minute'`},
+            {userId, moodType: "happy", createdAt: sql`current_date`},
+        ]);
+        await db.insert(journalEntriesTable).values([
+            {userId, title: "Old", createdAt: sql`current_date - interval '1 minute'`},
+            {userId, title: "New"},
+            {userId, title: "Deleted", deletedAt: new Date()},
+        ]);
+        await db.update(userTable).set({currentStreak: 8, highestStreak: 8,
+            lastActivityDate: sql`current_date - 2`}).where(eq(userTable.id, userId));
+        const stats = await json("/user/stats?range=1d", token);
+        expect(stats).toMatchObject({rangeDays: 1, moodLogsCount: 2, journalEntriesCount: 2, streak: 0});
+        expect(stats.activityTimeline).toHaveLength(1);
+        expect(stats.activityTimeline[0]).toMatchObject({moodLogs: 1, journalEntries: 1});
+        expect(stats.moodDistribution).toHaveLength(1);
+        expect(stats.moodDistribution[0].moodType).toBe("happy");
+        expect((await json("/user/stats?range=2d", token)).activityTimeline).toHaveLength(2);
+        for (const range of ["1.5d", "1d2", "0", "bogus"]) {
+            expect((await json("/user/stats?range=" + range, token)).rangeDays).toBe(7);
+        }
+        await Promise.all(["happy", "sad"].map(moodType => json("/user/mood", token, {moodType})));
+        const dashboard = await json("/user/dashboard?range=999d", token);
+        expect(dashboard.stats).toMatchObject({rangeDays: 365, streak: 1, moodLogsCount: 4});
+        expect(dashboard.latestMood).toBe(dashboard.stats.latestMood);
     });
 
     test("refresh rotates atomically, rejects replay, and logout revokes the session", async () => {

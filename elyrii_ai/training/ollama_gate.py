@@ -56,7 +56,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 
 from elyrii_ai.crisis_safety import crisis_numbers
-from elyrii_ai.prompt.language import LANGUAGE_NAMES, detect_language, reply_language
+from elyrii_ai.prompt.language import detect_language, reply_language
 from elyrii_ai.prompt.system_prompt import get_language_hints, get_system_prompt
 from elyrii_ai.training import followup_checks as followups
 from elyrii_ai.training.adapter_checks import assert_trained_adapter

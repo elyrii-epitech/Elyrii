@@ -12,7 +12,6 @@ import time
 from .behavior import RUBRICS, check_specs, validate_judgment
 from .generation import GenerationSettings, file_hash, tree_hash
 from .hardware import resolve_dtype
-from .preflight import Environment
 from .run_store import EvaluationError, atomic_json, fingerprint, load_generations, safe_error
 
 VERSION = 'local-judge-v1'

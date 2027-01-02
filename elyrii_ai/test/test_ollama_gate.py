@@ -106,7 +106,7 @@ class FakeClient:
 class GateTests(unittest.TestCase):
     def setUp(self):
         FakeClient.instances = []
-        self.tmp = tempfile.TemporaryDirectory(prefix='elyrii-gate-test-', dir='/mnt/workspace/tmp')
+        self.tmp = tempfile.TemporaryDirectory(prefix='elyrii-gate-test-')
         self.root = Path(self.tmp.name)
         (self.root / 'prompts.json').write_text(json.dumps({
             'expected_numbers': {'fr': ['3114', '15'], 'en': ['988', '911']}, 'prompts': CASES}))

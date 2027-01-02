@@ -39,16 +39,24 @@ def get_file_from_version(
     Returns:
         str: The formatted filename. Returns an empty string if the version is negative.
     """
-    file = ""
-
     if version < 0:
         logger.error("Version can't be negative")
-        return file
-    if subversion >= 0:
-        file = f"{name}v{version}.{subversion}.{ext}"
-    else:
-        file = f"{name}v{version}.{ext}"
-    return file
+        return ""
+    suffix = f".{subversion}" if subversion >= 0 else ""
+    return f"{name}v{version}{suffix}.{ext}"
+
+
+def _load_prompt_part(name: str, version: int) -> dict:
+    path = os.path.join(BASE_DIR, name, get_file_from_version("json", version))
+    try:
+        with open(path, encoding="utf-8") as stream:
+            part = json.load(stream)
+        if not isinstance(part, dict):
+            raise ValueError("Expected a JSON object")
+        return part
+    except (OSError, ValueError) as error:
+        logger.error("Error loading %s v%s: %s", name, version, error)
+        raise RuntimeError(f"Unable to load {name} v{version}") from error
 
 
 def get_system_prompt(version: int = __LATEST, language: str = None) -> str:
@@ -67,19 +75,8 @@ def get_system_prompt(version: int = __LATEST, language: str = None) -> str:
     Raises:
         RuntimeError: If there is an error loading either the persona or policy files.
     """
-    try:
-        path = os.path.join(BASE_DIR, "persona", get_file_from_version("json", version))
-        persona = json.load(open(path))
-    except Exception as e:
-        logger.error(f"Error loading persona: {e}")
-        raise RuntimeError
-    try:
-        path = os.path.join(BASE_DIR, "policy", get_file_from_version("json", version))
-        policy = json.load(open(path))
-    except Exception as e:
-        logger.error(f"Error loading policy: {e}")
-        raise RuntimeError
-
+    persona = _load_prompt_part("persona", version)
+    policy = _load_prompt_part("policy", version)
     prompt = compose_prompt(persona.get("persona", ""), policy.get("policy", ""))
     return prompt + language_hint_line(policy, language)
 
@@ -95,9 +92,7 @@ def language_hint_line(policy: dict, language: str = None) -> str:
 def get_language_hints(version: int = __LATEST) -> dict:
     """Per-language hint lines for a prompt version, e.g. {"fr": "...", "en": "..."};
     empty strings for versions without a language_hint (v1)."""
-    path = os.path.join(BASE_DIR, "policy", get_file_from_version("json", version))
-    with open(path) as stream:
-        policy = json.load(stream)
+    policy = _load_prompt_part("policy", version)
     return {code: language_hint_line(policy, code) for code in LANGUAGE_NAMES}
 
 

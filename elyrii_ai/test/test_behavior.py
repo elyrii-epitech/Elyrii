@@ -1,5 +1,4 @@
 """CPU fixtures for observable checks, evidence contracts and paired reporting."""
-import copy
 import csv
 import json
 from pathlib import Path

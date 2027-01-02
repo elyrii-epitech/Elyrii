@@ -32,15 +32,24 @@ class DashboardRepository {
     _storageScope = isDemo ? 'demo' : userId ?? 'guest';
   }
 
-  Future<SharedPreferences> _getPrefs() => _readyPrefs ??= _preparePrefs();
+  Future<SharedPreferences?> _getPrefs() async {
+    final pending = _readyPrefs ??= _preparePrefs();
+    try {
+      return await pending;
+    } catch (error) {
+      if (identical(_readyPrefs, pending)) _readyPrefs = null;
+      AppDiagnostics.record('dashboard_cache_unavailable', error);
+      return null;
+    }
+  }
 
   Future<SharedPreferences> _preparePrefs() async {
     final prefs = _prefs ??= await SharedPreferences.getInstance();
     for (final key in prefs.getKeys().where(
       (key) => key.startsWith(_cacheKey),
     )) {
-      final value = prefs.getString(key);
-      if (value != null && !value.startsWith('aesgcm1:')) {
+      final value = prefs.get(key);
+      if (value is! String || !value.startsWith('aesgcm1:')) {
         await prefs.remove(key);
       }
     }
@@ -53,12 +62,23 @@ class DashboardRepository {
   }) async {
     final expectedOwner = scope ?? _storageScope;
     final prefs = await _getPrefs();
+    if (prefs == null) return null;
     final key = '${_cacheKey}_${expectedOwner}_$range';
-    final raw = prefs.getString(key);
+    final raw = prefs.get(key);
     if (raw == null) return null;
-    try {
-      if (!raw.startsWith('aesgcm1:')) {
+    // Decryption may finish after a network refresh has already replaced it.
+    Future<void> discard() async {
+      if (prefs.get(key) != raw) return;
+      try {
         await prefs.remove(key);
+      } catch (error) {
+        AppDiagnostics.record('dashboard_cache_remove_failed', error);
+      }
+    }
+
+    try {
+      if (raw is! String || !raw.startsWith('aesgcm1:')) {
+        await discard();
         return null;
       }
       final clear = await _cipher.open(
@@ -73,7 +93,7 @@ class DashboardRepository {
       final fetchedAt = DateTime.parse(map['fetchedAt'] as String);
       final age = _now().difference(fetchedAt);
       if (age.isNegative || age > cacheLifetime) {
-        await prefs.remove(key);
+        await discard();
         return null;
       }
       return DashboardData.fromJson(
@@ -82,7 +102,7 @@ class DashboardRepository {
       );
     } catch (error) {
       AppDiagnostics.record('dashboard_cache_invalid', error);
-      await prefs.remove(key);
+      await discard();
       return null;
     }
   }
@@ -97,7 +117,7 @@ class DashboardRepository {
       );
       final parsed = decodeResponse(response, DashboardData.fromJson);
       final prefs = await _getPrefs();
-      if (generation == _generation) {
+      if (prefs != null && generation == _generation) {
         try {
           final encrypted = await _cipher.seal(
             scope,
@@ -123,7 +143,7 @@ class DashboardRepository {
         rethrow;
       }
       final cached = await getCachedDashboard(scope: scope, range: range);
-      if (cached == null) rethrow;
+      if (cached == null || generation != _generation) rethrow;
       return cached;
     }
   }

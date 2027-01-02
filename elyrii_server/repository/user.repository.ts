@@ -80,71 +80,18 @@ class UserRepository {
     }
 
     async updateUserStreak(userId: string) {
-        const user = (
-            await db
-                .select({
-                    currentStreak: userTable.currentStreak,
-                    highestStreak: userTable.highestStreak,
-                    lastActivityDate: userTable.lastActivityDate,
-                })
-                .from(userTable)
-                .where(eq(userTable.id, userId))
-        )[0];
-
-        if (!user) return;
-
-        const now = new Date();
-        const today = new Date(
-            now.getFullYear(),
-            now.getMonth(),
-            now.getDate(),
-        );
-
-        let lastActivity = user.lastActivityDate
-            ? new Date(user.lastActivityDate)
-            : null;
-        if (lastActivity) {
-            lastActivity = new Date(
-                lastActivity.getFullYear(),
-                lastActivity.getMonth(),
-                lastActivity.getDate(),
-            );
-        }
-
-        let newStreak = user.currentStreak;
-        let newHighest = user.highestStreak;
-
-        if (!lastActivity) {
-            // Premier streak
-            newStreak = 1;
-        } else {
-            const diffTime = today.getTime() - lastActivity.getTime();
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-            if (diffDays === 1) {
-                // Consécutif
-                newStreak += 1;
-            } else if (diffDays > 1) {
-                // Cassé
-                newStreak = 1;
-            } else if (diffDays === 0) {
-                // Déjà fait aujourd'hui
-                return;
-            }
-        }
-
-        if (newStreak > newHighest) {
-            newHighest = newStreak;
-        }
-
-        await db
-            .update(userTable)
+        // A single conditional update keeps concurrent actions on the same day
+        // from advancing the streak twice. Compare dates, not elapsed hours.
+        const last = userTable.lastActivityDate;
+        const next = sql`CASE WHEN ${last}::date = current_date - 1
+            THEN ${userTable.currentStreak} + 1 ELSE 1 END`;
+        await db.update(userTable)
             .set({
-                currentStreak: newStreak,
-                highestStreak: newHighest,
-                lastActivityDate: now,
+                currentStreak: next,
+                highestStreak: sql`greatest(${userTable.highestStreak}, ${next})`,
+                lastActivityDate: sql`now()`,
             })
-            .where(eq(userTable.id, userId));
+            .where(and(eq(userTable.id, userId), sql`(${last} IS NULL OR ${last} < current_date)`));
     }
 
     async logMood(userId: string, moodType: string) {
@@ -173,161 +120,51 @@ class UserRepository {
     }
 
     async getStats(userId: string, days = 7) {
-        const safeDays =
-            Number.isFinite(days) && days > 0 ? Math.min(days, 365) : 7;
+        const safeDays = Number.isInteger(days) && days > 0 ? Math.min(days, 365) : 7;
+        // The mobile calendar includes today. A rolling 24-hour offset would
+        // include an extra partial day at the beginning of each range.
+        const start = sql`current_date - ${safeDays - 1}::int`;
+        const moods = eq(moodLogsTable.userId, userId);
+        const journals = and(eq(journalEntriesTable.userId, userId), isNull(journalEntriesTable.deletedAt));
+        const recentMoods = and(moods, sql`${moodLogsTable.createdAt} BETWEEN ${start} AND now()`);
+        const recentJournals = and(journals, sql`${journalEntriesTable.createdAt} BETWEEN ${start} AND now()`);
+        const countChallenges = (status: "ACTIVE" | "COMPLETED") => db.$count(userChallengesTable,
+            and(eq(userChallengesTable.userId, userId), eq(userChallengesTable.status, status)));
+        const moodDay = sql`date_trunc('day', ${moodLogsTable.createdAt})`;
+        const journalDay = sql`date_trunc('day', ${journalEntriesTable.createdAt})`;
 
-        const [
-            moodLogs,
-            journalEntries,
-            userChallenges,
-            meditations,
-            coachSessions,
-            userRecord,
-        ] = await Promise.all([
-            db
-                .select({ d: moodLogsTable.createdAt })
-                .from(moodLogsTable)
-                .where(eq(moodLogsTable.userId, userId)),
-            db
-                .select({ d: journalEntriesTable.createdAt })
-                .from(journalEntriesTable)
-                .where(
-                    and(
-                        eq(journalEntriesTable.userId, userId),
-                        isNull(journalEntriesTable.deletedAt),
-                    ),
-                ),
-            db
-                .select({
-                    c: userChallengesTable.createdAt,
-                    u: userChallengesTable.updatedAt,
-                    comp: userChallengesTable.completedAt,
-                    s: userChallengesTable.status,
-                })
-                .from(userChallengesTable)
-                .where(eq(userChallengesTable.userId, userId)),
-            db
-                .select({ d: meditationSessionsTable.createdAt })
-                .from(meditationSessionsTable)
-                .where(
-                    and(
-                        eq(meditationSessionsTable.userId, userId),
-                        eq(meditationSessionsTable.status, "COMPLETED"),
-                    ),
-                ),
-            db
-                .select({ d: coachSessionsTable.createdAt })
-                .from(coachSessionsTable)
-                .where(eq(coachSessionsTable.userId, userId)),
-            db
-                .select({ currentStreak: userTable.currentStreak })
-                .from(userTable)
-                .where(eq(userTable.id, userId))
-                .limit(1),
-        ]);
-
-        const streak = userRecord?.[0]?.currentStreak ?? 0;
-
-        // Fetch other counts
-        const [journalCount] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(journalEntriesTable)
-            .where(
-                and(
-                    eq(journalEntriesTable.userId, userId),
-                    isNull(journalEntriesTable.deletedAt),
-                ),
-            );
-
-        const [challengeCount] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(userChallengesTable)
-            .where(
-                and(
-                    eq(userChallengesTable.userId, userId),
-                    eq(userChallengesTable.status, "ACTIVE"),
-                ),
-            );
-
-        const [completedChallengeCount] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(userChallengesTable)
-            .where(
-                and(
-                    eq(userChallengesTable.userId, userId),
-                    eq(userChallengesTable.status, "COMPLETED"),
-                ),
-            );
-
-        const [pointsResult] = await db
-            .select({
-                points: sql<number>`coalesce(sum(${pointsLedgerTable.points}), 0)`,
-            })
-            .from(pointsLedgerTable)
-            .where(eq(pointsLedgerTable.userId, userId));
-
-        const [meditationCount] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(meditationSessionsTable)
-            .where(
-                and(
-                    eq(meditationSessionsTable.userId, userId),
-                    eq(meditationSessionsTable.status, "COMPLETED"),
-                ),
-            );
-
-        const [coachCount] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(coachSessionsTable)
-            .where(eq(coachSessionsTable.userId, userId));
-
-        const moodTrend = await db
-            .select({
-                day: sql<string>`to_char(date_trunc('day', ${moodLogsTable.createdAt}), 'YYYY-MM-DD')`,
-                count: sql<number>`count(*)`,
-            })
-            .from(moodLogsTable)
-            .where(
-                and(
-                    eq(moodLogsTable.userId, userId),
-                    sql`${moodLogsTable.createdAt} >= now() - (${safeDays} * interval '1 day')`,
-                ),
-            )
-            .groupBy(sql`date_trunc('day', ${moodLogsTable.createdAt})`)
-            .orderBy(sql`date_trunc('day', ${moodLogsTable.createdAt}) asc`);
-
-        const moodDistribution = await db
-            .select({
+        const [[totals], moodTrend, moodDistribution, journalTrend, settings] = await Promise.all([
+            db.select({
+                streak: sql<number>`CASE WHEN ${userTable.lastActivityDate} >= current_date - 1
+                    THEN ${userTable.currentStreak} ELSE 0 END`,
+                moodLogsCount: db.$count(moodLogsTable, moods),
+                journalEntriesCount: db.$count(journalEntriesTable, journals),
+                activeChallengesCount: countChallenges("ACTIVE"),
+                completedChallengesCount: countChallenges("COMPLETED"),
+                meditationSessionsCount: db.$count(meditationSessionsTable,
+                    and(eq(meditationSessionsTable.userId, userId), eq(meditationSessionsTable.status, "COMPLETED"))),
+                coachSessionsCount: db.$count(coachSessionsTable, eq(coachSessionsTable.userId, userId)),
+                totalPoints: sql<number>`(SELECT coalesce(sum(${pointsLedgerTable.points}), 0)
+                    FROM ${pointsLedgerTable} WHERE ${pointsLedgerTable.userId} = ${userId})`.mapWith(Number),
+                latestMood: sql<string | null>`(SELECT ${moodLogsTable.moodType} FROM ${moodLogsTable}
+                    WHERE ${moods} ORDER BY ${moodLogsTable.createdAt} DESC LIMIT 1)`,
+            }).from(userTable).where(eq(userTable.id, userId)),
+            db.select({
+                day: sql<string>`to_char(${moodDay}, 'YYYY-MM-DD')`,
+                count: sql<number>`count(*)`.mapWith(Number),
+            }).from(moodLogsTable).where(recentMoods).groupBy(moodDay).orderBy(moodDay),
+            db.select({
                 moodType: moodLogsTable.moodType,
-                count: sql<number>`count(*)`,
-            })
-            .from(moodLogsTable)
-            .where(
-                and(
-                    eq(moodLogsTable.userId, userId),
-                    sql`${moodLogsTable.createdAt} >= now() - (${safeDays} * interval '1 day')`,
-                ),
-            )
-            .groupBy(moodLogsTable.moodType)
-            .orderBy(sql`count(*) desc`);
-
-        const journalTrend = await db
-            .select({
-                day: sql<string>`to_char(date_trunc('day', ${journalEntriesTable.createdAt}), 'YYYY-MM-DD')`,
-                count: sql<number>`count(*)`,
-            })
-            .from(journalEntriesTable)
-            .where(
-                and(
-                    eq(journalEntriesTable.userId, userId),
-                    isNull(journalEntriesTable.deletedAt),
-                    sql`${journalEntriesTable.createdAt} >= now() - (${safeDays} * interval '1 day')`,
-                ),
-            )
-            .groupBy(sql`date_trunc('day', ${journalEntriesTable.createdAt})`)
-            .orderBy(
-                sql`date_trunc('day', ${journalEntriesTable.createdAt}) asc`,
-            );
+                count: sql<number>`count(*)`.mapWith(Number),
+            }).from(moodLogsTable).where(recentMoods)
+                .groupBy(moodLogsTable.moodType).orderBy(sql`count(*) desc`, moodLogsTable.moodType),
+            db.select({
+                day: sql<string>`to_char(${journalDay}, 'YYYY-MM-DD')`,
+                count: sql<number>`count(*)`.mapWith(Number),
+            }).from(journalEntriesTable).where(recentJournals).groupBy(journalDay).orderBy(journalDay),
+            this.getOrCreateUserSettings(userId),
+        ]);
+        if (!totals) throw new Error("Account missing while loading statistics");
 
         const timelineMap = new Map<
             string,
@@ -335,7 +172,7 @@ class UserRepository {
         >();
         for (const row of moodTrend) {
             timelineMap.set(row.day, {
-                moodLogs: Number(row.count ?? 0),
+                moodLogs: row.count,
                 journalEntries: 0,
             });
         }
@@ -343,7 +180,7 @@ class UserRepository {
             const existing = timelineMap.get(row.day);
             timelineMap.set(row.day, {
                 moodLogs: existing?.moodLogs ?? 0,
-                journalEntries: Number(row.count ?? 0),
+                journalEntries: row.count,
             });
         }
 
@@ -355,22 +192,9 @@ class UserRepository {
                 journalEntries: counts.journalEntries,
             }));
 
-        const latestMood = await this.getLatestMood(userId);
-        const settings = await this.getOrCreateUserSettings(userId);
-
         return {
             rangeDays: safeDays,
-            streak,
-            moodLogsCount: moodLogs.length,
-            journalEntriesCount: Number(journalCount?.count ?? 0),
-            activeChallengesCount: Number(challengeCount?.count ?? 0),
-            completedChallengesCount: Number(
-                completedChallengeCount?.count ?? 0,
-            ),
-            totalPoints: Number(pointsResult?.points ?? 0),
-            meditationSessionsCount: Number(meditationCount?.count ?? 0),
-            coachSessionsCount: Number(coachCount?.count ?? 0),
-            latestMood: latestMood?.moodType ?? null,
+            ...totals,
             moodTrend7Days: moodTrend,
             moodDistribution,
             activityTimeline,

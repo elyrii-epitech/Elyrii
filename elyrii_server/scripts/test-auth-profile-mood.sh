@@ -39,28 +39,11 @@ if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null ||
     exit 1
 fi
 "$postgres_bin/initdb" -D "$runtime/data" --username="$DB_USER" --auth=trust --encoding=UTF8 --locale=C >/dev/null
-"$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT -c timezone=UTC" -w start >/dev/null
+"$postgres_bin/pg_ctl" -D "$runtime/data" -l "$runtime/postgres.log" -o "-h 127.0.0.1 -p $DB_PORT -c unix_socket_directories='' -c timezone=UTC" -w start >/dev/null
 "$postgres_bin/createdb" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$DB_NAME"
-psql_fixture=("$postgres_bin/psql" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q)
-# Mobile fixture uses the context columns read by the user, mood and journal
-# repositories. The pgvector/AI migration suite is a separate check.
-"${psql_fixture[@]}" -f migrations/0000_existing_schema.sql
-"${psql_fixture[@]}" -c '
-    ALTER TABLE mood_logs ADD COLUMN context_suppressed boolean DEFAULT false NOT NULL;
-    ALTER TABLE journal_entries ADD COLUMN context_revision integer DEFAULT 1 NOT NULL,
-        ADD COLUMN context_suppressed boolean DEFAULT false NOT NULL;'
-"${psql_fixture[@]}" -f migrations/0006_native_auth_recovery.sql
-"${psql_fixture[@]}" -f migrations/0007_journal_mobile_contracts.sql
-"${psql_fixture[@]}" -f migrations/0009_coach_journeys.sql
-"${psql_fixture[@]}" -f migrations/0010_home_activities.sql
-"${psql_fixture[@]}" -f migrations/0011_quest_generation_requests.sql
-"${psql_fixture[@]}" -f migrations/0012_quest_generation_cooldown.sql
-"${psql_fixture[@]}" -f migrations/0013_password_changed_at.sql
+bun --no-env-file scripts/prepare-mobile-fixture.ts | \
+    "$postgres_bin/psql" -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q
 if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
-    # The real API also starts its extraction consumer when Kafka is enabled.
-    bun --no-env-file scripts/prepare-chat-fixture.ts "$runtime/context.sql"
-    "${psql_fixture[@]}" -f "$runtime/context.sql" -f migrations/0002_extraction_outbox.sql \
-        -c 'ALTER TABLE context_extraction_jobs ADD COLUMN source_revision integer DEFAULT 1 NOT NULL'
     unset REDPANDA_URL REDPANDA_HOST KAFKA_BROKER_URL
     export ENABLE_KAFKA_CONSUMERS=true KAFKA_BROKER="127.0.0.1:${QUEST_TEST_KAFKA_PORT:-19092}"
     broker_id=$(docker run --rm -d -p "$KAFKA_BROKER:9092" docker.redpanda.com/redpandadata/redpanda:latest \
@@ -89,8 +72,6 @@ if [[ "${QUEST_INTEGRATION:-0}" == 1 ]]; then
     fi
     "${QUEST_PYTHON:-python3}" -B ../elyrii_ai/quest_worker.py >"$runtime/worker.log" 2>&1 &
     worker_pid=$!
-else
-    "${psql_fixture[@]}" -c 'ALTER TABLE users ADD COLUMN context_generation integer DEFAULT 0 NOT NULL'
 fi
 bun --no-env-file run index.ts >"$runtime/api.log" 2>&1 &
 api_pid=$!

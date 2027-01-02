@@ -8,7 +8,7 @@ import hashlib
 import logging
 import os
 import asyncio
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 import httpx

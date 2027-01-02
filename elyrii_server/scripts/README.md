@@ -25,7 +25,7 @@ use `localhost:5432` by default.
 | `test-ai-proposal.ts` | `bun scripts/test-ai-proposal.ts <user-id> [request-id]` | Sends a fake AI challenge to your **local** server through Kafka |
 
 The [server README](../README.md#tests) says what each test needs. The remaining files are
-helpers, used by these scripts: `chat-fixture-worker.ts`, `prepare-chat-fixture.ts`,
+helpers, used by these scripts: `chat-fixture-worker.ts`, `prepare-mobile-fixture.ts`,
 `quest-fixture-model.ts` and the `test-*.sql` files.
 
 ## API reference
